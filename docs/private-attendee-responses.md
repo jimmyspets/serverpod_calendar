@@ -106,3 +106,13 @@ application. Recurring, delegated and real-mail REFRESH remain separate.
 
 Complete hosted inspection and runtime results are tracked in the
 [roadmap](roadmap.md#explicit-attendee-vevent-refresh).
+
+The first full hosted run at `199a2c5` passed inspection and reached
+the aggregate Flutter journey. Its title assertion matched both the
+invitation button and the new screen during navigation. The updated
+assertion checks the app bar and passed the focused connected journey.
+The full Windows run passed through the generated-client and worker
+checks before timing out in the aggregate browser. An isolated aggregate
+rerun stopped earlier at the calendar protocol UID widget.
+`flutter build web --no-pub` passed separately.
+[First hosted run](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46160464944)

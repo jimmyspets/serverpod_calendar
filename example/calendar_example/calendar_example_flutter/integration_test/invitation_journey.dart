@@ -59,7 +59,13 @@ Future<void> runInvitationJourney(WidgetTester tester, Client client) async {
       findsOneWidget,
     );
     await tap(find.byKey(ValueKey('invitation-refresh-${receipt.entryId}')));
-    expect(find.text('Request current invitation'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('Request current invitation'),
+      ),
+      findsOneWidget,
+    );
     await tap(find.byKey(const Key('send-attendee-refresh')));
     final refresh = await api.attendeeRefresh(receipt.entryId);
     expect(refresh.deliveryId, isNotNull);
