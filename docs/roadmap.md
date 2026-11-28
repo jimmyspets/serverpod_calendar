@@ -1146,3 +1146,13 @@ invitation.
 - [x] Obtain explicit agreement on the first ADD profile, application and lifecycle contract, and bounded private storage.
 - [x] Implement the agreed ADD workflow and validate synthetic trusted transport, generated clients, two hosts and Flutter. See the [ADD guide and validation](incoming-invitation-additions.md).
 - [ ] Verify full exact-head hosted inspection and runtime.
+
+## Organizer review and resolution of VEVENT COUNTER
+
+[Proposed ADR 0193](adr/0193-organizer-event-counter.md) groups verified
+private intake on a published non-recurring meeting, explicit
+rescheduling through the existing REQUEST workflow, and addressed
+DECLINECOUNTER delivery to the proposer.
+
+- [ ] Obtain maintainer agreement on the timing profile, decision and permission boundaries, and private delivery and retention contract.
+- [ ] Implement and validate organizer COUNTER review and explicit resolution with synthetic trusted transport, generated clients, two hosts and Flutter.
