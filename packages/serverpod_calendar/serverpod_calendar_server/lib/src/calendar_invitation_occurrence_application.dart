@@ -524,6 +524,9 @@ extension CalendarInvitationOccurrenceApplicationOperations on CalendarService {
         (entry.uid != link?.uid || entry.organizer != link?.organizer)) {
       throw _failure(CalendarFailureCode.unavailable);
     }
+    if (link != null && await _invAddHasActive(link.id!, tx)) {
+      throw _failure(CalendarFailureCode.dependencyConflict);
+    }
     return link;
   }
 

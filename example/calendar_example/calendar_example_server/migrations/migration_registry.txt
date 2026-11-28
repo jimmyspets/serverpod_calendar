@@ -53,3 +53,4 @@
 20261113223532209-incoming-publication-bundles
 20261128121233666-authenticated-event-refresh
 20261128151901836-attendee-event-refresh
+20261128201237239-known-series-event-add

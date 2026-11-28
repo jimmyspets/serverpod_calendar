@@ -151,3 +151,78 @@ final class DemoInvitationHost implements CalendarInvitationHost {
     return CalendarAuthorizationVerdict.allow;
   }
 }
+
+/// Development/test origin verification for an explicit adopted link.
+final class DemoInvitationAddHost implements CalendarInvitationAddHost {
+  @override
+  CalendarAuthorizationGuarantee get guarantee =>
+      CalendarAuthorizationGuarantee.freshCheck;
+
+  final _invitation = DemoInvitationHost();
+
+  bool _verified(
+    Session session,
+    CalendarInvitationRecipient recipient,
+    IcalendarSchedulingMessage message,
+    String origin,
+  ) =>
+      {'development', 'test'}.contains(session.serverpod.runMode) &&
+      session.authenticated?.userIdentifier == recipient.key &&
+      origin == 'synthetic-add:${recipient.key}' &&
+      message.uid.startsWith('synthetic-invitation:${recipient.key}:') &&
+      message.events.single.participants.organizer?.address ==
+          'mailto:organizer@example.invalid';
+
+  @override
+  Future<CalendarInvitationAddTarget> resolveDelivery(
+    Session session,
+    CalendarInvitationDelivery delivery,
+    IcalendarSchedulingMessage message,
+  ) async {
+    final recipient = _invitation._recipient(session);
+    const namespace = 'example.invitation.add:';
+    if (!delivery.namespace.startsWith(namespace) ||
+        !_verified(session, recipient, message, delivery.originReference)) {
+      throw CalendarException(
+        code: CalendarFailureCode.accessDenied,
+        message: 'Addition access denied',
+      );
+    }
+    return CalendarInvitationAddTarget(
+      recipient,
+      UuidValue.fromString(delivery.namespace.substring(namespace.length)),
+    );
+  }
+
+  @override
+  Future<CalendarAuthorizationVerdict> authorize(
+    Session session,
+    CalendarInvitationAddContext context,
+    Transaction tx,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    final recipient = _invitation._recipient(session);
+    final user = await AuthUser.db.findById(
+      session,
+      UuidValue.fromString(recipient.key),
+      transaction: tx,
+    );
+    return user != null &&
+            !user.blocked &&
+            recipient.same(context.recipient) &&
+            _verified(
+              session,
+              recipient,
+              context.source,
+              context.originReference,
+            ) &&
+            context.link.uid == context.source.uid &&
+            context.current.protocolUid == context.link.uid &&
+            (context.actor == null
+                ? context.operation == CalendarInvitationAddOperation.receive
+                : context.actor!.principalId == recipient.key &&
+                      context.actor!.scopeKey == recipient.scopeKey)
+        ? CalendarAuthorizationVerdict.allow
+        : CalendarAuthorizationVerdict.deny;
+  }
+}

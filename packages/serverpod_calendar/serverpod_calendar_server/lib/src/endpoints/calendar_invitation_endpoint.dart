@@ -6,6 +6,16 @@ import '../generated/protocol.dart';
 class CalendarInvitationEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
+  Future<List<CalendarInvitationAddView>> additions(
+    Session session,
+    UuidValue? id,
+  ) => CalendarModule.service(session).invitationAdds(id);
+  Future<void> dismissAddition(Session session, UuidValue noticeId) =>
+      CalendarModule.service(session).dismissInvitationAdd(noticeId);
+  Future<CalendarInvitationAddApplyReceipt> applyAddition(
+    Session session,
+    CalendarInvitationAddCommand command,
+  ) => CalendarModule.service(session).applyInvitationAdd(command);
   Future<CalendarAttendeeRefreshView> attendeeRefresh(
     Session session,
     UuidValue id,

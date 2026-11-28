@@ -1004,3 +1004,14 @@ payload and lease. Attempts belong to one delivery and attempt number.
 The generated `CalendarAttendeeRefreshCommand` and
 `CalendarAttendeeRefreshView` carry reviewed command criteria and delivery
 status. See the [attendee guide](private-attendee-responses.md#requesting-a-current-invitation).
+
+## Known-series ADD review and accepted originals
+
+[Accepted ADR 0192](adr/0192-known-series-event-add.md) authorizes the
+server-only `CalendarInvitationAddRecord`, `CalendarInvitationAddIngressRecord`
+and `CalendarInvitationAddedOriginalRecord` tables. Source and receipt
+identity are distinct from the immutable Apply result. The active ledger
+anchors exact originals and their effective native digest to the accepted
+REQUEST without replacing that source. The review, ingress receipt,
+Apply command and Apply receipt DTOs expose protected fields only.
+See the [incoming ADD guide](incoming-invitation-additions.md).

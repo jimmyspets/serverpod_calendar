@@ -389,6 +389,39 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'invitationDemo',
       endpoint: endpoints['invitationDemo']!,
       methodConnectors: {
+        'simulateAddition': _is.MethodConnector(
+          name: 'simulateAddition',
+          params: {
+            'invitationId': _is.ParameterDescription(
+              name: 'invitationId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'deliveryId': _is.ParameterDescription(
+              name: 'deliveryId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'sequence': _is.ParameterDescription(
+              name: 'sequence',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['invitationDemo']
+                          as _i9j0zg07.InvitationDemoEndpoint)
+                      .simulateAddition(
+                        session,
+                        params['invitationId'],
+                        params['deliveryId'],
+                        params['sequence'],
+                      ),
+        ),
         'simulateOccurrence': _is.MethodConnector(
           name: 'simulateOccurrence',
           params: {

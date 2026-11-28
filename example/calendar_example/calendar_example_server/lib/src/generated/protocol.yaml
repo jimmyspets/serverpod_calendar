@@ -13,6 +13,7 @@ freeBusyDemo:
   - simulate:
   - simulateReply:
 invitationDemo:
+  - simulateAddition:
   - simulateOccurrence:
   - simulateRange:
   - simulate:

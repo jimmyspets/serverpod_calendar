@@ -155,6 +155,55 @@ final class _ResponseTransport implements CalendarInvitationResponseTransport {
   }
 }
 
+final class _AdditionHost implements CalendarInvitationAddHost {
+  _AdditionHost(this.host);
+  final _Host host;
+
+  @override
+  CalendarAuthorizationGuarantee get guarantee =>
+      CalendarAuthorizationGuarantee.freshCheck;
+
+  @override
+  Future<CalendarInvitationAddTarget> resolveDelivery(
+    Session session,
+    CalendarInvitationDelivery delivery,
+    IcalendarSchedulingMessage message,
+  ) async {
+    const prefix = 'verified-add:';
+    if (!delivery.namespace.startsWith(prefix) ||
+        delivery.originReference != 'verified-probe' ||
+        message.uid != 'invitation:${host.scope.split(':').last}') {
+      throw StateError('Foreign ADD fixture');
+    }
+    return CalendarInvitationAddTarget(
+      host.recipient,
+      UuidValue.fromString(delivery.namespace.substring(prefix.length)),
+    );
+  }
+
+  @override
+  Future<CalendarAuthorizationVerdict> authorize(
+    Session session,
+    CalendarInvitationAddContext context,
+    Transaction tx,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    if (!context.recipient.same(host.recipient) ||
+        context.originReference != 'verified-probe') {
+      return CalendarAuthorizationVerdict.deny;
+    }
+    if (phase == CalendarAuthorizationPhase.finalWrite &&
+        (context.operation == CalendarInvitationAddOperation.receive &&
+                host.pause == 'add-receive-before' ||
+            context.operation == CalendarInvitationAddOperation.apply &&
+                host.pause == 'add-apply-before')) {
+      stdout.writeln('INVITATION_PAUSED {}');
+      await Completer<void>().future;
+    }
+    return CalendarAuthorizationVerdict.allow;
+  }
+}
+
 final class _Host implements CalendarInvitationHost {
   String scope = '', pause = '';
   @override
@@ -330,6 +379,7 @@ Future<void> main(List<String> args) async {
     ),
     invitations: CalendarInvitationRuntime(
       host: host,
+      addHost: _AdditionHost(host),
       attendeeRefresh: CalendarAttendeeRefreshRuntime(
         host: _RefreshHost(host),
         transport: _ResponseTransport(host, refresh: true),
@@ -646,6 +696,61 @@ Future<void> main(List<String> args) async {
               await Completer<void>().future;
             }
             result = receipt.toJson();
+          case 'add-receive':
+            final body = [
+              'BEGIN:VCALENDAR',
+              'VERSION:2.0',
+              'PRODID:-//ADD probe//EN',
+              'METHOD:ADD',
+              'BEGIN:VEVENT',
+              'UID:invitation:$caseId',
+              'DTSTAMP:20260102T000000Z',
+              'SEQUENCE:1',
+              'DTSTART:20300107T090000Z',
+              'DTEND:20300107T100000Z',
+              'SUMMARY:Review',
+              'ORGANIZER:mailto:organizer@example.invalid',
+              'END:VEVENT',
+              'END:VCALENDAR',
+              '',
+            ].join('\r\n');
+            final receipt = await receiveHostImipInvitationAdd(
+              session,
+              raw: composeSyntheticIngressMime(
+                utf8.encode(body),
+                method: IcalendarSchedulingMethod.add,
+              ),
+              outerProtection: ImipProtection.none,
+              namespace: 'verified-add:${input['linkId']}',
+              deliveryKey: 'add',
+              originReference: 'verified-probe',
+            );
+            result = receipt.toJson();
+            if (host.pause == 'add-receive-after') {
+              stdout.writeln('INVITATION_PAUSED ${jsonEncode(result)}');
+              await Completer<void>().future;
+            }
+          case 'add-review':
+          case 'add-apply':
+            session.updateAuthenticated(
+              AuthenticationInfo('recipient', {}, authId: 'invitation-probe'),
+            );
+            try {
+              final service = CalendarModule.service(session);
+              result = input['command'] == 'add-review'
+                  ? (await service.invitationAdds(null)).single.toJson()
+                  : (await service.applyInvitationAdd(
+                      CalendarInvitationAddCommand.fromJson(
+                        input['request'] as Map<String, dynamic>,
+                      ),
+                    )).toJson();
+              if (host.pause == 'add-apply-after') {
+                stdout.writeln('INVITATION_PAUSED ${jsonEncode(result)}');
+                await Completer<void>().future;
+              }
+            } finally {
+              session.updateAuthenticated(null);
+            }
           case 'calendar':
             session.updateAuthenticated(
               AuthenticationInfo('recipient', {}, authId: 'invitation-probe'),
@@ -848,6 +953,22 @@ Future<void> main(List<String> args) async {
                         ),
                       );
             result = {
+              'addNotices': await CalendarInvitationAddRecord.db.count(
+                session,
+                where: (t) => t.scopeKey.equals(host.scope),
+              ),
+              'addReceipts': await CalendarInvitationAddIngressRecord.db.count(
+                session,
+                where: (t) => t.scopeKey.equals(host.scope),
+              ),
+              'addedOriginals': await CalendarInvitationAddedOriginalRecord.db
+                  .count(
+                    session,
+                    where: (t) => t.scopeKey.equals(host.scope),
+                  ),
+              'addDay': eventRows.firstOrNull?.content.recurrence?.inclusions
+                  .where((r) => r.start.day == 7)
+                  .length,
               'refreshDeliveries': [
                 for (final row in await CalendarAttendeeRefreshRecord.db.find(
                   session,
@@ -979,6 +1100,18 @@ Future<void> main(List<String> args) async {
             }
             result = true;
           case 'cleanup':
+            await CalendarInvitationAddIngressRecord.db.deleteWhere(
+              session,
+              where: (t) => t.scopeKey.equals(host.scope),
+            );
+            await CalendarInvitationAddedOriginalRecord.db.deleteWhere(
+              session,
+              where: (t) => t.scopeKey.equals(host.scope),
+            );
+            await CalendarInvitationAddRecord.db.deleteWhere(
+              session,
+              where: (t) => t.scopeKey.equals(host.scope),
+            );
             final refreshRows = await CalendarAttendeeRefreshRecord.db.find(
               session,
               where: (t) => t.scopeKey.equals(host.scope),

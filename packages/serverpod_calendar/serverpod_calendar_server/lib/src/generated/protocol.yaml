@@ -99,6 +99,9 @@ calendarIncomingPublication:
   - addBundleToCalendar:
   - applyBundleSource:
 calendarInvitation:
+  - additions:
+  - dismissAddition:
+  - applyAddition:
   - attendeeRefresh:
   - requestAttendeeRefresh:
   - list:

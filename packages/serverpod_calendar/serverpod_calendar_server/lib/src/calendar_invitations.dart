@@ -487,6 +487,7 @@ extension CalendarInvitationOperations on CalendarService {
       throw _failure(CalendarFailureCode.unavailable);
     }
     protectedSources.addAll(refreshPins.map((row) => row.sourceId));
+    protectedSources.addAll(await _invAddPrune(recipient, tx, now));
     protectedSources.addAll(await _rrProtectedSources(recipient, tx));
     final sources = await _invSources(entries, tx);
     if (responsePins.any(

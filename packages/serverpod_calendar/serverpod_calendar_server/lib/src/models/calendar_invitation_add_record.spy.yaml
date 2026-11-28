@@ -1,0 +1,27 @@
+class: CalendarInvitationAddRecord
+serverOnly: true
+table: serverpod_calendar_invitation_add
+fields:
+  id: UuidValue?, defaultPersist=random
+  scopeKey: String
+  recipientKey: String
+  linkId: UuidValue, relation(parent=serverpod_calendar_invitation_link)
+  invitationId: UuidValue, relation(parent=serverpod_calendar_invitation)
+  basisSourceId: UuidValue, relation(parent=serverpod_calendar_invitation_source)
+  basisApplicationRevision: int
+  source: String
+  digest: String
+  originReference: String
+  original: CalendarEventTiming
+  sequence: int
+  stamp: DateTime
+  receivedAt: DateTime
+  resolvedAt: DateTime?
+indexes:
+  calendar_invitation_add_source_unique:
+    fields: linkId, digest
+    unique: true
+  calendar_invitation_add_recipient_idx:
+    fields: scopeKey, recipientKey
+  calendar_invitation_add_retention_idx:
+    fields: resolvedAt, id

@@ -21,6 +21,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_event_field_gro
     as _il5gdr09;
 import 'package:serverpod_calendar_server/src/generated/calendar_field_group.dart'
     as _i3d02yxy;
+import 'package:serverpod_calendar_server/src/generated/calendar_invitation_add_view.dart'
+    as _ib6n0eqd;
 import 'package:serverpod_calendar_server/src/generated/calendar_invitation_response_activity_view.dart'
     as _icy7qc8h;
 import 'package:serverpod_calendar_server/src/generated/calendar_invitation_source_view.dart'
@@ -213,6 +215,13 @@ import 'calendar_incoming_publication_record.dart' as _ittb7kj7;
 import 'calendar_incoming_publication_source_record.dart' as _ib91v9ex;
 import 'calendar_incoming_publication_source_view.dart' as _ikrc1px6;
 import 'calendar_incoming_publication_view.dart' as _i2n6sv2t;
+import 'calendar_invitation_add_apply_receipt.dart' as _ie5yqb7g;
+import 'calendar_invitation_add_command.dart' as _ithhp3sm;
+import 'calendar_invitation_add_ingress_receipt.dart' as _i9qreb95;
+import 'calendar_invitation_add_ingress_record.dart' as _ittwh0ra;
+import 'calendar_invitation_add_record.dart' as _id18bqll;
+import 'calendar_invitation_add_view.dart' as _ioif1psv;
+import 'calendar_invitation_added_original_record.dart' as _ithh9ql3;
 import 'calendar_invitation_adoption_receipt.dart' as _ib1s0vrr;
 import 'calendar_invitation_adoption_request.dart' as _imimov8l;
 import 'calendar_invitation_application_record.dart' as _i29jhvb3;
@@ -546,6 +555,13 @@ export 'calendar_incoming_publication_record.dart';
 export 'calendar_incoming_publication_source_record.dart';
 export 'calendar_incoming_publication_source_view.dart';
 export 'calendar_incoming_publication_view.dart';
+export 'calendar_invitation_add_apply_receipt.dart';
+export 'calendar_invitation_add_command.dart';
+export 'calendar_invitation_add_ingress_receipt.dart';
+export 'calendar_invitation_add_ingress_record.dart';
+export 'calendar_invitation_add_record.dart';
+export 'calendar_invitation_add_view.dart';
+export 'calendar_invitation_added_original_record.dart';
 export 'calendar_invitation_adoption_receipt.dart';
 export 'calendar_invitation_adoption_request.dart';
 export 'calendar_invitation_application_record.dart';
@@ -890,6 +906,13 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<_ib91v9ex.CalendarIncomingPublicationSourceRecord>,
       _is.getType<_ikrc1px6.CalendarIncomingPublicationSourceView>,
       _is.getType<_i2n6sv2t.CalendarIncomingPublicationView>,
+      _is.getType<_ie5yqb7g.CalendarInvitationAddApplyReceipt>,
+      _is.getType<_ithhp3sm.CalendarInvitationAddCommand>,
+      _is.getType<_i9qreb95.CalendarInvitationAddIngressReceipt>,
+      _is.getType<_ittwh0ra.CalendarInvitationAddIngressRecord>,
+      _is.getType<_id18bqll.CalendarInvitationAddRecord>,
+      _is.getType<_ioif1psv.CalendarInvitationAddView>,
+      _is.getType<_ithh9ql3.CalendarInvitationAddedOriginalRecord>,
       _is.getType<_ib1s0vrr.CalendarInvitationAdoptionReceipt>,
       _is.getType<_imimov8l.CalendarInvitationAdoptionRequest>,
       _is.getType<_i29jhvb3.CalendarInvitationApplicationRecord>,
@@ -1220,6 +1243,13 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<_ib91v9ex.CalendarIncomingPublicationSourceRecord?>,
       _is.getType<_ikrc1px6.CalendarIncomingPublicationSourceView?>,
       _is.getType<_i2n6sv2t.CalendarIncomingPublicationView?>,
+      _is.getType<_ie5yqb7g.CalendarInvitationAddApplyReceipt?>,
+      _is.getType<_ithhp3sm.CalendarInvitationAddCommand?>,
+      _is.getType<_i9qreb95.CalendarInvitationAddIngressReceipt?>,
+      _is.getType<_ittwh0ra.CalendarInvitationAddIngressRecord?>,
+      _is.getType<_id18bqll.CalendarInvitationAddRecord?>,
+      _is.getType<_ioif1psv.CalendarInvitationAddView?>,
+      _is.getType<_ithh9ql3.CalendarInvitationAddedOriginalRecord?>,
       _is.getType<_ib1s0vrr.CalendarInvitationAdoptionReceipt?>,
       _is.getType<_imimov8l.CalendarInvitationAdoptionRequest?>,
       _is.getType<_i29jhvb3.CalendarInvitationApplicationRecord?>,
@@ -1478,6 +1508,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<List<_iwx7nyid.CalendarSubjectView>>,
       _is.getType<List<_ivnk0jd2.CalendarSchedulingReplySourceView>>,
       _is.getType<List<_il5gdr09.CalendarEventFieldGroup>>,
+      _is.getType<List<_ib6n0eqd.CalendarInvitationAddView>>,
       _is.getType<List<_ienzv1fd.CalendarInvitationView>>,
       _is.getType<List<_ifi5u0vl.CalendarInvitationSourceView>>,
       _is.getType<List<_icy7qc8h.CalendarInvitationResponseActivityView>>,
@@ -1665,6 +1696,13 @@ class Protocol extends _is.DatabaseSerializationManager
       'CalendarIncomingPublicationSourceRecord',
       'CalendarIncomingPublicationSourceView',
       'CalendarIncomingPublicationView',
+      'CalendarInvitationAddApplyReceipt',
+      'CalendarInvitationAddCommand',
+      'CalendarInvitationAddIngressReceipt',
+      'CalendarInvitationAddIngressRecord',
+      'CalendarInvitationAddRecord',
+      'CalendarInvitationAddView',
+      'CalendarInvitationAddedOriginalRecord',
       'CalendarInvitationAdoptionReceipt',
       'CalendarInvitationAdoptionRequest',
       'CalendarInvitationApplicationRecord',
@@ -6019,6 +6057,468 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'serverpod_calendar_invitation_add',
+      dartName: 'CalendarInvitationAddRecord',
+      schema: 'public',
+      module: 'serverpod_calendar',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue?',
+          columnDefault: 'random',
+        ),
+        _isp.ColumnDefinition(
+          name: 'scopeKey',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'recipientKey',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'linkId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'invitationId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'basisSourceId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'basisApplicationRevision',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'source',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'digest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'originReference',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'original',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'protocol:CalendarEventTiming',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sequence',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'stamp',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'receivedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'resolvedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_invitation_add_fk_0',
+          columns: ['linkId'],
+          referenceTable: 'serverpod_calendar_invitation_link',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_invitation_add_fk_1',
+          columns: ['invitationId'],
+          referenceTable: 'serverpod_calendar_invitation',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_invitation_add_fk_2',
+          columns: ['basisSourceId'],
+          referenceTable: 'serverpod_calendar_invitation_source',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'calendar_invitation_add_source_unique',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'linkId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'digest',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_invitation_add_recipient_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'scopeKey',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'recipientKey',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_invitation_add_retention_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'resolvedAt',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'id',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'serverpod_calendar_invitation_add_ingress',
+      dartName: 'CalendarInvitationAddIngressRecord',
+      schema: 'public',
+      module: 'serverpod_calendar',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue?',
+          columnDefault: 'random',
+        ),
+        _isp.ColumnDefinition(
+          name: 'scopeKey',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'recipientKey',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'keyDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'originDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'noticeId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'linkId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'receivedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_invitation_add_ingress_fk_0',
+          columns: ['noticeId'],
+          referenceTable: 'serverpod_calendar_invitation_add',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_invitation_add_ingress_fk_1',
+          columns: ['linkId'],
+          referenceTable: 'serverpod_calendar_invitation_link',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'calendar_invitation_add_ingress_key_unique',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'scopeKey',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'recipientKey',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'keyDigest',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_invitation_add_ingress_link_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'linkId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'receivedAt',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'serverpod_calendar_invitation_added_original',
+      dartName: 'CalendarInvitationAddedOriginalRecord',
+      schema: 'public',
+      module: 'serverpod_calendar',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue?',
+          columnDefault: 'random',
+        ),
+        _isp.ColumnDefinition(
+          name: 'scopeKey',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'recipientKey',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'linkId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'noticeId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'commandId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'actorId',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'criteriaDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'effectiveDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'eventRevision',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'appliedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'absorbedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_invitation_added_original_fk_0',
+          columns: ['linkId'],
+          referenceTable: 'serverpod_calendar_invitation_link',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_invitation_added_original_fk_1',
+          columns: ['noticeId'],
+          referenceTable: 'serverpod_calendar_invitation_add',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'calendar_invitation_added_original_notice_unique',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'noticeId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_invitation_added_original_command_unique',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'scopeKey',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'recipientKey',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'commandId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_invitation_added_original_link_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'linkId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'absorbedAt',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'serverpod_calendar_invitation_application',
       dartName: 'CalendarInvitationApplicationRecord',
       schema: 'public',
@@ -10024,6 +10524,28 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i2n6sv2t.CalendarIncomingPublicationView) {
       return _i2n6sv2t.CalendarIncomingPublicationView.fromJson(data) as T;
     }
+    if (t == _ie5yqb7g.CalendarInvitationAddApplyReceipt) {
+      return _ie5yqb7g.CalendarInvitationAddApplyReceipt.fromJson(data) as T;
+    }
+    if (t == _ithhp3sm.CalendarInvitationAddCommand) {
+      return _ithhp3sm.CalendarInvitationAddCommand.fromJson(data) as T;
+    }
+    if (t == _i9qreb95.CalendarInvitationAddIngressReceipt) {
+      return _i9qreb95.CalendarInvitationAddIngressReceipt.fromJson(data) as T;
+    }
+    if (t == _ittwh0ra.CalendarInvitationAddIngressRecord) {
+      return _ittwh0ra.CalendarInvitationAddIngressRecord.fromJson(data) as T;
+    }
+    if (t == _id18bqll.CalendarInvitationAddRecord) {
+      return _id18bqll.CalendarInvitationAddRecord.fromJson(data) as T;
+    }
+    if (t == _ioif1psv.CalendarInvitationAddView) {
+      return _ioif1psv.CalendarInvitationAddView.fromJson(data) as T;
+    }
+    if (t == _ithh9ql3.CalendarInvitationAddedOriginalRecord) {
+      return _ithh9ql3.CalendarInvitationAddedOriginalRecord.fromJson(data)
+          as T;
+    }
     if (t == _ib1s0vrr.CalendarInvitationAdoptionReceipt) {
       return _ib1s0vrr.CalendarInvitationAdoptionReceipt.fromJson(data) as T;
     }
@@ -11578,6 +12100,48 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i2n6sv2t.CalendarIncomingPublicationView?>()) {
       return (data != null
               ? _i2n6sv2t.CalendarIncomingPublicationView.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ie5yqb7g.CalendarInvitationAddApplyReceipt?>()) {
+      return (data != null
+              ? _ie5yqb7g.CalendarInvitationAddApplyReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ithhp3sm.CalendarInvitationAddCommand?>()) {
+      return (data != null
+              ? _ithhp3sm.CalendarInvitationAddCommand.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_i9qreb95.CalendarInvitationAddIngressReceipt?>()) {
+      return (data != null
+              ? _i9qreb95.CalendarInvitationAddIngressReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ittwh0ra.CalendarInvitationAddIngressRecord?>()) {
+      return (data != null
+              ? _ittwh0ra.CalendarInvitationAddIngressRecord.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_id18bqll.CalendarInvitationAddRecord?>()) {
+      return (data != null
+              ? _id18bqll.CalendarInvitationAddRecord.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ioif1psv.CalendarInvitationAddView?>()) {
+      return (data != null
+              ? _ioif1psv.CalendarInvitationAddView.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ithh9ql3.CalendarInvitationAddedOriginalRecord?>()) {
+      return (data != null
+              ? _ithh9ql3.CalendarInvitationAddedOriginalRecord.fromJson(data)
               : null)
           as T;
     }
@@ -13389,6 +13953,12 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_ib6n0eqd.CalendarInvitationAddView>) {
+      return (data as List)
+              .map((e) => deserialize<_ib6n0eqd.CalendarInvitationAddView>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_ienzv1fd.CalendarInvitationView>) {
       return (data as List)
               .map((e) => deserialize<_ienzv1fd.CalendarInvitationView>(e))
@@ -13689,6 +14259,17 @@ class Protocol extends _is.DatabaseSerializationManager
         'CalendarIncomingPublicationSourceView',
       _i2n6sv2t.CalendarIncomingPublicationView =>
         'CalendarIncomingPublicationView',
+      _ie5yqb7g.CalendarInvitationAddApplyReceipt =>
+        'CalendarInvitationAddApplyReceipt',
+      _ithhp3sm.CalendarInvitationAddCommand => 'CalendarInvitationAddCommand',
+      _i9qreb95.CalendarInvitationAddIngressReceipt =>
+        'CalendarInvitationAddIngressReceipt',
+      _ittwh0ra.CalendarInvitationAddIngressRecord =>
+        'CalendarInvitationAddIngressRecord',
+      _id18bqll.CalendarInvitationAddRecord => 'CalendarInvitationAddRecord',
+      _ioif1psv.CalendarInvitationAddView => 'CalendarInvitationAddView',
+      _ithh9ql3.CalendarInvitationAddedOriginalRecord =>
+        'CalendarInvitationAddedOriginalRecord',
       _ib1s0vrr.CalendarInvitationAdoptionReceipt =>
         'CalendarInvitationAdoptionReceipt',
       _imimov8l.CalendarInvitationAdoptionRequest =>
@@ -14286,6 +14867,20 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'CalendarIncomingPublicationSourceView';
       case _i2n6sv2t.CalendarIncomingPublicationView():
         return 'CalendarIncomingPublicationView';
+      case _ie5yqb7g.CalendarInvitationAddApplyReceipt():
+        return 'CalendarInvitationAddApplyReceipt';
+      case _ithhp3sm.CalendarInvitationAddCommand():
+        return 'CalendarInvitationAddCommand';
+      case _i9qreb95.CalendarInvitationAddIngressReceipt():
+        return 'CalendarInvitationAddIngressReceipt';
+      case _ittwh0ra.CalendarInvitationAddIngressRecord():
+        return 'CalendarInvitationAddIngressRecord';
+      case _id18bqll.CalendarInvitationAddRecord():
+        return 'CalendarInvitationAddRecord';
+      case _ioif1psv.CalendarInvitationAddView():
+        return 'CalendarInvitationAddView';
+      case _ithh9ql3.CalendarInvitationAddedOriginalRecord():
+        return 'CalendarInvitationAddedOriginalRecord';
       case _ib1s0vrr.CalendarInvitationAdoptionReceipt():
         return 'CalendarInvitationAdoptionReceipt';
       case _imimov8l.CalendarInvitationAdoptionRequest():
@@ -15271,6 +15866,35 @@ class Protocol extends _is.DatabaseSerializationManager
         data['data'],
       );
     }
+    if (dataClassName == 'CalendarInvitationAddApplyReceipt') {
+      return deserialize<_ie5yqb7g.CalendarInvitationAddApplyReceipt>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarInvitationAddCommand') {
+      return deserialize<_ithhp3sm.CalendarInvitationAddCommand>(data['data']);
+    }
+    if (dataClassName == 'CalendarInvitationAddIngressReceipt') {
+      return deserialize<_i9qreb95.CalendarInvitationAddIngressReceipt>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarInvitationAddIngressRecord') {
+      return deserialize<_ittwh0ra.CalendarInvitationAddIngressRecord>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarInvitationAddRecord') {
+      return deserialize<_id18bqll.CalendarInvitationAddRecord>(data['data']);
+    }
+    if (dataClassName == 'CalendarInvitationAddView') {
+      return deserialize<_ioif1psv.CalendarInvitationAddView>(data['data']);
+    }
+    if (dataClassName == 'CalendarInvitationAddedOriginalRecord') {
+      return deserialize<_ithh9ql3.CalendarInvitationAddedOriginalRecord>(
+        data['data'],
+      );
+    }
     if (dataClassName == 'CalendarInvitationAdoptionReceipt') {
       return deserialize<_ib1s0vrr.CalendarInvitationAdoptionReceipt>(
         data['data'],
@@ -15996,6 +16620,12 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ittb7kj7.CalendarIncomingPublicationRecord.t;
       case _ib91v9ex.CalendarIncomingPublicationSourceRecord:
         return _ib91v9ex.CalendarIncomingPublicationSourceRecord.t;
+      case _ittwh0ra.CalendarInvitationAddIngressRecord:
+        return _ittwh0ra.CalendarInvitationAddIngressRecord.t;
+      case _id18bqll.CalendarInvitationAddRecord:
+        return _id18bqll.CalendarInvitationAddRecord.t;
+      case _ithh9ql3.CalendarInvitationAddedOriginalRecord:
+        return _ithh9ql3.CalendarInvitationAddedOriginalRecord.t;
       case _i29jhvb3.CalendarInvitationApplicationRecord:
         return _i29jhvb3.CalendarInvitationApplicationRecord.t;
       case _ibnm4ujx.CalendarInvitationLinkRecord:

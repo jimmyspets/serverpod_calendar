@@ -91,6 +91,7 @@ void require(bool value, String message) {
 }
 
 Future<void> main(List<String> args) async {
+  final knownAdd = args.contains('--known-add');
   final attendeeRefresh = args.contains('--attendee-refresh');
   final recurringResponses = args.contains('--recurring-responses');
   _recurringResponseMode = recurringResponses;
@@ -125,6 +126,7 @@ Future<void> main(List<String> args) async {
   final ranges = args.contains('--ranges');
   final instance = args.contains('--instances') || ranges;
   final recurring =
+      knownAdd ||
       bundles ||
       recurringResponses ||
       bundleResponses ||
@@ -173,6 +175,124 @@ Future<void> main(List<String> args) async {
   try {
     var a = await start('a', 18780);
     final b = await start('b', 18880);
+    if (knownAdd) {
+      for (final pause in [
+        'add-receive-before',
+        'add-receive-after',
+        'add-apply-before',
+        'add-apply-after',
+      ]) {
+        final id = nextCase();
+        final initial = await b.command({
+          'command': 'receive',
+          'caseId': id,
+          'key': 'master',
+        }) as Map;
+        final parent = await b.command({'command': 'calendar', 'caseId': id});
+        final adopted = await b.command({
+          'command': 'adopt',
+          'caseId': id,
+          'request': {
+            'invitationId': initial['entryId'],
+            'sourceId': initial['sourceId'],
+            'expectedRevision': initial['entryRevision'],
+            'calendarId': parent,
+            'expectedCalendarRevision': 1,
+          },
+        }) as Map;
+        final receive = {
+          'command': 'add-receive',
+          'caseId': id,
+          'linkId': adopted['id'],
+        };
+        Future<Map> inspect() async =>
+            await b.command({'command': 'inspect', 'caseId': id}) as Map;
+        Future<Map> interrupt(
+          Map<String, Object?> packet,
+          bool applying,
+        ) async {
+          a.paused = Completer<Map<String, dynamic>>();
+          final lost = a
+              .command({...packet, 'pause': pause})
+              .then<void>((_) {}, onError: (Object _, StackTrace _) {});
+          final observed = await a.paused!.future.timeout(
+            const Duration(seconds: 40),
+          );
+          final written = pause.endsWith('-after');
+          final visible = await inspect();
+          require(
+            visible['addNotices'] == (applying || written ? 1 : 0) &&
+                visible['addReceipts'] == (applying || written ? 1 : 0) &&
+                visible['addedOriginals'] == (applying && written ? 1 : 0) &&
+                visible['addDay'] == (applying && written ? 1 : 0),
+            'ADD process loss exposed a partial write',
+          );
+          await a.stop();
+          await lost;
+          final recovered = await b.command(packet) as Map;
+          require(
+            recovered['id'] != null &&
+                (recovered['id'] == observed['id']) == written,
+            'ADD process loss changed commit receipt identity',
+          );
+          if (applying) {
+            require(
+              recovered['unchanged'] == written,
+              'ADD Apply incorrectly reexecuted a committed command',
+            );
+          }
+          a = await start('a-recovered-$pause', 18780);
+          return recovered;
+        }
+
+        final applying = pause.startsWith('add-apply');
+        final receipts = applying
+            ? await Future.wait([a.command(receive), b.command(receive)])
+            : [await interrupt(receive, false)];
+        final first = receipts.first as Map;
+        require(
+          first['id'] != null && first['id'] == (receipts.last as Map)['id'],
+          'ADD receipt race created duplicate delivery identities',
+        );
+        final review =
+            await b.command({'command': 'add-review', 'caseId': id}) as Map;
+        require(
+          review['noticeId'] == first['noticeId'] && review['canApply'] == true,
+          'Another host could not review the committed ADD',
+        );
+        final input = {
+          'command': 'add-apply',
+          'caseId': id,
+          'request': {
+            'noticeId': review['noticeId'],
+            'sourceDigest': review['sourceDigest'],
+            'expectedEventRevision': review['eventRevision'],
+            'expectedCalendarRevision': review['calendarRevision'],
+            'expectedInvitationRevision': review['invitationRevision'],
+            'expectedApplicationRevision': review['applicationRevision'],
+            'commandId': const cal.Uuid().v4obj().toString(),
+          },
+        };
+        final results = applying
+            ? [await interrupt(input, true)]
+            : await Future.wait([a.command(input), b.command(input)]);
+        final result = results.first as Map;
+        final after = await inspect();
+        require(
+          result['id'] != null &&
+              result['id'] == (results.last as Map)['id'] &&
+              after['addedOriginals'] == 1 &&
+              after['addDay'] == 1 &&
+              after['eventRevision'] == 2 &&
+              (after['responses'] as List).isEmpty,
+          'ADD did not atomically extend the original exactly once',
+        );
+      }
+      stdout.writeln(
+        'PASS: two independent adopted-series ADD hosts, competing delivery and Apply commands, process loss before and after both commits, stable receipts and exactly one added original.',
+      );
+      return;
+    }
     if (attendeeRefresh) {
       for (final pause in [
         'refresh-commit-before',

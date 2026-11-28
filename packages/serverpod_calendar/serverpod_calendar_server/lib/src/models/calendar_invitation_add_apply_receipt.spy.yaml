@@ -1,0 +1,9 @@
+class: CalendarInvitationAddApplyReceipt
+immutable: true
+fields:
+  id: UuidValue
+  noticeId: UuidValue
+  eventId: UuidValue
+  eventRevision: int
+  appliedAt: DateTime
+  unchanged: bool

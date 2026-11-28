@@ -12,6 +12,63 @@ class InvitationDemoEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
 
+  /// Build one fixed synthetic inherited addition for the user's adopted demo.
+  Future<CalendarInvitationAddIngressReceipt> simulateAddition(
+    Session session,
+    UuidValue invitationId,
+    UuidValue deliveryId,
+    int sequence,
+  ) async {
+    if (!{'development', 'test'}.contains(session.serverpod.runMode) ||
+        sequence < 1 ||
+        sequence > 2147483647) {
+      throw CalendarException(
+        code: CalendarFailureCode.validation,
+        message: 'Invalid simulation',
+      );
+    }
+    final user = session.authenticated!.userIdentifier;
+    final service = CalendarModule.service(session);
+    final invitation = await service.getInvitation(invitationId);
+    final link = await service.invitationLink(invitationId);
+    if (link == null ||
+        !invitation.recurring ||
+        !invitation.uid.startsWith('synthetic-invitation:$user:')) {
+      throw CalendarException(
+        code: CalendarFailureCode.accessDenied,
+        message: 'Addition access denied',
+      );
+    }
+    final source = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Synthetic invitation//EN',
+      'METHOD:ADD',
+      'BEGIN:VEVENT',
+      'UID:${encodeIcalendarText(invitation.uid)}',
+      'DTSTAMP:20260102T000000Z',
+      'SEQUENCE:$sequence',
+      'DTSTART:20300107T090000Z',
+      'DTEND:20300107T100000Z',
+      'SUMMARY:${encodeIcalendarText(invitation.summary ?? '')}',
+      'ORGANIZER:mailto:organizer@example.invalid',
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ].join('\r\n');
+    return receiveHostImipInvitationAdd(
+      session,
+      raw: composeSyntheticIngressMime(
+        utf8.encode(source),
+        method: IcalendarSchedulingMethod.add,
+      ),
+      outerProtection: ImipProtection.none,
+      namespace: 'example.invitation.add:${link.id}',
+      deliveryKey: deliveryId.toString(),
+      originReference: 'synthetic-add:$user',
+    );
+  }
+
   /// Fixed synthetic original from the recurring demo; no sender proof input.
   Future<CalendarInvitationReceipt> simulateOccurrence(
     Session session,

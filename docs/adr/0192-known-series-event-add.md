@@ -1,6 +1,6 @@
 # ADR 0192: Incoming VEVENT ADD for known recurring invitations
 
-Status: **Proposed. Runtime, model and limits await maintainer approval.**
+Status: **Accepted by explicit maintainer agreement on 2026-11-28. Scoped runtime implemented.**
 
 ## Context
 
@@ -12,7 +12,7 @@ workflow also needs the exact current series, trusted organizer and clean
 accepted calendar baseline. [RFC 5546 section 3.2.4](https://www.rfc-editor.org/rfc/rfc5546.html#section-3.2.4)
 [ADR 0120](0120-remaining-pure-event-scheduling-methods.md)
 
-## Proposed first profile
+## First profile
 
 Accept one verified ADD for a known, already adopted, ordinary recurring
 REQUEST series with a retained current master and complete accepted
@@ -45,7 +45,7 @@ verified repeat of the same source preserves the same addition identity.
 A changed use of a retained delivery key or a competing retained payload
 at the same sequence fails atomically.
 
-## Proposed review, application and lifecycle
+## Review, application and lifecycle
 
 Private receipt makes a notice available for explicit review or dismissal.
 Applying it requires independent source, action, calendar/write and
@@ -72,7 +72,7 @@ removes the series.
 
 Use three private record families for normalized notices, trusted ingress
 receipts, and applied originals with immutable command results. Use the
-existing invitation link, source references and scope fence. Proposed caps
+existing invitation link, source references and scope fence. Caps
 are 16 retained notices per linked series, 128 per recipient, 1,024 per
 scope, and one pending notice per link. Cap each source at 32 KiB after
 normalization. Terminal notice and receipt retention is 30 days after
@@ -81,7 +81,7 @@ Retain actively applied proof and pin its exact source under existing
 invitation source caps. Reject work beyond the caps atomically and prune
 only eligible records.
 
-## Proposed acceptance
+## Acceptance
 
 Exercise trusted MIME intake, missing and mismatched attendees, wrong
 series or organizer, retained delivery retries, sequence floors, exact
@@ -94,3 +94,5 @@ loss around commit, fresh and populated migration tests, and full hosted
 checks. Use synthetic fixtures. Organizer origination, unadopted series,
 more general addition projections, unknown-UID REFRESH fallback and real
 mail remain separate work.
+
+See the [implementation and validation guide](../incoming-invitation-additions.md).

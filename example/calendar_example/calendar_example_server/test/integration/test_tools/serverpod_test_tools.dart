@@ -615,6 +615,41 @@ class _InvitationDemoEndpoint {
 
   final _is.SerializationManager _serializationManager;
 
+  _ida.Future<_ipn35bcd.CalendarInvitationAddIngressReceipt> simulateAddition(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue invitationId,
+    _is.UuidValue deliveryId,
+    int sequence,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'invitationDemo',
+            method: 'simulateAddition',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'invitationDemo',
+          methodName: 'simulateAddition',
+          parameters: _ist.testObjectToJson({
+            'invitationId': invitationId,
+            'deliveryId': deliveryId,
+            'sequence': sequence,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_ipn35bcd.CalendarInvitationAddIngressReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<_ipn35bcd.CalendarInvitationReceipt> simulateOccurrence(
     _ist.TestSessionBuilder sessionBuilder,
     _is.UuidValue invitationId,

@@ -6,6 +6,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart';
 
 import 'invitation_journey.dart';
+import 'invitation_addition_journey.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -42,6 +43,10 @@ void main() {
     expect(find.byKey(const Key('check')), findsOneWidget);
     tester.testTextInput.register();
     addTearDown(tester.testTextInput.unregister);
-    await runInvitationJourney(tester, client);
+    if (const bool.fromEnvironment('INVITATION_ADD_ONLY')) {
+      await runInvitationAdditionJourney(tester, client);
+    } else {
+      await runInvitationJourney(tester, client);
+    }
   });
 }

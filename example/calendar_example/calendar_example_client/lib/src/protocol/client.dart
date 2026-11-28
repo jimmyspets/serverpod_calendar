@@ -298,6 +298,21 @@ class EndpointInvitationDemo extends _isc.EndpointRef {
   @override
   String get name => 'invitationDemo';
 
+  /// Build one fixed synthetic inherited addition for the user's adopted demo.
+  _ida.Future<_imrxcdin.CalendarInvitationAddIngressReceipt> simulateAddition(
+    _isc.UuidValue invitationId,
+    _isc.UuidValue deliveryId,
+    int sequence,
+  ) => caller.callServerEndpoint<_imrxcdin.CalendarInvitationAddIngressReceipt>(
+    'invitationDemo',
+    'simulateAddition',
+    {
+      'invitationId': invitationId,
+      'deliveryId': deliveryId,
+      'sequence': sequence,
+    },
+  );
+
   /// Fixed synthetic original from the recurring demo; no sender proof input.
   _ida.Future<_imrxcdin.CalendarInvitationReceipt> simulateOccurrence(
     _isc.UuidValue invitationId,

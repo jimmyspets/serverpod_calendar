@@ -28,6 +28,7 @@ import 'invitation_bundle_response_values.dart';
 import 'invitation_bundle_update_values.dart';
 import 'invitation_occurrence_values.dart';
 import 'invitation_response_runtime.dart';
+import 'invitation_add_runtime.dart';
 import 'alarm_work_store.dart';
 import 'generated/protocol.dart';
 import 'native_calendar_name.dart';
@@ -59,6 +60,8 @@ part 'calendar_invitation_responses.dart';
 part 'calendar_invitation_response_occurrences.dart';
 part 'calendar_invitation_response_worker.dart';
 part 'calendar_invitation_adoption.dart';
+part 'calendar_invitation_add.dart';
+part 'calendar_invitation_add_values.dart';
 part 'calendar_invitation_application.dart';
 part 'calendar_invitation_bundle_application.dart';
 part 'calendar_invitation_occurrence_application.dart';
@@ -307,6 +310,18 @@ abstract final class CalendarModule {
       throw _failure(CalendarFailureCode.unavailable);
     }
     return CalendarService._(session, runtime!)._receiveInvitation(delivery);
+  }
+
+  /// Server-only ADD receipt for a host-verified adopted invitation link.
+  static Future<CalendarInvitationAddIngressReceipt> receiveInvitationAdd(
+    Session session,
+    CalendarInvitationDelivery delivery,
+  ) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.invitations?.addHost == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(session, runtime!)._receiveInvitationAdd(delivery);
   }
 
   /// Trusted inbound receipt; the installed host must verify exact origin.

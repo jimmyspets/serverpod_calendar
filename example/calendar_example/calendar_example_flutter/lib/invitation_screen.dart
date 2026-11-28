@@ -2,6 +2,7 @@ import 'invitation_adoption_screen.dart';
 import 'invitation_occurrence_application_screen.dart';
 import 'invitation_bundle_occurrence_response_screen.dart';
 import 'attendee_refresh_screen.dart';
+import 'invitation_additions_screen.dart';
 import 'invitation_response_screen.dart';
 
 import 'package:calendar_example_client/calendar_example_client.dart';
@@ -177,6 +178,19 @@ class _InvitationScreenState extends State<InvitationScreen> {
     appBar: AppBar(
       title: const Text('Invitation review'),
       actions: [
+        IconButton(
+          key: const Key('invitation-additions'),
+          tooltip: 'Review proposed occurrences',
+          onPressed: _busy
+              ? null
+              : () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        InvitationAdditionsScreen(client: widget.client),
+                  ),
+                ),
+          icon: const Icon(Icons.event_available),
+        ),
         IconButton(
           key: const Key('invitations-refresh'),
           onPressed: _busy ? null : _load,

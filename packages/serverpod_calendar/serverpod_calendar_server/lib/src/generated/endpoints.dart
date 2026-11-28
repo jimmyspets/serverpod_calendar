@@ -85,6 +85,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_incoming_public
     as _inbibr77;
 import 'package:serverpod_calendar_server/src/generated/calendar_incoming_publication_query.dart'
     as _ixepoeah;
+import 'package:serverpod_calendar_server/src/generated/calendar_invitation_add_command.dart'
+    as _ijuemlkq;
 import 'package:serverpod_calendar_server/src/generated/calendar_invitation_adoption_request.dart'
     as _ia1wppub;
 import 'package:serverpod_calendar_server/src/generated/calendar_invitation_apply_request.dart'
@@ -2438,6 +2440,69 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'calendarInvitation',
       endpoint: endpoints['calendarInvitation']!,
       methodConnectors: {
+        'additions': _is.MethodConnector(
+          name: 'additions',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<_is.UuidValue?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .additions(
+                        session,
+                        params['id'],
+                      ),
+        ),
+        'dismissAddition': _is.MethodConnector(
+          name: 'dismissAddition',
+          params: {
+            'noticeId': _is.ParameterDescription(
+              name: 'noticeId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .dismissAddition(
+                        session,
+                        params['noticeId'],
+                      ),
+        ),
+        'applyAddition': _is.MethodConnector(
+          name: 'applyAddition',
+          params: {
+            'command': _is.ParameterDescription(
+              name: 'command',
+              type: _is.getType<_ijuemlkq.CalendarInvitationAddCommand>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .applyAddition(
+                        session,
+                        params['command'],
+                      ),
+        ),
         'attendeeRefresh': _is.MethodConnector(
           name: 'attendeeRefresh',
           params: {

@@ -986,12 +986,89 @@ $preserved$;
     print("PASS: attendee REFRESH fresh and populated upgrade schemas preserve invitation history and include both empty delivery tables with three references.")
 
 
+def verify_known_series_add_upgrade(database):
+    migrations = SERVER / "migrations"
+    prior = migrations / "20261128151901836-attendee-event-refresh"
+    current = migrations / "20261128201237239-known-series-event-add"
+    check = """
+DO $add$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_invitation_add)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_invitation_add_ingress)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_invitation_added_original)
+ THEN RAISE EXCEPTION 'Migration invented ADD notice or application history'; END IF;
+ IF (SELECT count(*) FROM pg_constraint WHERE contype='f'
+ AND conrelid IN ('serverpod_calendar_invitation_add'::regclass,
+ 'serverpod_calendar_invitation_add_ingress'::regclass,
+ 'serverpod_calendar_invitation_added_original'::regclass)) <> 7
+ THEN RAISE EXCEPTION 'ADD private source, link or notice references are missing'; END IF;
+END;
+$add$;
+"""
+    sql(database, (prior / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_identity(id,"scopeKey",revision)
+VALUES ('19200000-0000-4000-8000-000000000001','add-upgrade',1);
+INSERT INTO serverpod_calendar_event(id,"calendarId",revision)
+VALUES ('19200000-0000-4000-8000-000000000002','19200000-0000-4000-8000-000000000001',1);
+INSERT INTO serverpod_calendar_invitation
+(id,recurring,"scopeKey","recipientKey","correlationDigest",uid,organizer,revision,
+ stamp,digest,"createdAt","updatedAt")
+VALUES ('19200000-0000-4000-8000-000000000003',true,'add-upgrade','fixture',
+ repeat('1',64),'synthetic@example.invalid','mailto:organizer@example.invalid',
+ 2,'2026-11-28',repeat('2',64),'2026-11-28','2026-11-28');
+INSERT INTO serverpod_calendar_invitation_source
+(id,"entryId","normalizedSource","byteCount",digest,stamp,outcome,"receivedAt")
+VALUES ('19200000-0000-4000-8000-000000000004','19200000-0000-4000-8000-000000000003',
+ 'synthetic',9,repeat('2',64),'2026-11-28','selected','2026-11-28');
+UPDATE serverpod_calendar_invitation
+SET "currentSourceId"='19200000-0000-4000-8000-000000000004'
+WHERE id='19200000-0000-4000-8000-000000000003';
+INSERT INTO serverpod_calendar_invitation_link
+(id,"scopeKey","recipientKey",uid,organizer,"correlationDigest","invitationId","sourceId","sourceDigest",
+ stamp,"calendarId","eventId","requestDigest","eventRevision","invitationRevision","adoptedAt")
+VALUES ('19200000-0000-4000-8000-000000000005','add-upgrade','fixture','synthetic@example.invalid',
+ 'mailto:organizer@example.invalid',repeat('1',64),'19200000-0000-4000-8000-000000000003',
+ '19200000-0000-4000-8000-000000000004',repeat('2',64),'2026-11-28',
+ '19200000-0000-4000-8000-000000000001','19200000-0000-4000-8000-000000000002',
+ repeat('3',64),1,2,'2026-11-28');
+CREATE VIEW add_upgrade_history AS SELECT jsonb_build_array(
+ (SELECT to_jsonb(i) FROM serverpod_calendar_invitation i),
+ (SELECT to_jsonb(s) FROM serverpod_calendar_invitation_source s),
+ (SELECT to_jsonb(l) FROM serverpod_calendar_invitation_link l)) AS history;
+CREATE TABLE before_add_upgrade AS TABLE add_upgrade_history;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, check)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT history FROM before_add_upgrade) IS DISTINCT FROM
+    (SELECT history FROM add_upgrade_history)
+ THEN RAISE EXCEPTION 'ADD upgrade changed invitation, source or permanent link history'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_known_add_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_known_add_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, check)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: ADD fresh and upgrade schemas include three empty private tables and preserve invitation, source and permanent link history.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--known-add-upgrade-only" in __import__("sys").argv:
+            verify_known_series_add_upgrade(database)
+            return
         if "--attendee-refresh-upgrade-only" in __import__("sys").argv:
             verify_attendee_refresh_upgrade(database)
             return

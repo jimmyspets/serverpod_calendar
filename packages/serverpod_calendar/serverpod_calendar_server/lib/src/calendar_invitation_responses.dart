@@ -1139,6 +1139,9 @@ extension CalendarInvitationResponseOperations on CalendarService {
         );
         return existing.receipt;
       }
+      if (responseOriginal != null || entry.originalStart != null) {
+        await _invAddGuard(entry, recipient, tx);
+      }
       if (recurring != null && !_rrOptions.enabled) {
         throw _failure(CalendarFailureCode.unavailable);
       }

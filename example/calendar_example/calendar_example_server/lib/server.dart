@@ -83,6 +83,7 @@ Future<void> run(List<String> args) async {
     ),
     invitations: CalendarInvitationRuntime(
       host: DemoInvitationHost(),
+      addHost: DemoInvitationAddHost(),
       attendeeRefresh: CalendarAttendeeRefreshRuntime(
         host: DemoAttendeeRefreshHost(),
         transport: DemoInvitationResponseTransport(refresh: true),

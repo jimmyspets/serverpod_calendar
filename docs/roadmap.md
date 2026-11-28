@@ -1138,10 +1138,11 @@ through organizer review/resend and ordinary REQUEST intake.
 
 ## Incoming VEVENT ADD for known recurring invitations
 
-[Proposed ADR 0192](adr/0192-known-series-event-add.md) advances the next
+[Accepted ADR 0192](adr/0192-known-series-event-add.md) advances the next
 VEVENT scheduling method. It groups verified private receipt and explicit
 application of one representable new original to an adopted recurring
 invitation.
 
-- [ ] Obtain explicit agreement on the first ADD profile, application and lifecycle contract, and bounded private storage.
-- [ ] Implement and validate the agreed ADD workflow with synthetic trusted transport, generated clients, two hosts and Flutter.
+- [x] Obtain explicit agreement on the first ADD profile, application and lifecycle contract, and bounded private storage.
+- [x] Implement the agreed ADD workflow and validate synthetic trusted transport, generated clients, two hosts and Flutter. See the [ADD guide and validation](incoming-invitation-additions.md).
+- [ ] Verify full exact-head hosted inspection and runtime.

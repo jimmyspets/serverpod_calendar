@@ -1,0 +1,6 @@
+class: CalendarInvitationAddIngressReceipt
+immutable: true
+fields:
+  id: UuidValue
+  noticeId: UuidValue
+  receivedAt: DateTime

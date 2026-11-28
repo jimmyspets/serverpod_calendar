@@ -19,6 +19,8 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_event_field_grou
     as _icxx5h8a;
 import 'package:serverpod_calendar_client/src/protocol/calendar_field_group.dart'
     as _ioi1smgh;
+import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_add_view.dart'
+    as _i1z0rztl;
 import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_response_activity_view.dart'
     as _ihlye3x3;
 import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_source_view.dart'
@@ -173,6 +175,10 @@ import 'calendar_incoming_publication_page.dart' as _ipev9cub;
 import 'calendar_incoming_publication_query.dart' as _img1js07;
 import 'calendar_incoming_publication_source_view.dart' as _ikrc1px6;
 import 'calendar_incoming_publication_view.dart' as _i2n6sv2t;
+import 'calendar_invitation_add_apply_receipt.dart' as _ie5yqb7g;
+import 'calendar_invitation_add_command.dart' as _ithhp3sm;
+import 'calendar_invitation_add_ingress_receipt.dart' as _i9qreb95;
+import 'calendar_invitation_add_view.dart' as _ioif1psv;
 import 'calendar_invitation_adoption_receipt.dart' as _ib1s0vrr;
 import 'calendar_invitation_adoption_request.dart' as _imimov8l;
 import 'calendar_invitation_application_view.dart' as _i8svxjh1;
@@ -426,6 +432,10 @@ export 'calendar_incoming_publication_page.dart';
 export 'calendar_incoming_publication_query.dart';
 export 'calendar_incoming_publication_source_view.dart';
 export 'calendar_incoming_publication_view.dart';
+export 'calendar_invitation_add_apply_receipt.dart';
+export 'calendar_invitation_add_command.dart';
+export 'calendar_invitation_add_ingress_receipt.dart';
+export 'calendar_invitation_add_view.dart';
 export 'calendar_invitation_adoption_receipt.dart';
 export 'calendar_invitation_adoption_request.dart';
 export 'calendar_invitation_application_view.dart';
@@ -693,6 +703,10 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_img1js07.CalendarIncomingPublicationQuery>,
       _isc.getType<_ikrc1px6.CalendarIncomingPublicationSourceView>,
       _isc.getType<_i2n6sv2t.CalendarIncomingPublicationView>,
+      _isc.getType<_ie5yqb7g.CalendarInvitationAddApplyReceipt>,
+      _isc.getType<_ithhp3sm.CalendarInvitationAddCommand>,
+      _isc.getType<_i9qreb95.CalendarInvitationAddIngressReceipt>,
+      _isc.getType<_ioif1psv.CalendarInvitationAddView>,
       _isc.getType<_ib1s0vrr.CalendarInvitationAdoptionReceipt>,
       _isc.getType<_imimov8l.CalendarInvitationAdoptionRequest>,
       _isc.getType<_i8svxjh1.CalendarInvitationApplicationView>,
@@ -945,6 +959,10 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_img1js07.CalendarIncomingPublicationQuery?>,
       _isc.getType<_ikrc1px6.CalendarIncomingPublicationSourceView?>,
       _isc.getType<_i2n6sv2t.CalendarIncomingPublicationView?>,
+      _isc.getType<_ie5yqb7g.CalendarInvitationAddApplyReceipt?>,
+      _isc.getType<_ithhp3sm.CalendarInvitationAddCommand?>,
+      _isc.getType<_i9qreb95.CalendarInvitationAddIngressReceipt?>,
+      _isc.getType<_ioif1psv.CalendarInvitationAddView?>,
       _isc.getType<_ib1s0vrr.CalendarInvitationAdoptionReceipt?>,
       _isc.getType<_imimov8l.CalendarInvitationAdoptionRequest?>,
       _isc.getType<_i8svxjh1.CalendarInvitationApplicationView?>,
@@ -1149,6 +1167,7 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<List<_iad1u4rm.CalendarSubjectView>>,
       _isc.getType<List<_ibmpwk5c.CalendarSchedulingReplySourceView>>,
       _isc.getType<List<_icxx5h8a.CalendarEventFieldGroup>>,
+      _isc.getType<List<_i1z0rztl.CalendarInvitationAddView>>,
       _isc.getType<List<_igeeqe4z.CalendarInvitationView>>,
       _isc.getType<List<_i7zq6sue.CalendarInvitationSourceView>>,
       _isc.getType<List<_ihlye3x3.CalendarInvitationResponseActivityView>>,
@@ -1294,6 +1313,10 @@ class Protocol extends _isc.SerializationManager
       'CalendarIncomingPublicationQuery',
       'CalendarIncomingPublicationSourceView',
       'CalendarIncomingPublicationView',
+      'CalendarInvitationAddApplyReceipt',
+      'CalendarInvitationAddCommand',
+      'CalendarInvitationAddIngressReceipt',
+      'CalendarInvitationAddView',
       'CalendarInvitationAdoptionReceipt',
       'CalendarInvitationAdoptionRequest',
       'CalendarInvitationApplicationView',
@@ -1875,6 +1898,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i2n6sv2t.CalendarIncomingPublicationView) {
       return _i2n6sv2t.CalendarIncomingPublicationView.fromJson(data) as T;
+    }
+    if (t == _ie5yqb7g.CalendarInvitationAddApplyReceipt) {
+      return _ie5yqb7g.CalendarInvitationAddApplyReceipt.fromJson(data) as T;
+    }
+    if (t == _ithhp3sm.CalendarInvitationAddCommand) {
+      return _ithhp3sm.CalendarInvitationAddCommand.fromJson(data) as T;
+    }
+    if (t == _i9qreb95.CalendarInvitationAddIngressReceipt) {
+      return _i9qreb95.CalendarInvitationAddIngressReceipt.fromJson(data) as T;
+    }
+    if (t == _ioif1psv.CalendarInvitationAddView) {
+      return _ioif1psv.CalendarInvitationAddView.fromJson(data) as T;
     }
     if (t == _ib1s0vrr.CalendarInvitationAdoptionReceipt) {
       return _ib1s0vrr.CalendarInvitationAdoptionReceipt.fromJson(data) as T;
@@ -3073,6 +3108,30 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i2n6sv2t.CalendarIncomingPublicationView?>()) {
       return (data != null
               ? _i2n6sv2t.CalendarIncomingPublicationView.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_ie5yqb7g.CalendarInvitationAddApplyReceipt?>()) {
+      return (data != null
+              ? _ie5yqb7g.CalendarInvitationAddApplyReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_ithhp3sm.CalendarInvitationAddCommand?>()) {
+      return (data != null
+              ? _ithhp3sm.CalendarInvitationAddCommand.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_i9qreb95.CalendarInvitationAddIngressReceipt?>()) {
+      return (data != null
+              ? _i9qreb95.CalendarInvitationAddIngressReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_ioif1psv.CalendarInvitationAddView?>()) {
+      return (data != null
+              ? _ioif1psv.CalendarInvitationAddView.fromJson(data)
               : null)
           as T;
     }
@@ -4464,6 +4523,12 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i1z0rztl.CalendarInvitationAddView>) {
+      return (data as List)
+              .map((e) => deserialize<_i1z0rztl.CalendarInvitationAddView>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_igeeqe4z.CalendarInvitationView>) {
       return (data as List)
               .map((e) => deserialize<_igeeqe4z.CalendarInvitationView>(e))
@@ -4703,6 +4768,12 @@ class Protocol extends _isc.SerializationManager
         'CalendarIncomingPublicationSourceView',
       _i2n6sv2t.CalendarIncomingPublicationView =>
         'CalendarIncomingPublicationView',
+      _ie5yqb7g.CalendarInvitationAddApplyReceipt =>
+        'CalendarInvitationAddApplyReceipt',
+      _ithhp3sm.CalendarInvitationAddCommand => 'CalendarInvitationAddCommand',
+      _i9qreb95.CalendarInvitationAddIngressReceipt =>
+        'CalendarInvitationAddIngressReceipt',
+      _ioif1psv.CalendarInvitationAddView => 'CalendarInvitationAddView',
       _ib1s0vrr.CalendarInvitationAdoptionReceipt =>
         'CalendarInvitationAdoptionReceipt',
       _imimov8l.CalendarInvitationAdoptionRequest =>
@@ -5163,6 +5234,14 @@ class Protocol extends _isc.SerializationManager
         return 'CalendarIncomingPublicationSourceView';
       case _i2n6sv2t.CalendarIncomingPublicationView():
         return 'CalendarIncomingPublicationView';
+      case _ie5yqb7g.CalendarInvitationAddApplyReceipt():
+        return 'CalendarInvitationAddApplyReceipt';
+      case _ithhp3sm.CalendarInvitationAddCommand():
+        return 'CalendarInvitationAddCommand';
+      case _i9qreb95.CalendarInvitationAddIngressReceipt():
+        return 'CalendarInvitationAddIngressReceipt';
+      case _ioif1psv.CalendarInvitationAddView():
+        return 'CalendarInvitationAddView';
       case _ib1s0vrr.CalendarInvitationAdoptionReceipt():
         return 'CalendarInvitationAdoptionReceipt';
       case _imimov8l.CalendarInvitationAdoptionRequest():
@@ -5912,6 +5991,22 @@ class Protocol extends _isc.SerializationManager
       return deserialize<_i2n6sv2t.CalendarIncomingPublicationView>(
         data['data'],
       );
+    }
+    if (dataClassName == 'CalendarInvitationAddApplyReceipt') {
+      return deserialize<_ie5yqb7g.CalendarInvitationAddApplyReceipt>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarInvitationAddCommand') {
+      return deserialize<_ithhp3sm.CalendarInvitationAddCommand>(data['data']);
+    }
+    if (dataClassName == 'CalendarInvitationAddIngressReceipt') {
+      return deserialize<_i9qreb95.CalendarInvitationAddIngressReceipt>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarInvitationAddView') {
+      return deserialize<_ioif1psv.CalendarInvitationAddView>(data['data']);
     }
     if (dataClassName == 'CalendarInvitationAdoptionReceipt') {
       return deserialize<_ib1s0vrr.CalendarInvitationAdoptionReceipt>(

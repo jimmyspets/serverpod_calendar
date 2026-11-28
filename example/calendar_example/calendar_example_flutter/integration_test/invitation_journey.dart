@@ -2,6 +2,7 @@ import 'recurring_occurrence_response_journey.dart';
 import 'bundle_occurrence_response_journey.dart';
 import 'invitation_cancellation_application_journey.dart';
 import 'invitation_adoption_journey.dart';
+import 'invitation_addition_journey.dart';
 import 'invitation_response_journey.dart';
 import 'instance_invitation_journey.dart';
 import 'range_invitation_journey.dart';
@@ -150,6 +151,7 @@ Future<void> runInvitationJourney(WidgetTester tester, Client client) async {
     }
   }
   if (const bool.fromEnvironment('ATTENDEE_REFRESH_ONLY')) return;
+  await runInvitationAdditionJourney(tester, client);
   await runInvitationAdoptionJourney(tester, client);
   await runInvitationCancellationApplicationJourney(tester, client);
   await runInvitationResponseJourney(tester, client);

@@ -52,6 +52,28 @@ List<int> _calendar(
   return part.source.body;
 }
 
+/// The host selects the dedicated ADD purpose before parsing MIME.
+Future<CalendarInvitationAddIngressReceipt> receiveHostImipInvitationAdd(
+  Session session, {
+  required List<int> raw,
+  required ImipProtection outerProtection,
+  required String namespace,
+  required String deliveryKey,
+  required String originReference,
+}) => CalendarModule.receiveInvitationAdd(
+  session,
+  CalendarInvitationDelivery(
+    namespace: namespace,
+    deliveryKey: deliveryKey,
+    originReference: originReference,
+    bytes: Uint8List.fromList(
+      _calendar(raw, outerProtection, const {
+        IcalendarSchedulingMethod.add,
+      }, 32768),
+    ),
+  ),
+);
+
 /// Host-only bridge. Metadata must come from trusted integration context and
 /// remains subject to the installed invitation host's origin/recipient checks.
 /// MIME headers never resolve an actor, recipient, calendar or delivery key.

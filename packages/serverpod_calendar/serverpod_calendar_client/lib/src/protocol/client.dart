@@ -149,6 +149,12 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_incoming_publica
     as _iu5fywjl;
 import 'package:serverpod_calendar_client/src/protocol/calendar_incoming_publication_view.dart'
     as _ie8ofih3;
+import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_add_apply_receipt.dart'
+    as _iwio19zp;
+import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_add_command.dart'
+    as _i7dfx3i6;
+import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_add_view.dart'
+    as _i1z0rztl;
 import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_adoption_receipt.dart'
     as _il1wwrqd;
 import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_adoption_request.dart'
@@ -1231,6 +1237,29 @@ class EndpointCalendarInvitation extends _isc.EndpointRef {
 
   @override
   String get name => 'serverpod_calendar.calendarInvitation';
+
+  _ida.Future<List<_i1z0rztl.CalendarInvitationAddView>> additions(
+    _isc.UuidValue? id,
+  ) => caller.callServerEndpoint<List<_i1z0rztl.CalendarInvitationAddView>>(
+    'serverpod_calendar.calendarInvitation',
+    'additions',
+    {'id': id},
+  );
+
+  _ida.Future<void> dismissAddition(_isc.UuidValue noticeId) =>
+      caller.callServerEndpoint<void>(
+        'serverpod_calendar.calendarInvitation',
+        'dismissAddition',
+        {'noticeId': noticeId},
+      );
+
+  _ida.Future<_iwio19zp.CalendarInvitationAddApplyReceipt> applyAddition(
+    _i7dfx3i6.CalendarInvitationAddCommand command,
+  ) => caller.callServerEndpoint<_iwio19zp.CalendarInvitationAddApplyReceipt>(
+    'serverpod_calendar.calendarInvitation',
+    'applyAddition',
+    {'command': command},
+  );
 
   _ida.Future<_in6v90vb.CalendarAttendeeRefreshView> attendeeRefresh(
     _isc.UuidValue id,

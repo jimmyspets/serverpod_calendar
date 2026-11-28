@@ -301,7 +301,8 @@ Future<void> main(List<String> args) async {
             : args.contains('--occurrence-applications')
             ? '--target=integration_test/instance_invitation_application_smoke_test.dart'
             : args.contains('--invitations') ||
-                  args.contains('--attendee-refresh')
+                  args.contains('--attendee-refresh') ||
+                  args.contains('--known-add')
             ? '--target=integration_test/invitation_smoke_test.dart'
             : args.contains('--categories')
             ? '--target=integration_test/item_category_search_smoke_test.dart'
@@ -330,6 +331,8 @@ Future<void> main(List<String> args) async {
         if (args.contains('--refresh')) '--dart-define=REFRESH_ONLY=true',
         if (args.contains('--attendee-refresh'))
           '--dart-define=ATTENDEE_REFRESH_ONLY=true',
+        if (args.contains('--known-add'))
+          '--dart-define=INVITATION_ADD_ONLY=true',
       ], workingDirectory: '$server/../calendar_example_flutter');
       unawaited(
         result.exitCode.then((_) {
@@ -355,6 +358,7 @@ Future<void> main(List<String> args) async {
           args.contains('--occurrences') ||
           args.contains('--invitations') ||
           args.contains('--attendee-refresh') ||
+          args.contains('--known-add') ||
           args.contains('--categories') ||
           args.contains('--text-metadata') ||
           args.contains('--descriptive') ||
