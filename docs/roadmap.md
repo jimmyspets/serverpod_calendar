@@ -1157,3 +1157,13 @@ DECLINECOUNTER delivery to the proposer.
 - [x] Obtain maintainer agreement on the timing profile, decision and permission boundaries, and private delivery and retention contract.
 - [x] Implement and validate organizer COUNTER review and explicit resolution with synthetic trusted transport, generated clients, two hosts and Flutter. See the [organizer guide and validation](organizer-event-counterproposals.md).
 - [ ] Verify full exact-head hosted inspection and runtime.
+
+## Explicit attendee VEVENT COUNTER and private DECLINECOUNTER receipt
+
+[Proposed ADR 0194](adr/0194-attendee-event-counter.md) covers a private
+attendee timing proposal from a retained non-recurring invitation and
+verified decline receipt with exact trusted correlation.
+
+- [ ] Obtain explicit agreement on timing, source and route authority, exact decline correlation and bounded storage.
+- [ ] Implement and validate proposal delivery and verified decline review across two hosts and connected Flutter, including the synthetic organizer round trip.
+- [ ] Verify full exact-head hosted inspection and runtime.
