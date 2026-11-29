@@ -47,11 +47,13 @@ Future<void> main(List<String> args) async {
   final informationOccurrences = args.contains('--information-occurrences');
   final refresh = args.contains('--refresh');
   final counter = args.contains('--counter');
+  final organizerAdd = args.contains('--organizer-add');
   final compiled =
       informationOccurrences ||
       args.contains('--compiled') ||
       refresh ||
-      counter;
+      counter ||
+      organizerAdd;
   final compiledProbe =
       '$root/.local/scheduling-work-probe${Platform.isWindows ? '.exe' : ''}';
   if (compiled) {
@@ -85,7 +87,8 @@ Future<void> main(List<String> args) async {
         'SERVERPOD_API_SERVER_PORT': '$port',
         'SERVERPOD_INSIGHTS_SERVER_PORT': '${port + 1}',
         'SERVERPOD_WEB_SERVER_PORT': '${port + 2}',
-        if (counter) 'CALENDAR_SCHEDULING_COUNTER_PROBE': 'true',
+        if (counter || organizerAdd)
+          'CALENDAR_SCHEDULING_COUNTER_PROBE': 'true',
       },
     );
     final log = File('$root/.local/scheduling-worker-$name.log').openWrite();
@@ -139,6 +142,104 @@ Future<void> main(List<String> args) async {
           ? 18880
           : 18680,
     );
+    if (organizerAdd) {
+      for (final pause in ['before', 'after']) {
+        final fixture = (await b.command({
+          'command': 'seed',
+          'plainRecurring': true,
+        })) as Map<String, dynamic>;
+        fixtures.add(fixture);
+        await drainPublication(b, fixture);
+        Future<Map> inspect({bool expire = false}) async => (await b.command({
+          'command': 'inspect-organizer-add',
+          ...fixture,
+          'expireLease': expire,
+        })) as Map;
+        Future<void> lose(
+          String stage,
+          Map<String, Object?> packet,
+          Future<void> Function() check,
+        ) async {
+          a.submitted = Completer<void>();
+          final lost = a
+              .command({...packet, 'pause': pause})
+              .then<void>((_) {}, onError: (Object _, StackTrace _) {});
+          await a.submitted!.future.timeout(const Duration(seconds: 40));
+          await check();
+          await a.stop();
+          await lost;
+          a = await start('organizer-add-$stage-$pause', firstPort);
+        }
+
+        final input = {
+          'command': 'organizer-add',
+          ...fixture,
+          'key': Uuid().v4(),
+        };
+        await lose('commit', input, () async {
+          final view = await inspect();
+          if (view['originals'] != (pause == 'after' ? 1 : 0) ||
+              (view['addition'] != null) != (pause == 'after') ||
+              view['publication'] != fixture['publicationId']) {
+            throw StateError(
+              'ADD native, basis and outbox changes became partially visible',
+            );
+          }
+        });
+        final responses = (await Future.wait([
+          a.command(input),
+          b.command(input),
+        ])).cast<Map>();
+        final stable = responses.first['additionId'];
+        if (stable == null || stable != responses.last['additionId']) {
+          throw StateError(
+            'Competing organizer ADD commands lost the same receipt',
+          );
+        }
+        await lose(
+          'submit',
+          {'command': 'work', 'organizerAdd': true},
+          () async {
+            await b.command({'command': 'work'});
+            final row = await inspect();
+            if (row['state'] != 'claimed' || row['attempts'] != 1) {
+              throw StateError('A competing host bypassed the ADD lease');
+            }
+          },
+        );
+        await inspect(expire: true);
+        await b.command({'command': 'work'});
+        final row = await inspect();
+        if (row['state'] != 'accepted' || row['attempts'] != 2) {
+          throw StateError(
+            'ADD delivery did not recover after actual process loss',
+          );
+        }
+        final evidence = [
+          for (final line in await File(
+            '$root/.local/scheduling-worker-organizer-add-acceptance.jsonl',
+          ).readAsLines())
+            if ((jsonDecode(line) as Map)['publication'] == stable)
+              jsonDecode(line) as Map,
+        ];
+        if (evidence.length != (pause == 'after' ? 2 : 1) ||
+            evidence.any(
+              (item) =>
+                  item['key'] != row['key'] ||
+                  item['digest'] != item['decodedDigest'] ||
+                  item['digest'] != evidence.first['digest'] ||
+                  item['mimeDigest'] != evidence.first['mimeDigest'],
+            )) {
+          throw StateError(
+            'ADD transport changed its stable delivery identity or MIME',
+          );
+        }
+      }
+      stdout.writeln(
+        'PASS: organizer ADD recovered atomic commit and fenced submission across two independent hosts.',
+      );
+      return;
+    }
     if (counter) {
       for (final pause in ['before', 'after']) {
         final fixture = (await b.command({

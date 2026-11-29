@@ -56,3 +56,4 @@
 20261128201237239-known-series-event-add
 20261128204846660-organizer-event-counter
 20261129114534190-attendee-event-counter
+20261129123942051-organizer-event-add

@@ -40,6 +40,8 @@ calendar:
   - changeSubject:
   - delete:
 calendarEvent:
+  - organizerAddStatus:
+  - addOccurrenceAndNotify:
   - listEventRefresh:
   - dismissEventRefresh:
   - resendEventRefresh:

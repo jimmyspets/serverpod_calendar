@@ -175,15 +175,7 @@ extension CalendarSchedulingCutoffLifecycle on CalendarService {
         transaction: tx,
       );
       if (pending != 0) throw _failure(CalendarFailureCode.dependencyConflict);
-      final scopePending = await CalendarSchedulingDeliveryRecord.db.count(
-        _session,
-        where: (row) =>
-            row.scopeKey.equals(actor.scopeKey) & row.terminalAt.equals(null),
-        transaction: tx,
-      );
-      if (scopePending + recipients.length > options.maxScopeDeliveries) {
-        throw _failure(CalendarFailureCode.limitExceeded);
-      }
+      await _organizerAddCapacity(actor.scopeKey, recipients.length, tx);
 
       final content = current.content.copyWith(
         status: reopen ? source.content.status : CalendarEventStatus.cancelled,

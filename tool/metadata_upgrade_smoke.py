@@ -1186,12 +1186,79 @@ $preserved$;
     print("PASS: Attendee COUNTER fresh and upgrade schemas include three empty private tables and preserve invitation source history.")
 
 
+def verify_organizer_add_upgrade(database):
+    migrations = SERVER / "migrations"
+    prior = migrations / "20261129114534190-attendee-event-counter"
+    current = migrations / "20261129123942051-organizer-event-add"
+    check = """
+DO $organizer_add$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_organizer_add)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_organizer_add_delivery)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_organizer_add_attempt)
+ THEN RAISE EXCEPTION 'Migration invented organizer ADD state'; END IF;
+ IF (SELECT count(*) FROM pg_constraint WHERE contype='f'
+ AND conrelid IN ('serverpod_calendar_organizer_add'::regclass,
+ 'serverpod_calendar_organizer_add_delivery'::regclass,
+ 'serverpod_calendar_organizer_add_attempt'::regclass)) <> 5
+ THEN RAISE EXCEPTION 'ADD publication or delivery references are missing'; END IF;
+END;
+$organizer_add$;
+"""
+    sql(database, (prior / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_identity(id,"scopeKey",revision)
+VALUES ('19500000-0000-4000-8000-000000000001','add-upgrade',1);
+INSERT INTO serverpod_calendar_event(id,"calendarId",revision)
+VALUES ('19500000-0000-4000-8000-000000000002','19500000-0000-4000-8000-000000000001',2);
+INSERT INTO serverpod_calendar_scheduling_meeting
+(id,"scopeKey","calendarId","eventId","organizerAddress","authorityRef",revision,generation,"latestPublicationId","createdAt","updatedAt")
+VALUES ('19500000-0000-4000-8000-000000000003','add-upgrade','19500000-0000-4000-8000-000000000001',
+ '19500000-0000-4000-8000-000000000002','mailto:organizer@example.invalid','fixture',2,1,
+ '19500000-0000-4000-8000-000000000004','2026-11-29','2026-11-29');
+INSERT INTO serverpod_calendar_scheduling_publication
+(id,"scopeKey","meetingId",generation,method,"protocolUid",sequence,stamp,snapshot,projection,payload,
+ "payloadDigest",recipients,"commandId","actorId","requestDigest","expectedRevision","eventRevision","createdAt","expiresAt",outcome)
+VALUES ('19500000-0000-4000-8000-000000000004','add-upgrade','19500000-0000-4000-8000-000000000003',
+ 1,'REQUEST','fixture@example.invalid',0,'2026-11-29','fixture snapshot','fixture projection','fixture payload',
+ repeat('1',64),'["mailto:attendee@example.invalid"]','19500000-0000-4000-8000-000000000005',
+ 'fixture',repeat('2',64),1,2,'2026-11-29','2026-12-06','accepted');
+CREATE VIEW organizer_add_upgrade_history AS SELECT jsonb_build_array(
+ (SELECT to_jsonb(m) FROM serverpod_calendar_scheduling_meeting m),
+ (SELECT to_jsonb(p) FROM serverpod_calendar_scheduling_publication p)) AS history;
+CREATE TABLE before_organizer_add_upgrade AS TABLE organizer_add_upgrade_history;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, check)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT history FROM before_organizer_add_upgrade) IS DISTINCT FROM
+    (SELECT history FROM organizer_add_upgrade_history)
+ THEN RAISE EXCEPTION 'Organizer ADD upgrade changed the meeting or full REQUEST'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_organizer_add_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_organizer_add_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, check)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: organizer ADD fresh and upgraded schemas include three empty tables, five references and preserved REQUEST history.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--organizer-add-upgrade-only" in __import__("sys").argv:
+            verify_organizer_add_upgrade(database)
+            return
         if "--attendee-counter-upgrade-only" in __import__("sys").argv:
             verify_attendee_counter_upgrade(database)
             return

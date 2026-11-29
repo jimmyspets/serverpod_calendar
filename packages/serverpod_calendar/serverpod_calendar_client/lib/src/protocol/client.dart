@@ -213,6 +213,12 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_metadata_update_
     as _imfz6psz;
 import 'package:serverpod_calendar_client/src/protocol/calendar_mutation_receipt.dart'
     as _ibyc2v98;
+import 'package:serverpod_calendar_client/src/protocol/calendar_organizer_add_command.dart'
+    as _it0j86wh;
+import 'package:serverpod_calendar_client/src/protocol/calendar_organizer_add_receipt.dart'
+    as _iqgmwo07;
+import 'package:serverpod_calendar_client/src/protocol/calendar_organizer_add_status.dart'
+    as _i9whhpci;
 import 'package:serverpod_calendar_client/src/protocol/calendar_page.dart'
     as _iq8vfd61;
 import 'package:serverpod_calendar_client/src/protocol/calendar_presentation_update_request.dart'
@@ -703,6 +709,22 @@ class EndpointCalendarEvent extends _isc.EndpointRef {
 
   @override
   String get name => 'serverpod_calendar.calendarEvent';
+
+  _ida.Future<_i9whhpci.CalendarOrganizerAddStatus> organizerAddStatus(
+    _isc.UuidValue eventId,
+  ) => caller.callServerEndpoint<_i9whhpci.CalendarOrganizerAddStatus>(
+    'serverpod_calendar.calendarEvent',
+    'organizerAddStatus',
+    {'eventId': eventId},
+  );
+
+  _ida.Future<_iqgmwo07.CalendarOrganizerAddReceipt> addOccurrenceAndNotify(
+    _it0j86wh.CalendarOrganizerAddCommand command,
+  ) => caller.callServerEndpoint<_iqgmwo07.CalendarOrganizerAddReceipt>(
+    'serverpod_calendar.calendarEvent',
+    'addOccurrenceAndNotify',
+    {'command': command},
+  );
 
   _ida.Future<_i8xezs8e.CalendarRefreshPage> listEventRefresh(
     _isc.UuidValue eventId,

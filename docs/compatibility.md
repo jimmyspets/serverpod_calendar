@@ -139,6 +139,11 @@ storage, trusted intake, explicit Apply and later REQUEST absorption
 have scoped validation evidence.
 [Incoming ADD profile and evidence](incoming-invitation-additions.md)
 
+The corresponding organizer workflow exercises synthetic ADD delivery
+of a single inherited RDATE, explicit recipient application and later
+full REQUEST absorption in both calendars.
+[Organizer ADD profile and evidence](organizer-event-additions.md)
+
 The synthetic non-recurring COUNTER round trip exercises explicit
 attendee proposal, organizer review and decline, and verified receipt
 by the original attendee. The example correlates the decline through

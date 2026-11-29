@@ -1,0 +1,8 @@
+class: CalendarOrganizerAddStatus
+fields:
+  basisId: UuidValue
+  generation: int
+  eventRevision: int
+  canAdd: bool
+  activeOriginal: CalendarEventTiming?
+  deliveries: List<CalendarSchedulingDeliveryView>

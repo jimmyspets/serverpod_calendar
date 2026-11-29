@@ -1,0 +1,9 @@
+class: CalendarOrganizerAddCommand
+immutable: true
+fields:
+  eventId: UuidValue
+  expectedRevision: int
+  basisId: UuidValue
+  generation: int
+  commandId: UuidValue
+  original: CalendarEventTiming

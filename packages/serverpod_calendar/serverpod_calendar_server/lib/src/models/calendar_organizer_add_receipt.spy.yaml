@@ -1,0 +1,7 @@
+class: CalendarOrganizerAddReceipt
+immutable: true
+fields:
+  additionId: UuidValue
+  eventRevision: int
+  sequence: int
+  unchanged: bool

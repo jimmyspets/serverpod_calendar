@@ -216,6 +216,12 @@ import 'package:serverpod_calendar_server/src/generated/calendar_metadata_update
     as _io29vhgw;
 import 'package:serverpod_calendar_server/src/generated/calendar_mutation_receipt.dart'
     as _ied1lssg;
+import 'package:serverpod_calendar_server/src/generated/calendar_organizer_add_command.dart'
+    as _ih2pnkxw;
+import 'package:serverpod_calendar_server/src/generated/calendar_organizer_add_receipt.dart'
+    as _iinttnye;
+import 'package:serverpod_calendar_server/src/generated/calendar_organizer_add_status.dart'
+    as _indjw715;
 import 'package:serverpod_calendar_server/src/generated/calendar_page.dart'
     as _ibhixnze;
 import 'package:serverpod_calendar_server/src/generated/calendar_presentation_update_request.dart'
@@ -1678,6 +1684,64 @@ class _CalendarEventEndpoint {
   final _is.EndpointDispatch _endpointDispatch;
 
   final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_indjw715.CalendarOrganizerAddStatus> organizerAddStatus(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarEvent',
+            method: 'organizerAddStatus',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarEvent',
+          methodName: 'organizerAddStatus',
+          parameters: _ist.testObjectToJson({'eventId': eventId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_indjw715.CalendarOrganizerAddStatus>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iinttnye.CalendarOrganizerAddReceipt> addOccurrenceAndNotify(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ih2pnkxw.CalendarOrganizerAddCommand command,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarEvent',
+            method: 'addOccurrenceAndNotify',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarEvent',
+          methodName: 'addOccurrenceAndNotify',
+          parameters: _ist.testObjectToJson({'command': command}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_iinttnye.CalendarOrganizerAddReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
 
   _ida.Future<_i7wgmb3l.CalendarRefreshPage> listEventRefresh(
     _ist.TestSessionBuilder sessionBuilder,

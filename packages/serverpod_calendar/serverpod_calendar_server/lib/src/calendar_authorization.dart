@@ -15,6 +15,7 @@ enum CalendarPermission {
   reopenEventInformation,
   readEventInformationPublication,
   publishScheduling,
+  addOccurrenceScheduling,
   cancelScheduling,
   cancelOccurrenceScheduling,
   restoreOccurrenceScheduling,

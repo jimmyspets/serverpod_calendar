@@ -6,6 +6,16 @@ import '../calendar_module.dart';
 import '../generated/protocol.dart';
 
 class CalendarEventEndpoint extends Endpoint {
+  Future<CalendarOrganizerAddStatus> organizerAddStatus(
+    Session session,
+    UuidValue eventId,
+  ) => CalendarModule.service(session).organizerAddStatus(eventId);
+
+  Future<CalendarOrganizerAddReceipt> addOccurrenceAndNotify(
+    Session session,
+    CalendarOrganizerAddCommand command,
+  ) => CalendarModule.service(session).addOccurrenceAndNotify(command);
+
   Future<CalendarRefreshPage> listEventRefresh(
     Session session,
     UuidValue eventId,

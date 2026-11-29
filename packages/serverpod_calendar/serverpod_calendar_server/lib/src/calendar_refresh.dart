@@ -521,6 +521,7 @@ extension CalendarEventRefresh on CalendarService {
               prior.recipientAddress != request.attendeeAddress)) {
         throw _failure(CalendarFailureCode.validation);
       }
+      if (prior == null) await _guardOrganizerAdd(meeting, tx);
       final publication = prior == null
           ? (await _latest(meeting, tx))!
           : (await CalendarSchedulingPublicationRecord.db.findById(

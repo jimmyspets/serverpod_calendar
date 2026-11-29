@@ -23,7 +23,8 @@ enum CalendarSchedulingPublicationKind implements _isc.SerializableModel {
   rangeRestore,
   informationPublish,
   informationCancel,
-  informationReopen;
+  informationReopen,
+  occurrenceAdd;
 
   static CalendarSchedulingPublicationKind fromJson(String name) {
     switch (name) {
@@ -49,6 +50,8 @@ enum CalendarSchedulingPublicationKind implements _isc.SerializableModel {
         return CalendarSchedulingPublicationKind.informationCancel;
       case 'informationReopen':
         return CalendarSchedulingPublicationKind.informationReopen;
+      case 'occurrenceAdd':
+        return CalendarSchedulingPublicationKind.occurrenceAdd;
       default:
         throw ArgumentError(
           'Value "$name" cannot be converted to "CalendarSchedulingPublicationKind"',

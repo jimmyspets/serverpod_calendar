@@ -330,7 +330,8 @@ Future<void> main(List<String> args) async {
             : args.contains('--scheduling') ||
                   args.contains('--refresh') ||
                   args.contains('--counter') ||
-                  args.contains('--attendee-counter')
+                  args.contains('--attendee-counter') ||
+                  args.contains('--organizer-add')
             ? '--target=integration_test/scheduling_smoke_test.dart'
             : args.contains('--feeds')
             ? '--target=integration_test/feed_smoke_test.dart'
@@ -350,6 +351,8 @@ Future<void> main(List<String> args) async {
           '--dart-define=API_URL=http://localhost:$apiPort/',
         if (args.contains('--refresh')) '--dart-define=REFRESH_ONLY=true',
         if (args.contains('--counter')) '--dart-define=COUNTER_ONLY=true',
+        if (args.contains('--organizer-add'))
+          '--dart-define=ORGANIZER_ADD_ONLY=true',
         if (args.contains('--attendee-counter'))
           '--dart-define=ATTENDEE_COUNTER_ONLY=true',
         if (attendeeCounterReview != null)
@@ -392,6 +395,7 @@ Future<void> main(List<String> args) async {
           args.contains('--refresh') ||
           args.contains('--counter') ||
           args.contains('--attendee-counter') ||
+          args.contains('--organizer-add') ||
           args.contains('--feeds') ||
           args.contains('--task-replacement') ||
           args.contains('--event-replacement') ||

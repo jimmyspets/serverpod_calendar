@@ -63,6 +63,27 @@ final class DemoSchedulingHost implements CalendarSchedulingHost {
     Transaction transaction,
     CalendarAuthorizationPhase phase,
   ) async {
+    if (context.intent.method == 'ADD' &&
+        (context.intent.publicationKind !=
+                CalendarSchedulingPublicationKind.occurrenceAdd ||
+            context.intent.originalStart == null ||
+            context.publishedRequest == null ||
+            context
+                    .outgoingMessage
+                    .events
+                    .singleOrNull
+                    ?.participants
+                    .attendees
+                    .isNotEmpty !=
+                false ||
+            context.actor == null &&
+                !context.authority.routes.any(
+                  (route) =>
+                      route.address == context.recipient?.address &&
+                      route.routeRef == context.recipient?.routeRef,
+                ))) {
+      return CalendarAuthorizationVerdict.deny;
+    }
     if ({
           CalendarSchedulingPublicationKind.occurrenceCancel,
           CalendarSchedulingPublicationKind.occurrenceRestore,
@@ -93,7 +114,7 @@ final class DemoSchedulingHost implements CalendarSchedulingHost {
         !(context.purpose ==
                     CalendarSchedulingBindingPurpose.informationPublication
                 ? {'PUBLISH', 'CANCEL'}
-                : {'REQUEST', 'CANCEL'})
+                : {'REQUEST', 'CANCEL', 'ADD'})
             .contains(context.intent.method) ||
         context.purpose != context.intent.purpose ||
         context.purpose ==
@@ -333,9 +354,13 @@ final class DemoCounterHost implements CalendarEventCounterHost {
 
 /// Synthetic MIME recording only: no network provider or body in application logs.
 final class DemoSchedulingTransport implements CalendarSchedulingTransport {
-  DemoSchedulingTransport({this.declineCounter = false});
+  DemoSchedulingTransport({
+    this.declineCounter = false,
+    this.organizerAdd = false,
+  });
 
   final bool declineCounter;
+  final bool organizerAdd;
 
   @override
   Future<CalendarSchedulingTransportResult> submit(
@@ -355,6 +380,7 @@ final class DemoSchedulingTransport implements CalendarSchedulingTransport {
         submission,
         requireProtection: false,
         declineCounter: declineCounter,
+        organizerAdd: organizerAdd,
       );
     } on SyntheticSchedulingMimeException catch (e) {
       return CalendarSchedulingTransportResult(
@@ -364,7 +390,11 @@ final class DemoSchedulingTransport implements CalendarSchedulingTransport {
       );
     }
     final file = File(
-      '../../../.local/${declineCounter ? 'counter-decline-mail' : 'scheduling-mail'}/${submission.deliveryKey}-${Uuid().v4obj()}.json',
+      '../../../.local/${organizerAdd
+          ? 'organizer-add-mail'
+          : declineCounter
+          ? 'counter-decline-mail'
+          : 'scheduling-mail'}/${submission.deliveryKey}-${Uuid().v4obj()}.json',
     );
     await file.parent.create(recursive: true);
     await file.writeAsString(

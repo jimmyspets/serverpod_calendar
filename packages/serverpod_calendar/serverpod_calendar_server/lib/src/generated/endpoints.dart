@@ -105,6 +105,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_invitation_resp
     as _iemmwj8c;
 import 'package:serverpod_calendar_server/src/generated/calendar_metadata_update_request.dart'
     as _io29vhgw;
+import 'package:serverpod_calendar_server/src/generated/calendar_organizer_add_command.dart'
+    as _ih2pnkxw;
 import 'package:serverpod_calendar_server/src/generated/calendar_presentation_update_request.dart'
     as _i1sjay6c;
 import 'package:serverpod_calendar_server/src/generated/calendar_protocol_metadata_update_request.dart'
@@ -1129,6 +1131,48 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'calendarEvent',
       endpoint: endpoints['calendarEvent']!,
       methodConnectors: {
+        'organizerAddStatus': _is.MethodConnector(
+          name: 'organizerAddStatus',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .organizerAddStatus(
+                        session,
+                        params['eventId'],
+                      ),
+        ),
+        'addOccurrenceAndNotify': _is.MethodConnector(
+          name: 'addOccurrenceAndNotify',
+          params: {
+            'command': _is.ParameterDescription(
+              name: 'command',
+              type: _is.getType<_ih2pnkxw.CalendarOrganizerAddCommand>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .addOccurrenceAndNotify(
+                        session,
+                        params['command'],
+                      ),
+        ),
         'listEventRefresh': _is.MethodConnector(
           name: 'listEventRefresh',
           params: {

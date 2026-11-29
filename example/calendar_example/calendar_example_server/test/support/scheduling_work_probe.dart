@@ -50,6 +50,7 @@ final class _Host implements CalendarSchedulingHost {
               CalendarSchedulingPublicationKind.rangeRestore,
               CalendarSchedulingPublicationKind.informationCancel,
               CalendarSchedulingPublicationKind.informationReopen,
+              CalendarSchedulingPublicationKind.occurrenceAdd,
             }.contains(c.intent.publicationKind))) {
       stdout.writeln('SCHEDULING_SUBMITTED');
       await Completer<void>().future;
@@ -101,8 +102,9 @@ final class _Policy implements CalendarHostPolicy {
 }
 
 final class _Transport implements CalendarSchedulingTransport {
-  _Transport({this.counter = false});
+  _Transport({this.counter = false, this.organizerAdd = false});
   final bool counter;
+  final bool organizerAdd;
   String pause = '';
   @override
   Future<CalendarSchedulingTransportResult> submit(
@@ -113,6 +115,7 @@ final class _Transport implements CalendarSchedulingTransport {
       v,
       requireProtection: false,
       declineCounter: counter,
+      organizerAdd: organizerAdd,
     );
     final decoded = parseHostImipMime(
       ascii.encode(mime),
@@ -127,7 +130,11 @@ final class _Transport implements CalendarSchedulingTransport {
       await Completer<void>().future;
     }
     final file = File(
-      '../../../.local/scheduling-worker-${counter ? 'counter-' : ''}acceptance.jsonl',
+      '../../../.local/scheduling-worker-${organizerAdd
+          ? 'organizer-add-'
+          : counter
+          ? 'counter-'
+          : ''}acceptance.jsonl',
     );
     await file.writeAsString(
       '${jsonEncode({'key': v.deliveryKey.toString(), 'publication': v.publicationId.toString(), 'digest': payloadDigest, 'mimeDigest': sha256.convert(ascii.encode(mime)).toString(), 'decodedDigest': sha256.convert(decoded).toString()})}\n',
@@ -289,6 +296,7 @@ Future<void> main(List<String> args) async {
   final refresh = _RefreshProbeHost();
   final counters = _CounterProbeHost();
   final declineTransport = _Transport(counter: true);
+  final addTransport = _Transport(organizerAdd: true);
   final host = _Host();
   CalendarModule.install(
     pod,
@@ -300,6 +308,7 @@ Future<void> main(List<String> args) async {
     scheduling: CalendarSchedulingRuntime(
       host: host,
       transport: transport,
+      addTransport: addTransport,
       replies: CalendarSchedulingReplyRuntime(host: replies),
       refresh: refresh,
       counters: CalendarEventCounterRuntime(
@@ -321,6 +330,89 @@ Future<void> main(List<String> args) async {
       final input = jsonDecode(line) as Map<String, dynamic>;
       Object? result;
       switch (input['command']) {
+        case 'organizer-add':
+          final eventId = UuidValue.fromString(input['eventId'] as String);
+          final meeting = await CalendarSchedulingMeetingRecord.db.findFirstRow(
+            s,
+            where: (row) => row.eventId.equals(eventId),
+          );
+          if (meeting == null ||
+              !meeting.scopeKey.startsWith('scheduling-work-probe:')) {
+            throw StateError('Foreign organizer ADD fixture');
+          }
+          host.scope = meeting.scopeKey;
+          host.pause = input['pause'] as String? ?? '';
+          s.updateAuthenticated(
+            AuthenticationInfo('synthetic', {}, authId: 'organizer-add-probe'),
+          );
+          try {
+            final service = CalendarModule.service(s);
+            result = (await service.addOccurrenceAndNotify(
+              CalendarOrganizerAddCommand(
+                eventId: eventId,
+                expectedRevision: 2,
+                basisId: UuidValue.fromString(input['publicationId'] as String),
+                generation: 1,
+                commandId: UuidValue.fromString(input['key'] as String),
+                original: CalendarEventTiming(
+                  kind: CalendarEventTimeKind.utc,
+                  start: CalendarEventCivil(
+                    year: 2026,
+                    month: 11,
+                    day: 9,
+                    hour: 9,
+                  ),
+                ),
+              ),
+            )).toJson();
+            if (host.pause == 'after') {
+              stdout.writeln('SCHEDULING_SUBMITTED');
+              await Completer<void>().future;
+            }
+          } finally {
+            host.pause = '';
+            s.updateAuthenticated(null);
+          }
+        case 'inspect-organizer-add':
+          final eventId = UuidValue.fromString(input['eventId'] as String);
+          final meeting = await CalendarSchedulingMeetingRecord.db.findFirstRow(
+            s,
+            where: (row) => row.eventId.equals(eventId),
+          );
+          if (meeting == null ||
+              !meeting.scopeKey.startsWith('scheduling-work-probe:')) {
+            throw StateError('Foreign organizer ADD fixture');
+          }
+          final event = (await CalendarEventDataRecord.db.findFirstRow(
+            s,
+            where: (row) => row.eventId.equals(eventId),
+          ))!;
+          final addition = await CalendarOrganizerAddRecord.db.findFirstRow(
+            s,
+            where: (row) => row.meetingId.equals(meeting.id!),
+          );
+          final delivery = addition == null
+              ? null
+              : await CalendarOrganizerAddDeliveryRecord.db.findFirstRow(
+                  s,
+                  where: (row) => row.additionId.equals(addition.id!),
+                );
+          if (delivery != null && input['expireLease'] == true) {
+            await s.db.unsafeQuery(
+              'UPDATE serverpod_calendar_organizer_add_delivery '
+              'SET "leaseUntil"=clock_timestamp()-interval \'1 hour\', '
+              '"nextAttemptAt"=clock_timestamp()-interval \'1 hour\' WHERE id=CAST(@id AS uuid)',
+              parameters: QueryParameters.named({'id': delivery.id.toString()}),
+            );
+          }
+          result = {
+            'addition': addition?.id.toString(),
+            'key': delivery?.id.toString(),
+            'state': delivery?.state.name,
+            'attempts': delivery?.attemptCount,
+            'originals': event.content.recurrence!.inclusions.length,
+            'publication': meeting.latestPublicationId.toString(),
+          };
         case 'counter':
           final eventId = UuidValue.fromString(input['eventId'] as String);
           final meeting = (await CalendarSchedulingMeetingRecord.db
@@ -735,12 +827,15 @@ Future<void> main(List<String> args) async {
                   s,
                   input['method'] as String? ?? 'REQUEST',
                   exceptionalRange: input['exceptionalRange'] == true,
+                  plainRecurring: input['plainRecurring'] == true,
                 );
         case 'work':
           final pause = input['pause'] as String? ?? '';
           final counter = input['counter'] == true;
-          transport.pause = counter ? '' : pause;
+          final add = input['organizerAdd'] == true;
+          transport.pause = counter || add ? '' : pause;
           declineTransport.pause = counter ? pause : '';
+          addTransport.pause = add ? pause : '';
           await CalendarModule.runSchedulingMaintenance(s);
           result = true;
         case 'inspect':
@@ -770,6 +865,26 @@ Future<void> main(List<String> args) async {
           if (meeting == null ||
               !meeting.scopeKey.startsWith('scheduling-work-probe:')) {
             throw StateError('Foreign fixture');
+          }
+          for (final addition in await CalendarOrganizerAddRecord.db.find(
+            s,
+            where: (row) => row.meetingId.equals(meeting.id!),
+          )) {
+            for (final delivery
+                in await CalendarOrganizerAddDeliveryRecord.db.find(
+                  s,
+                  where: (row) => row.additionId.equals(addition.id!),
+                )) {
+              await CalendarOrganizerAddAttemptRecord.db.deleteWhere(
+                s,
+                where: (row) => row.deliveryId.equals(delivery.id!),
+              );
+              await CalendarOrganizerAddDeliveryRecord.db.deleteRow(
+                s,
+                delivery,
+              );
+            }
+            await CalendarOrganizerAddRecord.db.deleteRow(s, addition);
           }
           for (final proposal in await CalendarCounterProposalRecord.db.find(
             s,
@@ -871,6 +986,7 @@ Future<Map<String, String>> _seed(
   Session s,
   String method, {
   bool exceptionalRange = false,
+  bool plainRecurring = false,
 }) => s.db.transaction((tx) async {
   final instanceReply = method == 'INSTANCE_REPLY';
   final recurringReply = method == 'RECURRING_REPLY' || instanceReply;
@@ -948,7 +1064,8 @@ Future<Map<String, String>> _seed(
   );
   final uid = Uuid().v4obj().toString(),
       recipient = 'mailto:bob@example.invalid';
-  final originals = method == 'REQUEST' && (!replyMode || recurringReply)
+  final originals =
+      !plainRecurring && method == 'REQUEST' && (!replyMode || recurringReply)
       ? [
           EventSchedulingOriginal(
             content.timing.copyWith(

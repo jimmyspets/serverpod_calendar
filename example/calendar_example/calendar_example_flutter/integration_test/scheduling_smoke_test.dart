@@ -11,6 +11,7 @@ import 'scheduling_journey.dart';
 import 'attendee_reply_journey.dart';
 import 'event_counter_journey.dart';
 import 'attendee_counter_journey.dart';
+import 'organizer_add_journey.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -45,7 +46,9 @@ void main() {
     expect(find.byKey(const Key('check')), findsOneWidget);
     tester.testTextInput.register();
     addTearDown(tester.testTextInput.unregister);
-    if (const bool.fromEnvironment('ATTENDEE_COUNTER_ONLY')) {
+    if (const bool.fromEnvironment('ORGANIZER_ADD_ONLY')) {
+      await runOrganizerAddJourney(tester, client);
+    } else if (const bool.fromEnvironment('ATTENDEE_COUNTER_ONLY')) {
       await runAttendeeCounterJourney(tester, client);
     } else if (const bool.fromEnvironment('COUNTER_ONLY')) {
       await runEventCounterJourney(tester, client);

@@ -289,6 +289,12 @@ import 'calendar_item_text_metadata_patch.dart' as _ikwi9ryb;
 import 'calendar_metadata_update_request.dart' as _i759fw3a;
 import 'calendar_mutation_receipt.dart' as _iq0eskk0;
 import 'calendar_no_rule_fallback.dart' as _itts4qyp;
+import 'calendar_organizer_add_attempt_record.dart' as _i9lhqlzl;
+import 'calendar_organizer_add_command.dart' as _icp3yxak;
+import 'calendar_organizer_add_delivery_record.dart' as _iax2n5o0;
+import 'calendar_organizer_add_receipt.dart' as _im1gkwhx;
+import 'calendar_organizer_add_record.dart' as _ifujyaag;
+import 'calendar_organizer_add_status.dart' as _im0hjcv7;
 import 'calendar_page.dart' as _i0jfcg0j;
 import 'calendar_presentation_update_request.dart' as _i9m9yk5s;
 import 'calendar_protocol_identity.dart' as _iyrimg3m;
@@ -639,6 +645,12 @@ export 'calendar_item_text_metadata_patch.dart';
 export 'calendar_metadata_update_request.dart';
 export 'calendar_mutation_receipt.dart';
 export 'calendar_no_rule_fallback.dart';
+export 'calendar_organizer_add_attempt_record.dart';
+export 'calendar_organizer_add_command.dart';
+export 'calendar_organizer_add_delivery_record.dart';
+export 'calendar_organizer_add_receipt.dart';
+export 'calendar_organizer_add_record.dart';
+export 'calendar_organizer_add_status.dart';
 export 'calendar_page.dart';
 export 'calendar_presentation_update_request.dart';
 export 'calendar_protocol_identity.dart';
@@ -1007,6 +1019,12 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<_i759fw3a.CalendarMetadataUpdateRequest>,
       _is.getType<_iq0eskk0.CalendarMutationReceipt>,
       _is.getType<_itts4qyp.CalendarNoRuleFallback>,
+      _is.getType<_i9lhqlzl.CalendarOrganizerAddAttemptRecord>,
+      _is.getType<_icp3yxak.CalendarOrganizerAddCommand>,
+      _is.getType<_iax2n5o0.CalendarOrganizerAddDeliveryRecord>,
+      _is.getType<_im1gkwhx.CalendarOrganizerAddReceipt>,
+      _is.getType<_ifujyaag.CalendarOrganizerAddRecord>,
+      _is.getType<_im0hjcv7.CalendarOrganizerAddStatus>,
       _is.getType<_i0jfcg0j.CalendarPage>,
       _is.getType<_i9m9yk5s.CalendarPresentationUpdateRequest>,
       _is.getType<_iyrimg3m.CalendarProtocolIdentity>,
@@ -1361,6 +1379,12 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<_i759fw3a.CalendarMetadataUpdateRequest?>,
       _is.getType<_iq0eskk0.CalendarMutationReceipt?>,
       _is.getType<_itts4qyp.CalendarNoRuleFallback?>,
+      _is.getType<_i9lhqlzl.CalendarOrganizerAddAttemptRecord?>,
+      _is.getType<_icp3yxak.CalendarOrganizerAddCommand?>,
+      _is.getType<_iax2n5o0.CalendarOrganizerAddDeliveryRecord?>,
+      _is.getType<_im1gkwhx.CalendarOrganizerAddReceipt?>,
+      _is.getType<_ifujyaag.CalendarOrganizerAddRecord?>,
+      _is.getType<_im0hjcv7.CalendarOrganizerAddStatus?>,
       _is.getType<_i0jfcg0j.CalendarPage?>,
       _is.getType<_i9m9yk5s.CalendarPresentationUpdateRequest?>,
       _is.getType<_iyrimg3m.CalendarProtocolIdentity?>,
@@ -1542,11 +1566,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<List<_iu3tvjvj.CalendarInvitationBundleComponentVersion>>,
       _is.getType<List<_iu3tvjvj.CalendarInvitationBundleComponentVersion>?>,
       _is.getType<List<_i12tuyl5.CalendarItemTextMetadataField>>,
+      _is.getType<List<_i63ky642.CalendarSchedulingDeliveryView>>,
       _is.getType<List<_ivspd2q7.CalendarView>>,
       _is.getType<List<_itcy22f3.CalendarTextVariant>>,
       _is.getType<List<_i34hhk2q.CalendarRefreshView>>,
       _is.getType<List<_itopoldj.CalendarSchedulingAttendeeResponseView>>,
-      _is.getType<List<_i63ky642.CalendarSchedulingDeliveryView>>,
       _is.getType<List<_icnza73c.CalendarCategory>>,
       _is.getType<List<_igf45b52.CalendarImageLink>>,
       _is.getType<List<_ih5e3u6u.CalendarTaskAssignee>>,
@@ -1827,6 +1851,12 @@ class Protocol extends _is.DatabaseSerializationManager
       'CalendarMetadataUpdateRequest',
       'CalendarMutationReceipt',
       'CalendarNoRuleFallback',
+      'CalendarOrganizerAddAttemptRecord',
+      'CalendarOrganizerAddCommand',
+      'CalendarOrganizerAddDeliveryRecord',
+      'CalendarOrganizerAddReceipt',
+      'CalendarOrganizerAddRecord',
+      'CalendarOrganizerAddStatus',
       'CalendarPage',
       'CalendarPresentationUpdateRequest',
       'CalendarProtocolIdentity',
@@ -9076,6 +9106,488 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'serverpod_calendar_organizer_add',
+      dartName: 'CalendarOrganizerAddRecord',
+      schema: 'public',
+      module: 'serverpod_calendar',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue?',
+          columnDefault: 'random',
+        ),
+        _isp.ColumnDefinition(
+          name: 'scopeKey',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'meetingId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'basisId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'absorbedId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: true,
+          dartType: 'UuidValue?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'absorbedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'generation',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'commandId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'actorId',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'expectedRevision',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'eventRevision',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'eventUpdatedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'original',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'protocol:CalendarEventTiming',
+        ),
+        _isp.ColumnDefinition(
+          name: 'originalKey',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sequence',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'stamp',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'payload',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'payloadDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'basisDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'routeDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'createdAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'expiresAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_organizer_add_fk_0',
+          columns: ['meetingId'],
+          referenceTable: 'serverpod_calendar_scheduling_meeting',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_organizer_add_fk_1',
+          columns: ['basisId'],
+          referenceTable: 'serverpod_calendar_scheduling_publication',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_organizer_add_fk_2',
+          columns: ['absorbedId'],
+          referenceTable: 'serverpod_calendar_scheduling_publication',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'calendar_organizer_add_command_unique',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'scopeKey',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'meetingId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'commandId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_organizer_add_meeting_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'meetingId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'absorbedAt',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_organizer_add_basis_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'basisId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_organizer_add_absorption_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'absorbedId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'serverpod_calendar_organizer_add_attempt',
+      dartName: 'CalendarOrganizerAddAttemptRecord',
+      schema: 'public',
+      module: 'serverpod_calendar',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue?',
+          columnDefault: 'random',
+        ),
+        _isp.ColumnDefinition(
+          name: 'deliveryId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'attemptNumber',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'leaseToken',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'startedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'finishedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'outcome',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_organizer_add_attempt_fk_0',
+          columns: ['deliveryId'],
+          referenceTable: 'serverpod_calendar_organizer_add_delivery',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'calendar_organizer_add_attempt_number_unique',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'deliveryId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'attemptNumber',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'serverpod_calendar_organizer_add_delivery',
+      dartName: 'CalendarOrganizerAddDeliveryRecord',
+      schema: 'public',
+      module: 'serverpod_calendar',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue?',
+          columnDefault: 'random',
+        ),
+        _isp.ColumnDefinition(
+          name: 'scopeKey',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'additionId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'recipientAddress',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'routeRef',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'state',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:CalendarSchedulingDeliveryState',
+          columnDefault: '\'pending\'',
+        ),
+        _isp.ColumnDefinition(
+          name: 'attemptCount',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+          columnDefault: '0',
+        ),
+        _isp.ColumnDefinition(
+          name: 'nextAttemptAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'expiresAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'leaseToken',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: true,
+          dartType: 'UuidValue?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'leaseUntil',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'terminalAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'resultCode',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_organizer_add_delivery_fk_0',
+          columns: ['additionId'],
+          referenceTable: 'serverpod_calendar_organizer_add',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'calendar_organizer_add_delivery_route_unique',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'additionId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'recipientAddress',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_organizer_add_delivery_due_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'terminalAt',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'nextAttemptAt',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'leaseUntil',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_organizer_add_delivery_scope_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'scopeKey',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'terminalAt',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'serverpod_calendar_refresh_attempt',
       dartName: 'CalendarRefreshAttemptRecord',
       schema: 'public',
@@ -11993,6 +12505,24 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _itts4qyp.CalendarNoRuleFallback) {
       return _itts4qyp.CalendarNoRuleFallback.fromJson(data) as T;
     }
+    if (t == _i9lhqlzl.CalendarOrganizerAddAttemptRecord) {
+      return _i9lhqlzl.CalendarOrganizerAddAttemptRecord.fromJson(data) as T;
+    }
+    if (t == _icp3yxak.CalendarOrganizerAddCommand) {
+      return _icp3yxak.CalendarOrganizerAddCommand.fromJson(data) as T;
+    }
+    if (t == _iax2n5o0.CalendarOrganizerAddDeliveryRecord) {
+      return _iax2n5o0.CalendarOrganizerAddDeliveryRecord.fromJson(data) as T;
+    }
+    if (t == _im1gkwhx.CalendarOrganizerAddReceipt) {
+      return _im1gkwhx.CalendarOrganizerAddReceipt.fromJson(data) as T;
+    }
+    if (t == _ifujyaag.CalendarOrganizerAddRecord) {
+      return _ifujyaag.CalendarOrganizerAddRecord.fromJson(data) as T;
+    }
+    if (t == _im0hjcv7.CalendarOrganizerAddStatus) {
+      return _im0hjcv7.CalendarOrganizerAddStatus.fromJson(data) as T;
+    }
     if (t == _i0jfcg0j.CalendarPage) {
       return _i0jfcg0j.CalendarPage.fromJson(data) as T;
     }
@@ -13860,6 +14390,42 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == _is.getType<_i9lhqlzl.CalendarOrganizerAddAttemptRecord?>()) {
+      return (data != null
+              ? _i9lhqlzl.CalendarOrganizerAddAttemptRecord.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_icp3yxak.CalendarOrganizerAddCommand?>()) {
+      return (data != null
+              ? _icp3yxak.CalendarOrganizerAddCommand.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_iax2n5o0.CalendarOrganizerAddDeliveryRecord?>()) {
+      return (data != null
+              ? _iax2n5o0.CalendarOrganizerAddDeliveryRecord.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_im1gkwhx.CalendarOrganizerAddReceipt?>()) {
+      return (data != null
+              ? _im1gkwhx.CalendarOrganizerAddReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ifujyaag.CalendarOrganizerAddRecord?>()) {
+      return (data != null
+              ? _ifujyaag.CalendarOrganizerAddRecord.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_im0hjcv7.CalendarOrganizerAddStatus?>()) {
+      return (data != null
+              ? _im0hjcv7.CalendarOrganizerAddStatus.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _is.getType<_i0jfcg0j.CalendarPage?>()) {
       return (data != null ? _i0jfcg0j.CalendarPage.fromJson(data) : null) as T;
     }
@@ -15133,6 +15699,14 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i63ky642.CalendarSchedulingDeliveryView>) {
+      return (data as List)
+              .map(
+                (e) => deserialize<_i63ky642.CalendarSchedulingDeliveryView>(e),
+              )
+              .toList()
+          as T;
+    }
     if (t == List<_ivspd2q7.CalendarView>) {
       return (data as List)
               .map((e) => deserialize<_ivspd2q7.CalendarView>(e))
@@ -15158,14 +15732,6 @@ class Protocol extends _is.DatabaseSerializationManager
                     deserialize<
                       _itopoldj.CalendarSchedulingAttendeeResponseView
                     >(e),
-              )
-              .toList()
-          as T;
-    }
-    if (t == List<_i63ky642.CalendarSchedulingDeliveryView>) {
-      return (data as List)
-              .map(
-                (e) => deserialize<_i63ky642.CalendarSchedulingDeliveryView>(e),
               )
               .toList()
           as T;
@@ -15757,6 +16323,14 @@ class Protocol extends _is.DatabaseSerializationManager
         'CalendarMetadataUpdateRequest',
       _iq0eskk0.CalendarMutationReceipt => 'CalendarMutationReceipt',
       _itts4qyp.CalendarNoRuleFallback => 'CalendarNoRuleFallback',
+      _i9lhqlzl.CalendarOrganizerAddAttemptRecord =>
+        'CalendarOrganizerAddAttemptRecord',
+      _icp3yxak.CalendarOrganizerAddCommand => 'CalendarOrganizerAddCommand',
+      _iax2n5o0.CalendarOrganizerAddDeliveryRecord =>
+        'CalendarOrganizerAddDeliveryRecord',
+      _im1gkwhx.CalendarOrganizerAddReceipt => 'CalendarOrganizerAddReceipt',
+      _ifujyaag.CalendarOrganizerAddRecord => 'CalendarOrganizerAddRecord',
+      _im0hjcv7.CalendarOrganizerAddStatus => 'CalendarOrganizerAddStatus',
       _i0jfcg0j.CalendarPage => 'CalendarPage',
       _i9m9yk5s.CalendarPresentationUpdateRequest =>
         'CalendarPresentationUpdateRequest',
@@ -16410,6 +16984,18 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'CalendarMutationReceipt';
       case _itts4qyp.CalendarNoRuleFallback():
         return 'CalendarNoRuleFallback';
+      case _i9lhqlzl.CalendarOrganizerAddAttemptRecord():
+        return 'CalendarOrganizerAddAttemptRecord';
+      case _icp3yxak.CalendarOrganizerAddCommand():
+        return 'CalendarOrganizerAddCommand';
+      case _iax2n5o0.CalendarOrganizerAddDeliveryRecord():
+        return 'CalendarOrganizerAddDeliveryRecord';
+      case _im1gkwhx.CalendarOrganizerAddReceipt():
+        return 'CalendarOrganizerAddReceipt';
+      case _ifujyaag.CalendarOrganizerAddRecord():
+        return 'CalendarOrganizerAddRecord';
+      case _im0hjcv7.CalendarOrganizerAddStatus():
+        return 'CalendarOrganizerAddStatus';
       case _i0jfcg0j.CalendarPage():
         return 'CalendarPage';
       case _i9m9yk5s.CalendarPresentationUpdateRequest():
@@ -17583,6 +18169,28 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'CalendarNoRuleFallback') {
       return deserialize<_itts4qyp.CalendarNoRuleFallback>(data['data']);
     }
+    if (dataClassName == 'CalendarOrganizerAddAttemptRecord') {
+      return deserialize<_i9lhqlzl.CalendarOrganizerAddAttemptRecord>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarOrganizerAddCommand') {
+      return deserialize<_icp3yxak.CalendarOrganizerAddCommand>(data['data']);
+    }
+    if (dataClassName == 'CalendarOrganizerAddDeliveryRecord') {
+      return deserialize<_iax2n5o0.CalendarOrganizerAddDeliveryRecord>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarOrganizerAddReceipt') {
+      return deserialize<_im1gkwhx.CalendarOrganizerAddReceipt>(data['data']);
+    }
+    if (dataClassName == 'CalendarOrganizerAddRecord') {
+      return deserialize<_ifujyaag.CalendarOrganizerAddRecord>(data['data']);
+    }
+    if (dataClassName == 'CalendarOrganizerAddStatus') {
+      return deserialize<_im0hjcv7.CalendarOrganizerAddStatus>(data['data']);
+    }
     if (dataClassName == 'CalendarPage') {
       return deserialize<_i0jfcg0j.CalendarPage>(data['data']);
     }
@@ -18156,6 +18764,12 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i5cgrgck.CalendarInvitationResponseStateRecord.t;
       case _i3yqoryt.CalendarInvitationSourceRecord:
         return _i3yqoryt.CalendarInvitationSourceRecord.t;
+      case _i9lhqlzl.CalendarOrganizerAddAttemptRecord:
+        return _i9lhqlzl.CalendarOrganizerAddAttemptRecord.t;
+      case _iax2n5o0.CalendarOrganizerAddDeliveryRecord:
+        return _iax2n5o0.CalendarOrganizerAddDeliveryRecord.t;
+      case _ifujyaag.CalendarOrganizerAddRecord:
+        return _ifujyaag.CalendarOrganizerAddRecord.t;
       case _ica3yhav.CalendarRefreshAttemptRecord:
         return _ica3yhav.CalendarRefreshAttemptRecord.t;
       case _ib719dyb.CalendarRefreshRequestRecord:

@@ -13,6 +13,11 @@ on an adopted ordinary recurring invitation. Explicit Apply preserves the
 accepted REQUEST and records the addition separately.
 [ADR 0192 implementation](incoming-invitation-additions.md)
 
+An organizer can explicitly add one inherited occurrence to a published
+recurring meeting and notify its fixed recipients. A subsequent full
+REQUEST preserves the addition through explicit absorption on both ends.
+[ADR 0195 implementation](organizer-event-additions.md)
+
 Private non-recurring organizer and attendee counterproposal workflows
 support explicit timing proposals, organizer review and an authorized
 REQUEST or single-proposer decline. The attendee records a decline only

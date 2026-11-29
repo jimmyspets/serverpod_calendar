@@ -11,3 +11,4 @@ values:
   - informationPublish
   - informationCancel
   - informationReopen
+  - occurrenceAdd

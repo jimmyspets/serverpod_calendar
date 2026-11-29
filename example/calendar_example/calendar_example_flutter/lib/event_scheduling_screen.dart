@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'attendee_replies_screen.dart';
 import 'event_counter_screen.dart';
 import 'event_refresh_screen.dart';
+import 'organizer_add_screen.dart';
 
 import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
     as cal;
@@ -487,6 +488,27 @@ class _EventSchedulingScreenState extends State<EventSchedulingScreen> {
                       ),
                     ),
               child: const Text('Attendee replies'),
+            ),
+          if (eligible &&
+              _status?.publicationId != null &&
+              (_event.recurrence != null ||
+                  (_event.periods?.isNotEmpty ?? false)))
+            TextButton(
+              key: const Key('scheduling-organizer-add'),
+              onPressed: locked
+                  ? null
+                  : () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => OrganizerAddScreen(
+                            client: widget.client,
+                            event: _event,
+                          ),
+                        ),
+                      );
+                      if (mounted) await _reload();
+                    },
+              child: const Text('Add occurrence'),
             ),
           TextButton(
             key: const Key('scheduling-reload'),

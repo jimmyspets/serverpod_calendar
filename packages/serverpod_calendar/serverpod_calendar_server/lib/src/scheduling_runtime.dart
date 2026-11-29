@@ -220,6 +220,7 @@ final class CalendarSchedulingRuntime {
     this.replies,
     this.refresh,
     this.counters,
+    this.addTransport,
     CalendarSchedulingOptions? options,
   }) : options = options ?? CalendarSchedulingOptions();
   final CalendarSchedulingHost host;
@@ -228,4 +229,5 @@ final class CalendarSchedulingRuntime {
   final CalendarSchedulingReplyRuntime? replies;
   final CalendarRefreshHost? refresh;
   final CalendarEventCounterRuntime? counters;
+  final CalendarSchedulingTransport? addTransport;
 }

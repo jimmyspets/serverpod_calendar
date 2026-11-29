@@ -113,6 +113,7 @@ extension CalendarSchedulingOccurrenceOperations on CalendarService {
               retry.meetingId != meeting.id)) {
         throw _failure(CalendarFailureCode.validation);
       }
+      if (retry == null) await _guardOrganizerAdd(meeting, tx);
       if (reopen &&
           (retry == null
               ? _schedulingMayHaveActiveCutoff(last)
@@ -609,15 +610,10 @@ extension CalendarSchedulingOccurrenceOperations on CalendarService {
         where: (t) => t.meetingId.equals(meeting.id!),
         transaction: tx,
       );
-      final scopePending = await CalendarSchedulingDeliveryRecord.db.count(
-        _session,
-        where: (t) => t.scopeKey.equals(c.scopeKey) & t.terminalAt.equals(null),
-        transaction: tx,
-      );
-      if (retained >= options.maxRetainedPublications ||
-          scopePending + proposals.length > options.maxScopeDeliveries) {
+      if (retained >= options.maxRetainedPublications) {
         throw _failure(CalendarFailureCode.limitExceeded);
       }
+      await _organizerAddCapacity(c.scopeKey, proposals.length, tx);
       final v5 = restore || history.any((s) => s.active != null);
       var snapshot = projectionBuild != null
           ? ''

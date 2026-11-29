@@ -1,6 +1,6 @@
 # ADR 0195: Explicit organizer VEVENT ADD of one inherited occurrence
 
-Status: **Proposed. Explicit maintainer approval is required before implementation.**
+Status: **Accepted by explicit maintainer agreement on 2026-11-29. Scoped runtime implemented.**
 
 ## Context
 
@@ -122,3 +122,5 @@ and explicit Apply, followed by ordinary full REQUEST absorption.
 Exercise generated clients, connected Flutter and exact-head hosted
 checks. Broader addition profiles, unknown-UID recovery and actual
 mail remain separate work.
+
+See the [organizer implementation and validation guide](../organizer-event-additions.md).

@@ -241,13 +241,15 @@ extension CalendarSchedulingOperations on CalendarService {
     required bool write,
     bool cancellation = false,
     CalendarEventPolicySnapshot? proposed,
+    CalendarPermission? schedulingPermission,
   }) => [
     for (final op in [
-      write
-          ? cancellation
-                ? CalendarPermission.cancelScheduling
-                : CalendarPermission.publishScheduling
-          : CalendarPermission.readScheduling,
+      schedulingPermission ??
+          (write
+              ? cancellation
+                    ? CalendarPermission.cancelScheduling
+                    : CalendarPermission.publishScheduling
+              : CalendarPermission.readScheduling),
       CalendarPermission.readEvent,
       CalendarPermission.readEventSource,
       if (write && !cancellation) CalendarPermission.updateEvent,
@@ -304,7 +306,10 @@ extension CalendarSchedulingOperations on CalendarService {
   ) async {
     if (value.purpose != value.intent.purpose ||
         (value.purpose == CalendarSchedulingBindingPurpose.invitation &&
-            !{'REQUEST', 'CANCEL'}.contains(value.intent.method)) ||
+            !{'REQUEST', 'CANCEL', 'ADD'}.contains(value.intent.method)) ||
+        (value.intent.method == 'ADD') !=
+            (value.intent.publicationKind ==
+                CalendarSchedulingPublicationKind.occurrenceAdd) ||
         (value.purpose ==
                 CalendarSchedulingBindingPurpose.informationPublication &&
             !{
@@ -428,6 +433,12 @@ extension CalendarSchedulingOperations on CalendarService {
               retry.meetingId != meeting?.id)) {
         throw _failure(CalendarFailureCode.validation);
       }
+      final addition = retry == null
+          ? await _activeOrganizerAdd(meeting, tx)
+          : null;
+      if (addition != null && cancellation) {
+        throw _failure(CalendarFailureCode.dependencyConflict);
+      }
       if (cancellation &&
           last != null &&
           (retry == null
@@ -544,6 +555,7 @@ extension CalendarSchedulingOperations on CalendarService {
           : content;
       final projection = _schedulingProjection(content, baseState);
       final unchanged =
+          addition == null &&
           last != null &&
           last.method == method &&
           (cancellation || previousCheckpoint!.instanceVersionProfile) &&
@@ -615,6 +627,7 @@ extension CalendarSchedulingOperations on CalendarService {
         (v) => v.key == 'master',
       );
       final masterUnchanged =
+          addition == null &&
           !cancellation &&
           previousCheckpoint != null &&
           previousCheckpoint.kind !=
@@ -624,7 +637,7 @@ extension CalendarSchedulingOperations on CalendarService {
                 previousPublished.protocolState!,
               ) ==
               projection;
-      final nextSequence = cancellation
+      final ordinarySequence = cancellation
           ? max(currentNativeMaximum, previousMaximum) + 1
           : masterUnchanged
           ? publishedMaster!.sequence
@@ -636,6 +649,9 @@ extension CalendarSchedulingOperations on CalendarService {
                       : publishedMaster?.sequence ?? -1) +
                   1,
             );
+      final nextSequence = addition == null
+          ? ordinarySequence
+          : max(ordinarySequence, addition.sequence + 1);
       if (retry == null && !unchanged && nextSequence > eventMaxSequence) {
         throw _failure(CalendarFailureCode.limitExceeded);
       }
@@ -781,6 +797,18 @@ extension CalendarSchedulingOperations on CalendarService {
           ),
         ),
       );
+      if (addition != null) {
+        await _checkOrganizerAddAbsorption(
+          addition,
+          e,
+          meeting!,
+          last!,
+          outgoing,
+          outgoingMessage,
+          authority,
+          tx,
+        );
+      }
       final components = _schedulingValue(
         () => _schedulingComponents(outgoingMessage),
       );
@@ -985,14 +1013,7 @@ extension CalendarSchedulingOperations on CalendarService {
           throw _failure(CalendarFailureCode.limitExceeded);
         }
       }
-      final pending = await CalendarSchedulingDeliveryRecord.db.count(
-        _session,
-        where: (t) => t.scopeKey.equals(c.scopeKey) & t.terminalAt.equals(null),
-        transaction: tx,
-      );
-      if (pending + proposals.length > options.maxScopeDeliveries) {
-        throw _failure(CalendarFailureCode.limitExceeded);
-      }
+      await _organizerAddCapacity(c.scopeKey, proposals.length, tx);
       final savedMeeting =
           meeting ??
           await CalendarSchedulingMeetingRecord.db.insertRow(
@@ -1056,6 +1077,15 @@ extension CalendarSchedulingOperations on CalendarService {
       savedMeeting.revision++;
       savedMeeting.latestPublicationId = publication.id;
       savedMeeting.updatedAt = now;
+      if (addition != null) {
+        addition.absorbedId = publication.id;
+        addition.absorbedAt = queuedAt;
+        await CalendarOrganizerAddRecord.db.updateRow(
+          _session,
+          addition,
+          transaction: tx,
+        );
+      }
       await _inactivateReplySources(savedMeeting, publication, tx, queuedAt);
       await CalendarSchedulingMeetingRecord.db.updateRow(
         _session,

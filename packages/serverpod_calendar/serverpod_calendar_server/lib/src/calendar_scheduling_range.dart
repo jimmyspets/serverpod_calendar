@@ -120,6 +120,7 @@ extension CalendarSchedulingRangeOperations on CalendarService {
           ? previous.exceptionalRangeProof
           : null;
       if (retry == null) {
+        await _guardOrganizerAdd(meeting, tx);
         _eventRevision(e, expectedRevision);
         if (!_schedulingRecurring(previous.outgoing.content) ||
             e.data.content.status == CalendarEventStatus.cancelled ||
@@ -506,15 +507,10 @@ extension CalendarSchedulingRangeOperations on CalendarService {
         where: (t) => t.meetingId.equals(meeting.id!),
         transaction: tx,
       );
-      final scopePending = await CalendarSchedulingDeliveryRecord.db.count(
-        _session,
-        where: (t) => t.scopeKey.equals(c.scopeKey) & t.terminalAt.equals(null),
-        transaction: tx,
-      );
-      if (retained >= options.maxRetainedPublications ||
-          scopePending + proposals.length > options.maxScopeDeliveries) {
+      if (retained >= options.maxRetainedPublications) {
         throw _failure(CalendarFailureCode.limitExceeded);
       }
+      await _organizerAddCapacity(c.scopeKey, proposals.length, tx);
       final legacySnapshot = _schedulingWriteV7(
         current,
         control!,

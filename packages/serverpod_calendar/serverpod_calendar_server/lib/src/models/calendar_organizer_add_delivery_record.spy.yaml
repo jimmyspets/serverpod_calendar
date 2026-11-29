@@ -1,0 +1,25 @@
+class: CalendarOrganizerAddDeliveryRecord
+serverOnly: true
+table: serverpod_calendar_organizer_add_delivery
+fields:
+  id: UuidValue?, defaultPersist=random
+  scopeKey: String
+  additionId: UuidValue, relation(parent=serverpod_calendar_organizer_add)
+  recipientAddress: String
+  routeRef: String
+  state: CalendarSchedulingDeliveryState, default=pending
+  attemptCount: int, default=0
+  nextAttemptAt: DateTime
+  expiresAt: DateTime
+  leaseToken: UuidValue?
+  leaseUntil: DateTime?
+  terminalAt: DateTime?
+  resultCode: String?
+indexes:
+  calendar_organizer_add_delivery_route_unique:
+    fields: additionId, recipientAddress
+    unique: true
+  calendar_organizer_add_delivery_due_idx:
+    fields: terminalAt, nextAttemptAt, leaseUntil
+  calendar_organizer_add_delivery_scope_idx:
+    fields: scopeKey, terminalAt

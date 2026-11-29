@@ -103,6 +103,8 @@ part 'calendar_refresh_worker.dart';
 part 'calendar_event_counter.dart';
 part 'calendar_event_counter_values.dart';
 part 'calendar_event_counter_worker.dart';
+part 'calendar_organizer_add.dart';
+part 'calendar_organizer_add_worker.dart';
 part 'calendar_attendee_refresh.dart';
 part 'calendar_attendee_refresh_worker.dart';
 part 'calendar_attendee_counter.dart';
@@ -369,6 +371,9 @@ abstract final class CalendarModule {
     final service = CalendarService._(session, runtime!);
     if (runtime.scheduling!.counters != null) {
       await _CounterWorker(service).run();
+    }
+    if (runtime.scheduling!.addTransport != null) {
+      await _OrganizerAddWorker(service).run();
     }
     if (runtime.scheduling!.refresh != null) {
       await _RefreshWorker(service).run();

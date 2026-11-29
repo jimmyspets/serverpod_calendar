@@ -670,17 +670,7 @@ extension CalendarInformationPublicationOperations on CalendarService {
           throw _failure(CalendarFailureCode.limitExceeded);
         }
       }
-      if (await CalendarSchedulingDeliveryRecord.db.count(
-                _session,
-                where: (t) =>
-                    t.scopeKey.equals(actor.scopeKey) &
-                    t.terminalAt.equals(null),
-                transaction: tx,
-              ) +
-              proposals.length >
-          options.maxScopeDeliveries) {
-        throw _failure(CalendarFailureCode.limitExceeded);
-      }
+      await _organizerAddCapacity(actor.scopeKey, proposals.length, tx);
       final saved =
           meeting ??
           await CalendarSchedulingMeetingRecord.db.insertRow(

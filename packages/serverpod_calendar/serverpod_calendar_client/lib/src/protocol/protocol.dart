@@ -225,6 +225,9 @@ import 'calendar_item_text_metadata_patch.dart' as _ikwi9ryb;
 import 'calendar_metadata_update_request.dart' as _i759fw3a;
 import 'calendar_mutation_receipt.dart' as _iq0eskk0;
 import 'calendar_no_rule_fallback.dart' as _itts4qyp;
+import 'calendar_organizer_add_command.dart' as _icp3yxak;
+import 'calendar_organizer_add_receipt.dart' as _im1gkwhx;
+import 'calendar_organizer_add_status.dart' as _im0hjcv7;
 import 'calendar_page.dart' as _i0jfcg0j;
 import 'calendar_presentation_update_request.dart' as _i9m9yk5s;
 import 'calendar_protocol_identity.dart' as _iyrimg3m;
@@ -487,6 +490,9 @@ export 'calendar_item_text_metadata_patch.dart';
 export 'calendar_metadata_update_request.dart';
 export 'calendar_mutation_receipt.dart';
 export 'calendar_no_rule_fallback.dart';
+export 'calendar_organizer_add_command.dart';
+export 'calendar_organizer_add_receipt.dart';
+export 'calendar_organizer_add_status.dart';
 export 'calendar_page.dart';
 export 'calendar_presentation_update_request.dart';
 export 'calendar_protocol_identity.dart';
@@ -768,6 +774,9 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_i759fw3a.CalendarMetadataUpdateRequest>,
       _isc.getType<_iq0eskk0.CalendarMutationReceipt>,
       _isc.getType<_itts4qyp.CalendarNoRuleFallback>,
+      _isc.getType<_icp3yxak.CalendarOrganizerAddCommand>,
+      _isc.getType<_im1gkwhx.CalendarOrganizerAddReceipt>,
+      _isc.getType<_im0hjcv7.CalendarOrganizerAddStatus>,
       _isc.getType<_i0jfcg0j.CalendarPage>,
       _isc.getType<_i9m9yk5s.CalendarPresentationUpdateRequest>,
       _isc.getType<_iyrimg3m.CalendarProtocolIdentity>,
@@ -1036,6 +1045,9 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_i759fw3a.CalendarMetadataUpdateRequest?>,
       _isc.getType<_iq0eskk0.CalendarMutationReceipt?>,
       _isc.getType<_itts4qyp.CalendarNoRuleFallback?>,
+      _isc.getType<_icp3yxak.CalendarOrganizerAddCommand?>,
+      _isc.getType<_im1gkwhx.CalendarOrganizerAddReceipt?>,
+      _isc.getType<_im0hjcv7.CalendarOrganizerAddStatus?>,
       _isc.getType<_i0jfcg0j.CalendarPage?>,
       _isc.getType<_i9m9yk5s.CalendarPresentationUpdateRequest?>,
       _isc.getType<_iyrimg3m.CalendarProtocolIdentity?>,
@@ -1177,11 +1189,11 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<List<_iu3tvjvj.CalendarInvitationBundleComponentVersion>>,
       _isc.getType<List<_iu3tvjvj.CalendarInvitationBundleComponentVersion>?>,
       _isc.getType<List<_i12tuyl5.CalendarItemTextMetadataField>>,
+      _isc.getType<List<_i63ky642.CalendarSchedulingDeliveryView>>,
       _isc.getType<List<_ivspd2q7.CalendarView>>,
       _isc.getType<List<_itcy22f3.CalendarTextVariant>>,
       _isc.getType<List<_i34hhk2q.CalendarRefreshView>>,
       _isc.getType<List<_itopoldj.CalendarSchedulingAttendeeResponseView>>,
-      _isc.getType<List<_i63ky642.CalendarSchedulingDeliveryView>>,
       _isc.getType<List<_icnza73c.CalendarCategory>>,
       _isc.getType<List<_igf45b52.CalendarImageLink>>,
       _isc.getType<List<_ih5e3u6u.CalendarTaskAssignee>>,
@@ -1394,6 +1406,9 @@ class Protocol extends _isc.SerializationManager
       'CalendarMetadataUpdateRequest',
       'CalendarMutationReceipt',
       'CalendarNoRuleFallback',
+      'CalendarOrganizerAddCommand',
+      'CalendarOrganizerAddReceipt',
+      'CalendarOrganizerAddStatus',
       'CalendarPage',
       'CalendarPresentationUpdateRequest',
       'CalendarProtocolIdentity',
@@ -2095,6 +2110,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _itts4qyp.CalendarNoRuleFallback) {
       return _itts4qyp.CalendarNoRuleFallback.fromJson(data) as T;
+    }
+    if (t == _icp3yxak.CalendarOrganizerAddCommand) {
+      return _icp3yxak.CalendarOrganizerAddCommand.fromJson(data) as T;
+    }
+    if (t == _im1gkwhx.CalendarOrganizerAddReceipt) {
+      return _im1gkwhx.CalendarOrganizerAddReceipt.fromJson(data) as T;
+    }
+    if (t == _im0hjcv7.CalendarOrganizerAddStatus) {
+      return _im0hjcv7.CalendarOrganizerAddStatus.fromJson(data) as T;
     }
     if (t == _i0jfcg0j.CalendarPage) {
       return _i0jfcg0j.CalendarPage.fromJson(data) as T;
@@ -3495,6 +3519,24 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == _isc.getType<_icp3yxak.CalendarOrganizerAddCommand?>()) {
+      return (data != null
+              ? _icp3yxak.CalendarOrganizerAddCommand.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_im1gkwhx.CalendarOrganizerAddReceipt?>()) {
+      return (data != null
+              ? _im1gkwhx.CalendarOrganizerAddReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_im0hjcv7.CalendarOrganizerAddStatus?>()) {
+      return (data != null
+              ? _im0hjcv7.CalendarOrganizerAddStatus.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _isc.getType<_i0jfcg0j.CalendarPage?>()) {
       return (data != null ? _i0jfcg0j.CalendarPage.fromJson(data) : null) as T;
     }
@@ -4474,6 +4516,14 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i63ky642.CalendarSchedulingDeliveryView>) {
+      return (data as List)
+              .map(
+                (e) => deserialize<_i63ky642.CalendarSchedulingDeliveryView>(e),
+              )
+              .toList()
+          as T;
+    }
     if (t == List<_ivspd2q7.CalendarView>) {
       return (data as List)
               .map((e) => deserialize<_ivspd2q7.CalendarView>(e))
@@ -4499,14 +4549,6 @@ class Protocol extends _isc.SerializationManager
                     deserialize<
                       _itopoldj.CalendarSchedulingAttendeeResponseView
                     >(e),
-              )
-              .toList()
-          as T;
-    }
-    if (t == List<_i63ky642.CalendarSchedulingDeliveryView>) {
-      return (data as List)
-              .map(
-                (e) => deserialize<_i63ky642.CalendarSchedulingDeliveryView>(e),
               )
               .toList()
           as T;
@@ -4970,6 +5012,9 @@ class Protocol extends _isc.SerializationManager
         'CalendarMetadataUpdateRequest',
       _iq0eskk0.CalendarMutationReceipt => 'CalendarMutationReceipt',
       _itts4qyp.CalendarNoRuleFallback => 'CalendarNoRuleFallback',
+      _icp3yxak.CalendarOrganizerAddCommand => 'CalendarOrganizerAddCommand',
+      _im1gkwhx.CalendarOrganizerAddReceipt => 'CalendarOrganizerAddReceipt',
+      _im0hjcv7.CalendarOrganizerAddStatus => 'CalendarOrganizerAddStatus',
       _i0jfcg0j.CalendarPage => 'CalendarPage',
       _i9m9yk5s.CalendarPresentationUpdateRequest =>
         'CalendarPresentationUpdateRequest',
@@ -5464,6 +5509,12 @@ class Protocol extends _isc.SerializationManager
         return 'CalendarMutationReceipt';
       case _itts4qyp.CalendarNoRuleFallback():
         return 'CalendarNoRuleFallback';
+      case _icp3yxak.CalendarOrganizerAddCommand():
+        return 'CalendarOrganizerAddCommand';
+      case _im1gkwhx.CalendarOrganizerAddReceipt():
+        return 'CalendarOrganizerAddReceipt';
+      case _im0hjcv7.CalendarOrganizerAddStatus():
+        return 'CalendarOrganizerAddStatus';
       case _i0jfcg0j.CalendarPage():
         return 'CalendarPage';
       case _i9m9yk5s.CalendarPresentationUpdateRequest():
@@ -6331,6 +6382,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CalendarNoRuleFallback') {
       return deserialize<_itts4qyp.CalendarNoRuleFallback>(data['data']);
+    }
+    if (dataClassName == 'CalendarOrganizerAddCommand') {
+      return deserialize<_icp3yxak.CalendarOrganizerAddCommand>(data['data']);
+    }
+    if (dataClassName == 'CalendarOrganizerAddReceipt') {
+      return deserialize<_im1gkwhx.CalendarOrganizerAddReceipt>(data['data']);
+    }
+    if (dataClassName == 'CalendarOrganizerAddStatus') {
+      return deserialize<_im0hjcv7.CalendarOrganizerAddStatus>(data['data']);
     }
     if (dataClassName == 'CalendarPage') {
       return deserialize<_i0jfcg0j.CalendarPage>(data['data']);

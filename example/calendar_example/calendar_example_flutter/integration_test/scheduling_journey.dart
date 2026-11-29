@@ -8,6 +8,7 @@ import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
     as cal;
 
 import 'event_counter_journey.dart';
+import 'organizer_add_journey.dart';
 
 Future<void> _wait(WidgetTester tester, bool Function() ready) async {
   for (var i = 0; i < 150; i++) {
@@ -683,6 +684,7 @@ Future<void> runSchedulingJourney(WidgetTester tester, Client client) async {
   await tester.pumpAndSettle();
   await runEventRefreshJourney(tester, client, calendar.calendarId);
   await runEventCounterJourney(tester, client);
+  await runOrganizerAddJourney(tester, client);
   // This profile deliberately has no binding deletion API. The root harness
   // owns and resets this isolated synthetic storage; no cleanup endpoint exists.
 }

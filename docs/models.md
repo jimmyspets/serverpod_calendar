@@ -1036,3 +1036,12 @@ exact REQUEST and owns the command, verified route and stable delivery
 identity. A fenced attempt records submission eligibility, and the
 decline receipt binds separately verified organizer correlation to the
 proposal. See the [attendee guide](attendee-event-counterproposals.md).
+
+## Organizer event additions
+
+[Accepted ADR 0195](adr/0195-organizer-event-add.md) adds the server-only
+`CalendarOrganizerAddRecord`, `CalendarOrganizerAddDeliveryRecord` and
+`CalendarOrganizerAddAttemptRecord` tables. The partial publication
+pins the original full REQUEST and its eventual absorbing REQUEST. One
+delivery per fixed recipient has its own stable identity and fenced
+attempts. See the [organizer guide](organizer-event-additions.md).

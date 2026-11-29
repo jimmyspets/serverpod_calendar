@@ -104,6 +104,7 @@ Future<void> run(List<String> args) async {
     scheduling: CalendarSchedulingRuntime(
       host: DemoSchedulingHost(),
       transport: DemoSchedulingTransport(),
+      addTransport: DemoSchedulingTransport(organizerAdd: true),
       replies: CalendarSchedulingReplyRuntime(host: DemoSchedulingReplyHost()),
       refresh: DemoRefreshHost(),
       counters: CalendarEventCounterRuntime(

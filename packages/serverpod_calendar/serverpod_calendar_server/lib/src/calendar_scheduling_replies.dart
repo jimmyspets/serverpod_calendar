@@ -945,6 +945,7 @@ extension CalendarSchedulingReplies on CalendarService {
         tx,
         CalendarAuthorizationPhase.preliminaryWrite,
       );
+      await _guardOrganizerAdd(meeting, tx);
       final response = await CalendarSchedulingAttendeeResponseRecord.db
           .findFirstRow(
             _session,

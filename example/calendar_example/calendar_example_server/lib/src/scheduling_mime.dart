@@ -39,16 +39,18 @@ String composeSyntheticSchedulingMime(
   CalendarSchedulingSubmission submission, {
   required bool requireProtection,
   bool declineCounter = false,
+  bool organizerAdd = false,
 }) {
   if (requireProtection) _fail(SyntheticSchedulingMimeError.protection);
   try {
-    if (!isSyntheticSchedulingMailbox(submission.organizerAddress) ||
+    if (declineCounter && organizerAdd ||
+        !isSyntheticSchedulingMailbox(submission.organizerAddress) ||
         !isSyntheticSchedulingMailbox(submission.recipient.address)) {
       _fail(SyntheticSchedulingMimeError.profile);
     }
     // Reject oversized strings before UTF-8 allocation; bytes are rechecked by
     // the carrier. Do not regenerate/normalize the already authorized payload.
-    final maximum = declineCounter ? 32768 : 524288;
+    final maximum = declineCounter || organizerAdd ? 32768 : 524288;
     if (submission.payload.length > maximum) {
       _fail(SyntheticSchedulingMimeError.limitExceeded);
     }
@@ -105,6 +107,31 @@ String composeSyntheticSchedulingMime(
           )) {
         _fail(SyntheticSchedulingMimeError.profile);
       }
+    } else if (organizerAdd) {
+      final event = message.events.singleOrNull;
+      if (message.method != IcalendarSchedulingMethod.add ||
+          event == null ||
+          event.isOverride ||
+          event.recurrence != null ||
+          (event.sequence ?? 0) < 1 ||
+          event.participants.attendees.isNotEmpty ||
+          event.participants.organizer?.sentBy != null ||
+          event.source.entries.any(
+            (field) =>
+                field is! IcalendarSyntaxProperty ||
+                !const {
+                  'UID',
+                  'DTSTAMP',
+                  'SEQUENCE',
+                  'DTSTART',
+                  'DTEND',
+                  'DURATION',
+                  'SUMMARY',
+                  'ORGANIZER',
+                }.contains(field.canonicalName),
+          )) {
+        _fail(SyntheticSchedulingMimeError.profile);
+      }
     } else if (!const {
       IcalendarSchedulingMethod.request,
       IcalendarSchedulingMethod.publish,
@@ -141,7 +168,9 @@ String composeSyntheticSchedulingMime(
           )
           ..from = [MailAddress(null, submission.organizerAddress.substring(7))]
           ..to = [MailAddress(null, submission.recipient.address.substring(7))]
-          ..subject = declineCounter
+          ..subject = organizerAdd
+              ? 'Added calendar occurrence'
+              : declineCounter
               ? 'Calendar proposal declined'
               : 'Calendar update'
           ..date = message.events.first.stamp
