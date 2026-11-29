@@ -1160,10 +1160,10 @@ DECLINECOUNTER delivery to the proposer.
 
 ## Explicit attendee VEVENT COUNTER and private DECLINECOUNTER receipt
 
-[Proposed ADR 0194](adr/0194-attendee-event-counter.md) covers a private
+[Accepted ADR 0194](adr/0194-attendee-event-counter.md) covers a private
 attendee timing proposal from a retained non-recurring invitation and
 verified decline receipt with exact trusted correlation.
 
-- [ ] Obtain explicit agreement on timing, source and route authority, exact decline correlation and bounded storage.
-- [ ] Implement and validate proposal delivery and verified decline review across two hosts and connected Flutter, including the synthetic organizer round trip.
+- [x] Obtain explicit agreement on timing, source and route authority, exact decline correlation and bounded storage.
+- [x] Implement and validate proposal delivery and verified decline review across two hosts and connected Flutter, including the synthetic organizer round trip. See the [attendee guide and validation](attendee-event-counterproposals.md).
 - [ ] Verify full exact-head hosted inspection and runtime.

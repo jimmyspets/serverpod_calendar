@@ -1,6 +1,6 @@
 # ADR 0194: Explicit attendee VEVENT COUNTER and private DECLINECOUNTER receipt
 
-Status: **Proposed. Explicit maintainer approval is required before implementation.**
+Status: **Accepted by explicit maintainer agreement on 2026-11-29. Scoped runtime implemented.**
 
 ## Context
 
@@ -144,3 +144,5 @@ each durable boundary. Run a synthetic round trip through organizer
 review and explicit decline, exercise generated clients and connected
 Flutter, and obtain full exact-head hosted checks. Recurring proposals,
 provider-specific correlation and real mail remain separate work.
+
+See the [attendee implementation and validation guide](../attendee-event-counterproposals.md).

@@ -10,6 +10,7 @@ export 'src/scheduling_runtime.dart';
 export 'src/event_counter_runtime.dart';
 export 'src/refresh_runtime.dart';
 export 'src/attendee_refresh_runtime.dart';
+export 'src/attendee_counter_runtime.dart';
 export 'src/invitation_add_runtime.dart';
 
 export 'src/inbound_reply_runtime.dart';

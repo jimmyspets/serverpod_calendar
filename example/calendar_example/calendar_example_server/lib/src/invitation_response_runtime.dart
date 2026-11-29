@@ -304,9 +304,10 @@ final class DemoAttendeeRefreshHost implements CalendarAttendeeRefreshHost {
 /// provider acceptance is not remote receipt or application.
 final class DemoInvitationResponseTransport
     implements CalendarInvitationResponseTransport {
-  DemoInvitationResponseTransport({this.refresh = false});
+  DemoInvitationResponseTransport({this.refresh = false, this.counter = false});
 
   final bool refresh;
+  final bool counter;
 
   @override
   Future<CalendarSchedulingTransportResult> submit(
@@ -326,6 +327,7 @@ final class DemoInvitationResponseTransport
         submission,
         requireProtection: false,
         refresh: refresh,
+        counter: counter,
       );
     } on SyntheticSchedulingMimeException catch (e) {
       return CalendarSchedulingTransportResult(
@@ -335,7 +337,11 @@ final class DemoInvitationResponseTransport
       );
     }
     final file = File(
-      '../../../.local/attendee-${refresh ? 'refresh' : 'response'}-mail/${submission.deliveryKey}-${const Uuid().v4obj()}.json',
+      '../../../.local/attendee-${counter
+          ? 'counter'
+          : refresh
+          ? 'refresh'
+          : 'response'}-mail/${submission.deliveryKey}-${const Uuid().v4obj()}.json',
     );
     await file.parent.create(recursive: true);
     await file.writeAsString(
@@ -355,7 +361,11 @@ final class DemoInvitationResponseTransport
     return CalendarSchedulingTransportResult(
       CalendarSchedulingTransportOutcome.accepted,
       receipt:
-          'synthetic-${refresh ? 'refresh' : 'reply'}:${submission.deliveryKey}',
+          'synthetic-${counter
+              ? 'counter'
+              : refresh
+              ? 'refresh'
+              : 'reply'}:${submission.deliveryKey}',
     );
   }
 }

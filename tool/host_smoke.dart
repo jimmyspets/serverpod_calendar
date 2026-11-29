@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:calendar_example_client/calendar_example_client.dart';
 import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart';
+import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
+    as cal;
 
 import 'notification_smoke.dart';
 
@@ -210,6 +212,10 @@ Future<void> main(List<String> args) async {
       );
     }
     if (args.contains('--flutter')) {
+      final attendeeCounterReview =
+          args.contains('--attendee-counter') || args.length == 1
+          ? await _attendeeCounterRoundTrip(apiPort, settings)
+          : null;
       final driverPort = int.tryParse(
         Platform.environment['CALENDAR_TEST_CHROMEDRIVER_PORT'] ?? '18444',
       );
@@ -323,7 +329,8 @@ Future<void> main(List<String> args) async {
             ? '--target=integration_test/attendee_replies_smoke_test.dart'
             : args.contains('--scheduling') ||
                   args.contains('--refresh') ||
-                  args.contains('--counter')
+                  args.contains('--counter') ||
+                  args.contains('--attendee-counter')
             ? '--target=integration_test/scheduling_smoke_test.dart'
             : args.contains('--feeds')
             ? '--target=integration_test/feed_smoke_test.dart'
@@ -343,6 +350,10 @@ Future<void> main(List<String> args) async {
           '--dart-define=API_URL=http://localhost:$apiPort/',
         if (args.contains('--refresh')) '--dart-define=REFRESH_ONLY=true',
         if (args.contains('--counter')) '--dart-define=COUNTER_ONLY=true',
+        if (args.contains('--attendee-counter'))
+          '--dart-define=ATTENDEE_COUNTER_ONLY=true',
+        if (attendeeCounterReview != null)
+          '--dart-define=ATTENDEE_COUNTER_REVIEW_ID=$attendeeCounterReview',
         if (args.contains('--attendee-refresh'))
           '--dart-define=ATTENDEE_REFRESH_ONLY=true',
         if (args.contains('--known-add'))
@@ -380,6 +391,7 @@ Future<void> main(List<String> args) async {
           args.contains('--scheduling') ||
           args.contains('--refresh') ||
           args.contains('--counter') ||
+          args.contains('--attendee-counter') ||
           args.contains('--feeds') ||
           args.contains('--task-replacement') ||
           args.contains('--event-replacement') ||
@@ -418,6 +430,157 @@ Future<void> main(List<String> args) async {
     for (final sink in logSinks) {
       await sink.close();
     }
+  }
+}
+
+Future<cal.UuidValue> _attendeeCounterRoundTrip(
+  int apiPort,
+  Map settings,
+) async {
+  final attendee = Client(
+    'http://localhost:$apiPort/',
+  )..authSessionManager = ClientAuthSessionManager(storage: _RecoveryStorage());
+  final organizer = Client(
+    'http://localhost:${apiPort + 100}/',
+  )..authSessionManager = ClientAuthSessionManager(storage: _RecoveryStorage());
+  try {
+    final recipient = await attendee.emailIdp.login(
+      email: 'alice@example.invalid',
+      password: settings['demoAlicePassword'] as String,
+    );
+    final sender = await organizer.emailIdp.login(
+      email: 'bob@example.invalid',
+      password: settings['demoBobPassword'] as String,
+    );
+    await attendee.auth.updateSignedInUser(recipient);
+    await organizer.auth.updateSignedInUser(sender);
+    final address = 'mailto:demo-${recipient.authUserId}@example.invalid';
+    final module = organizer.modules.serverpod_calendar;
+    final access = attendee.modules.serverpod_calendar.calendarInvitation;
+    final events = module.calendarEvent;
+    const uuids = cal.Uuid();
+    final collection = (await module.calendar.create(
+      cal.CalendarCreateRequest(
+        displayName: 'Synthetic COUNTER round trip ${uuids.v4obj()}',
+        availabilityZoneId: 'UTC',
+        noRuleFallback: cal.CalendarNoRuleFallback.free,
+      ),
+    ))!;
+    final content = cal.CalendarEventContent(
+      summary: 'Synthetic negotiation',
+      timing: cal.CalendarEventTiming(
+        kind: cal.CalendarEventTimeKind.utc,
+        start: cal.CalendarEventCivil(year: 2030, month: 1, day: 15, hour: 9),
+        end: cal.CalendarEventCivil(year: 2030, month: 1, day: 15, hour: 10),
+      ),
+    );
+    final event = (await events.create(
+      cal.CalendarEventCreateRequest(
+        calendarId: collection.calendarId,
+        content: content,
+      ),
+    ))!;
+    final published = await events.saveAndNotify(
+      cal.CalendarSchedulingSaveRequest(
+        eventId: event.eventId,
+        expectedRevision: 1,
+        commandId: uuids.v4obj(),
+        content: content,
+        recipients: [address],
+      ),
+    );
+    final delivery = (await organizer.schedulingDemo.processSchedulingForDemo(
+      event.eventId,
+      address,
+    ))!;
+    final invitation = await attendee.schedulingDemo
+        .receivePublishedInvitationForDemo(delivery);
+    final proposal = await access.proposeAttendeeCounter(
+      cal.CalendarAttendeeCounterCommand(
+        invitationId: invitation.entryId,
+        expectedInvitationRevision: invitation.entryRevision,
+        commandId: uuids.v4obj(),
+        timing: cal.CalendarEventTiming(
+          kind: cal.CalendarEventTimeKind.utc,
+          start: cal.CalendarEventCivil(
+            year: 2030,
+            month: 1,
+            day: 15,
+            hour: 11,
+          ),
+          end: cal.CalendarEventCivil(year: 2030, month: 1, day: 15, hour: 12),
+        ),
+        comment: 'Synthetic proposal from attendee',
+      ),
+    );
+    await organizer.schedulingDemo.processSchedulingForDemo(
+      event.eventId,
+      address,
+    );
+    final received = await organizer.schedulingDemo
+        .receiveAttendeeCounterForDemo(event.eventId, proposal.proposalId);
+    final candidates = await events.listEventCounters(event.eventId);
+    final review = candidates.singleWhere((row) => row.proposalId == received);
+    final resolution = await events.decideEventCounter(
+      cal.CalendarEventCounterDecision(
+        eventId: event.eventId,
+        proposalId: review.proposalId,
+        publicationId: review.publicationId,
+        generation: review.publicationGeneration,
+        expectedEventRevision: review.eventRevision,
+        sourceDigest: review.sourceDigest,
+        commandId: uuids.v4obj(),
+        accept: false,
+      ),
+    );
+    await organizer.schedulingDemo.processSchedulingForDemo(
+      event.eventId,
+      address,
+    );
+    final decline = resolution.declineDeliveryId!;
+    try {
+      await attendee.schedulingDemo.receiveCorrelatedDeclineForDemo(
+        decline,
+        uuids.v4obj(),
+      );
+      throw StateError('Incorrect correlation was accepted');
+    } on cal.CalendarException catch (error) {
+      if (error.code != cal.CalendarFailureCode.accessDenied) rethrow;
+    }
+    final match = await attendee.schedulingDemo.receiveCorrelatedDeclineForDemo(
+      decline,
+      proposal.proposalId,
+    );
+    final retry = await attendee.schedulingDemo.receiveCorrelatedDeclineForDemo(
+      decline,
+      proposal.proposalId,
+    );
+    final state = await access.attendeeCounters(invitation.entryId);
+    final source = await access.attendeeCounterSource(
+      invitation.entryId,
+      proposal.proposalId,
+    );
+    if (match != proposal.proposalId ||
+        retry != match ||
+        !state.canPropose ||
+        state.proposals.single.declinedAt == null ||
+        !source.proposal.contains('METHOD:COUNTER') ||
+        !source.decline!.contains('METHOD:DECLINECOUNTER') ||
+        (await access.getInvitation(invitation.entryId)).revision !=
+            invitation.entryRevision ||
+        (await events.schedulingStatus(event.eventId)).publicationId !=
+            published.publicationId) {
+      throw StateError(
+        'Synthetic COUNTER round trip changed invitation or publication state',
+      );
+    }
+    stdout.writeln(
+      'PASS: two authenticated users on independent hosts completed the synthetic COUNTER and correlated decline round trip.',
+    );
+    return invitation.entryId;
+  } finally {
+    attendee.close();
+    organizer.close();
   }
 }
 

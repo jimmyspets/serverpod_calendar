@@ -491,6 +491,51 @@ class EndpointSchedulingDemo extends _isc.EndpointRef {
   @override
   String get name => 'schedulingDemo';
 
+  _ida.Future<_isc.UuidValue?> processSchedulingForDemo(
+    _isc.UuidValue eventId,
+    String recipientAddress,
+  ) => caller.callServerEndpoint<_isc.UuidValue?>(
+    'schedulingDemo',
+    'processSchedulingForDemo',
+    {
+      'eventId': eventId,
+      'recipientAddress': recipientAddress,
+    },
+  );
+
+  /// Import an actual accepted synthetic delivery addressed to this demo user.
+  _ida.Future<_imrxcdin.CalendarInvitationReceipt>
+  receivePublishedInvitationForDemo(_isc.UuidValue deliveryId) =>
+      caller.callServerEndpoint<_imrxcdin.CalendarInvitationReceipt>(
+        'schedulingDemo',
+        'receivePublishedInvitationForDemo',
+        {'deliveryId': deliveryId},
+      );
+
+  _ida.Future<_isc.UuidValue> receiveAttendeeCounterForDemo(
+    _isc.UuidValue eventId,
+    _isc.UuidValue deliveryId,
+  ) => caller.callServerEndpoint<_isc.UuidValue>(
+    'schedulingDemo',
+    'receiveAttendeeCounterForDemo',
+    {
+      'eventId': eventId,
+      'deliveryId': deliveryId,
+    },
+  );
+
+  _ida.Future<_isc.UuidValue> receiveCorrelatedDeclineForDemo(
+    _isc.UuidValue declineId,
+    _isc.UuidValue proposalId,
+  ) => caller.callServerEndpoint<_isc.UuidValue>(
+    'schedulingDemo',
+    'receiveCorrelatedDeclineForDemo',
+    {
+      'declineId': declineId,
+      'proposalId': proposalId,
+    },
+  );
+
   /// Synthetic development/test timing proposal with a fixed verified origin.
   _ida.Future<_isc.UuidValue> simulateCounter(
     _isc.UuidValue eventId,

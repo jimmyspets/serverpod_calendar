@@ -1025,3 +1025,14 @@ its exact REQUEST and pins a resulting publication while the
 acceptance result remains retained. The generated view, decision and
 receipt DTOs expose only the fields required for private review and
 explicit resolution. See the [organizer guide](organizer-event-counterproposals.md).
+
+## Attendee event counterproposals
+
+[Accepted ADR 0194](adr/0194-attendee-event-counter.md) adds the
+server-only `CalendarAttendeeCounterRecord`,
+`CalendarAttendeeCounterAttemptRecord` and
+`CalendarAttendeeCounterDeclineRecord` tables. The proposal pins one
+exact REQUEST and owns the command, verified route and stable delivery
+identity. A fenced attempt records submission eligibility, and the
+decline receipt binds separately verified organizer correlation to the
+proposal. See the [attendee guide](attendee-event-counterproposals.md).

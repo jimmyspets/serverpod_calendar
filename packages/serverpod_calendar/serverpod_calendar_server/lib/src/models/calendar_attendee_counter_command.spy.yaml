@@ -1,0 +1,7 @@
+class: CalendarAttendeeCounterCommand
+fields:
+  invitationId: UuidValue
+  expectedInvitationRevision: int
+  commandId: UuidValue
+  timing: CalendarEventTiming
+  comment: String?

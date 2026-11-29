@@ -28,6 +28,27 @@ class OccurrenceTimingEditor extends StatefulWidget {
   State<OccurrenceTimingEditor> createState() => _OccurrenceTimingEditorState();
 }
 
+cal.CalendarEventCivil parseOccurrenceCivil(
+  String value, {
+  required bool date,
+}) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2}))?$')
+      .firstMatch(value);
+  if (m == null || (date ? m[4] != null : m[4] == null)) {
+    throw const FormatException(
+      'Use YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS for this timing profile.',
+    );
+  }
+  return cal.CalendarEventCivil(
+    year: int.parse(m[1]!),
+    month: int.parse(m[2]!),
+    day: int.parse(m[3]!),
+    hour: int.parse(m[4] ?? '0'),
+    minute: int.parse(m[5] ?? '0'),
+    second: int.parse(m[6] ?? '0'),
+  );
+}
+
 class _OccurrenceTimingEditorState extends State<OccurrenceTimingEditor> {
   final _start = TextEditingController(), _end = TextEditingController();
   final _units = List.generate(5, (_) => TextEditingController(text: '0'));
@@ -89,23 +110,8 @@ class _OccurrenceTimingEditorState extends State<OccurrenceTimingEditor> {
     super.dispose();
   }
 
-  cal.CalendarEventCivil _civil(String value) {
-    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2}))?$')
-        .firstMatch(value);
-    if (m == null || (_date ? m[4] != null : m[4] == null)) {
-      throw const FormatException(
-        'Use YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS for this timing profile.',
-      );
-    }
-    return cal.CalendarEventCivil(
-      year: int.parse(m[1]!),
-      month: int.parse(m[2]!),
-      day: int.parse(m[3]!),
-      hour: int.parse(m[4] ?? '0'),
-      minute: int.parse(m[5] ?? '0'),
-      second: int.parse(m[6] ?? '0'),
-    );
-  }
+  cal.CalendarEventCivil _civil(String value) =>
+      parseOccurrenceCivil(value, date: _date);
 
   Future<void> _save() async {
     FocusScope.of(context).unfocus();

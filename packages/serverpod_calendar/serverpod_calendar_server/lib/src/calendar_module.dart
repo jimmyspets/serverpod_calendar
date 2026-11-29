@@ -15,6 +15,7 @@ import 'scheduling_runtime.dart';
 import 'event_counter_runtime.dart';
 import 'refresh_runtime.dart';
 import 'attendee_refresh_runtime.dart';
+import 'attendee_counter_runtime.dart';
 import 'free_busy_exchange_runtime.dart';
 import 'free_busy_exchange_values.dart';
 import 'subject_free_busy_export_values.dart';
@@ -104,6 +105,9 @@ part 'calendar_event_counter_values.dart';
 part 'calendar_event_counter_worker.dart';
 part 'calendar_attendee_refresh.dart';
 part 'calendar_attendee_refresh_worker.dart';
+part 'calendar_attendee_counter.dart';
+part 'calendar_attendee_counter_decline.dart';
+part 'calendar_attendee_counter_worker.dart';
 part 'calendar_event_occurrence_content.dart';
 part 'calendar_tasks.dart';
 part 'calendar_task_occurrences.dart';
@@ -345,6 +349,9 @@ abstract final class CalendarModule {
     final runtime = _installed[session.serverpod];
     if (runtime?.invitations == null) return;
     final service = CalendarService._(session, runtime!);
+    if (runtime.invitations!.attendeeCounter != null) {
+      await _AttendeeCounterWorker(service).run();
+    }
     if (runtime.invitations!.attendeeRefresh != null) {
       await _AttendeeRefreshWorker(service).run();
     }
@@ -380,6 +387,20 @@ abstract final class CalendarModule {
     Session session,
     CalendarEventCounterDelivery delivery,
   ) => service(session)._receiveEventCounter(delivery);
+
+  static Future<UuidValue> receiveAttendeeDecline(
+    Session session,
+    CalendarAttendeeDeclineDelivery delivery,
+  ) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.invitations?.attendeeCounter == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(
+      session,
+      runtime!,
+    )._receiveAttendeeDecline(delivery);
+  }
 
   /// Trusted server maintenance entry point; never a client endpoint.
   static Future<void> runAlarmMaintenance(Session session) async {

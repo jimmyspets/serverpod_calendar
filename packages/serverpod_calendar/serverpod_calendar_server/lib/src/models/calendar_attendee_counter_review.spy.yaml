@@ -1,0 +1,4 @@
+class: CalendarAttendeeCounterReview
+fields:
+  canPropose: bool
+  proposals: List<CalendarAttendeeCounterView>

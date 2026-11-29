@@ -5,12 +5,140 @@ import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart';
 
 import '../imip_ingress.dart';
+import '../attendee_counter_runtime.dart';
 import '../synthetic_imip_input.dart';
 
 /// Synthetic private-owner test ingress, deliberately unavailable in production.
 class SchedulingDemoEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
+
+  void _requireSynthetic(Session session) {
+    if (!{'development', 'test'}.contains(session.serverpod.runMode)) {
+      throw demoCounterDenied();
+    }
+  }
+
+  Future<UuidValue?> processSchedulingForDemo(
+    Session session,
+    UuidValue eventId,
+    String recipientAddress,
+  ) async {
+    _requireSynthetic(session);
+    final status = await CalendarModule.service(session)
+        .schedulingStatus(eventId);
+    final publicationId = status.publicationId;
+    if (publicationId == null) throw demoCounterDenied();
+    await CalendarModule.runSchedulingMaintenance(session);
+    await CalendarModule.runInvitationResponseMaintenance(session);
+    final row = await CalendarSchedulingDeliveryRecord.db.findFirstRow(
+      session,
+      where: (row) =>
+          row.publicationId.equals(publicationId) &
+          row.recipientAddress.equals(recipientAddress),
+    );
+    return row?.state == CalendarSchedulingDeliveryState.accepted
+        ? row!.deliveryKey
+        : null;
+  }
+
+  /// Import an actual accepted synthetic delivery addressed to this demo user.
+  Future<CalendarInvitationReceipt> receivePublishedInvitationForDemo(
+    Session session,
+    UuidValue deliveryId,
+  ) async {
+    _requireSynthetic(session);
+    final user = session.authenticated!.userIdentifier;
+    final row = await CalendarSchedulingDeliveryRecord.db.findFirstRow(
+      session,
+      where: (row) => row.deliveryKey.equals(deliveryId),
+    );
+    if (row == null ||
+        row.state != CalendarSchedulingDeliveryState.accepted ||
+        row.recipientAddress != 'mailto:demo-$user@example.invalid') {
+      throw demoCounterDenied();
+    }
+    final publication = await CalendarSchedulingPublicationRecord.db.findById(
+      session,
+      row.publicationId,
+    );
+    if (publication == null || publication.method != 'REQUEST') {
+      throw demoCounterDenied();
+    }
+    return receiveHostImipInvitation(
+      session,
+      namespace: 'example.invitation.native',
+      deliveryKey: deliveryId.toString(),
+      originReference: 'synthetic-published:${publication.id}',
+      outerProtection: ImipProtection.none,
+      raw: composeSyntheticIngressMime(
+        utf8.encode(publication.payload),
+        method: IcalendarSchedulingMethod.request,
+      ),
+    );
+  }
+
+  Future<UuidValue> receiveAttendeeCounterForDemo(
+    Session session,
+    UuidValue eventId,
+    UuidValue deliveryId,
+  ) async {
+    _requireSynthetic(session);
+    final user = session.authenticated!.userIdentifier;
+    final status = await CalendarModule.service(session)
+        .schedulingStatus(eventId);
+    final row = await CalendarAttendeeCounterRecord.db.findById(
+      session,
+      deliveryId,
+    );
+    if (row == null ||
+        row.state != CalendarInvitationResponseDeliveryState.accepted ||
+        demoOrganizerId(row.organizerAddress) != user ||
+        status.organizerAddress != row.organizerAddress) {
+      throw demoCounterDenied();
+    }
+    return receiveHostImipCounter(
+      session,
+      eventId: eventId,
+      scopeKey: 'demo:user:$user',
+      namespace: demoAttendeeCounterNamespace,
+      deliveryKey: deliveryId.toString(),
+      originReference: 'demo-counter:$user:${row.attendeeAddress}',
+      outerProtection: ImipProtection.none,
+      raw: composeSyntheticIngressMime(
+        utf8.encode(row.payload),
+        method: IcalendarSchedulingMethod.counter,
+      ),
+    );
+  }
+
+  Future<UuidValue> receiveCorrelatedDeclineForDemo(
+    Session session,
+    UuidValue declineId,
+    UuidValue proposalId,
+  ) async {
+    _requireSynthetic(session);
+    final user = session.authenticated!.userIdentifier;
+    final row = await CalendarCounterDeclineRecord.db.findById(
+      session,
+      declineId,
+    );
+    if (row == null ||
+        row.state != CalendarSchedulingDeliveryState.accepted ||
+        row.attendeeAddress != 'mailto:demo-$user@example.invalid') {
+      throw demoCounterDenied();
+    }
+    return receiveHostImipAttendeeDecline(
+      session,
+      ingressKey: 'demo-decline:$declineId',
+      originReference: 'demo-decline:$declineId:$proposalId',
+      outerProtection: ImipProtection.none,
+      raw: composeSyntheticIngressMime(
+        utf8.encode(row.payload),
+        method: IcalendarSchedulingMethod.declineCounter,
+      ),
+    );
+  }
 
   /// Synthetic development/test timing proposal with a fixed verified origin.
   Future<UuidValue> simulateCounter(

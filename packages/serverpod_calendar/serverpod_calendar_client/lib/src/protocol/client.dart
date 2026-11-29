@@ -31,6 +31,14 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_alarm_update_req
     as _iqdswnia;
 import 'package:serverpod_calendar_client/src/protocol/calendar_alarm_view.dart'
     as _i39h9w7l;
+import 'package:serverpod_calendar_client/src/protocol/calendar_attendee_counter_command.dart'
+    as _i1owwn97;
+import 'package:serverpod_calendar_client/src/protocol/calendar_attendee_counter_review.dart'
+    as _ixcmd8iu;
+import 'package:serverpod_calendar_client/src/protocol/calendar_attendee_counter_source.dart'
+    as _i7fssh3m;
+import 'package:serverpod_calendar_client/src/protocol/calendar_attendee_counter_view.dart'
+    as _iplqmgi0;
 import 'package:serverpod_calendar_client/src/protocol/calendar_attendee_refresh_command.dart'
     as _iisx3do1;
 import 'package:serverpod_calendar_client/src/protocol/calendar_attendee_refresh_view.dart'
@@ -1283,6 +1291,34 @@ class EndpointCalendarInvitation extends _isc.EndpointRef {
 
   @override
   String get name => 'serverpod_calendar.calendarInvitation';
+
+  _ida.Future<_ixcmd8iu.CalendarAttendeeCounterReview> attendeeCounters(
+    _isc.UuidValue id,
+  ) => caller.callServerEndpoint<_ixcmd8iu.CalendarAttendeeCounterReview>(
+    'serverpod_calendar.calendarInvitation',
+    'attendeeCounters',
+    {'id': id},
+  );
+
+  _ida.Future<_iplqmgi0.CalendarAttendeeCounterView> proposeAttendeeCounter(
+    _i1owwn97.CalendarAttendeeCounterCommand command,
+  ) => caller.callServerEndpoint<_iplqmgi0.CalendarAttendeeCounterView>(
+    'serverpod_calendar.calendarInvitation',
+    'proposeAttendeeCounter',
+    {'command': command},
+  );
+
+  _ida.Future<_i7fssh3m.CalendarAttendeeCounterSource> attendeeCounterSource(
+    _isc.UuidValue id,
+    _isc.UuidValue proposalId,
+  ) => caller.callServerEndpoint<_i7fssh3m.CalendarAttendeeCounterSource>(
+    'serverpod_calendar.calendarInvitation',
+    'attendeeCounterSource',
+    {
+      'id': id,
+      'proposalId': proposalId,
+    },
+  );
 
   _ida.Future<List<_i1z0rztl.CalendarInvitationAddView>> additions(
     _isc.UuidValue? id,

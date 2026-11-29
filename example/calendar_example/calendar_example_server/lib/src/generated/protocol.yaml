@@ -26,6 +26,10 @@ notificationStream:
 publicationDemo:
   - simulate:
 schedulingDemo:
+  - processSchedulingForDemo:
+  - receivePublishedInvitationForDemo:
+  - receiveAttendeeCounterForDemo:
+  - receiveCorrelatedDeclineForDemo:
   - simulateCounter:
   - simulateRefresh:
   - simulateReply:

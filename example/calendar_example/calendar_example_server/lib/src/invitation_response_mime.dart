@@ -11,6 +11,7 @@ String composeSyntheticInvitationResponseMime(
   CalendarInvitationResponseSubmission submission, {
   required bool requireProtection,
   bool refresh = false,
+  bool counter = false,
 }) {
   if (requireProtection) {
     throw const SyntheticSchedulingMimeException(
@@ -18,7 +19,8 @@ String composeSyntheticInvitationResponseMime(
     );
   }
   try {
-    if (!isSyntheticSchedulingMailbox(submission.attendeeAddress) ||
+    if (refresh && counter ||
+        !isSyntheticSchedulingMailbox(submission.attendeeAddress) ||
         !isSyntheticSchedulingMailbox(submission.organizer.address)) {
       throw const SyntheticSchedulingMimeException(
         SyntheticSchedulingMimeError.profile,
@@ -35,7 +37,11 @@ String composeSyntheticInvitationResponseMime(
         SyntheticSchedulingMimeError.limitExceeded,
       );
     }
-    final method = refresh ? 'REFRESH' : 'REPLY';
+    final method = counter
+        ? 'COUNTER'
+        : refresh
+        ? 'REFRESH'
+        : 'REPLY';
     final parsed = parseImipCalendarPart(
       ImipDecodedPart(
         mediaType: 'text/calendar',
@@ -53,7 +59,9 @@ String composeSyntheticInvitationResponseMime(
     final message = parsed.eventMessage;
     if (message == null ||
         message.method !=
-            (refresh
+            (counter
+                ? IcalendarSchedulingMethod.counter
+                : refresh
                 ? IcalendarSchedulingMethod.refresh
                 : IcalendarSchedulingMethod.reply) ||
         message.events.length != 1) {
@@ -62,9 +70,10 @@ String composeSyntheticInvitationResponseMime(
       );
     }
     final event = message.events.single;
-    final zone = event.originalTime?.zoneId;
+    final zone = counter ? event.startTime?.zoneId : event.originalTime?.zoneId;
     if (event.isThisAndFuture ||
-        refresh && event.isOverride ||
+        (refresh || counter) && event.isOverride ||
+        counter && event.recurrence != null ||
         message.timeZones.length != (zone == null ? 0 : 1) ||
         zone != null && !message.timeZones.containsKey(zone)) {
       throw const SyntheticSchedulingMimeException(
@@ -76,6 +85,7 @@ String composeSyntheticInvitationResponseMime(
         event.participants.attendees.single.address !=
             submission.attendeeAddress ||
         !refresh &&
+            !counter &&
             !{
               'ACCEPTED',
               'TENTATIVE',
@@ -106,7 +116,20 @@ String composeSyntheticInvitationResponseMime(
         }
         for (final field in entry.entries) {
           if (field is! IcalendarSyntaxProperty ||
-              !(refresh
+              !(counter
+                      ? {
+                          'UID',
+                          'DTSTAMP',
+                          'SEQUENCE',
+                          'DTSTART',
+                          'DTEND',
+                          'DURATION',
+                          'SUMMARY',
+                          'ORGANIZER',
+                          'ATTENDEE',
+                          'COMMENT',
+                        }
+                      : refresh
                       ? {'UID', 'DTSTAMP', 'ORGANIZER', 'ATTENDEE'}
                       : {
                           'UID',
@@ -120,14 +143,26 @@ String composeSyntheticInvitationResponseMime(
               field.parameters.any(
                 (p) =>
                     refresh ||
-                    switch (field.canonicalName) {
-                      'ATTENDEE' => p.canonicalName != 'PARTSTAT',
-                      'RECURRENCE-ID' => !{
-                        'VALUE',
-                        'TZID',
-                      }.contains(p.canonicalName),
-                      _ => true,
-                    },
+                    (counter
+                        ? switch (field.canonicalName) {
+                            'DTSTART' || 'DTEND' => !{
+                              'VALUE',
+                              'TZID',
+                            }.contains(p.canonicalName),
+                            'SUMMARY' => !{
+                              'LANGUAGE',
+                              'ALTREP',
+                            }.contains(p.canonicalName),
+                            _ => true,
+                          }
+                        : switch (field.canonicalName) {
+                            'ATTENDEE' => p.canonicalName != 'PARTSTAT',
+                            'RECURRENCE-ID' => !{
+                              'VALUE',
+                              'TZID',
+                            }.contains(p.canonicalName),
+                            _ => true,
+                          }),
               )) {
             throw const SyntheticSchedulingMimeException(
               SyntheticSchedulingMimeError.profile,
@@ -144,7 +179,9 @@ String composeSyntheticInvitationResponseMime(
           )
           ..from = [MailAddress(null, submission.attendeeAddress.substring(7))]
           ..to = [MailAddress(null, submission.organizer.address.substring(7))]
-          ..subject = refresh
+          ..subject = counter
+              ? 'Proposed calendar time'
+              : refresh
               ? 'Request for current invitation'
               : 'Calendar response'
           ..date = event.stamp

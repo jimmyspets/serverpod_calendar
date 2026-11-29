@@ -245,7 +245,10 @@ final class DemoCounterHost implements CalendarEventCounterHost {
     final prefix = 'demo-counter:$id:';
     if (id == null ||
         delivery.scopeKey != 'demo:user:$id' ||
-        delivery.namespace != 'demo-synthetic-counter' ||
+        !{
+          'demo-synthetic-counter',
+          'demo-attendee-counter',
+        }.contains(delivery.namespace) ||
         !delivery.originReference.startsWith(prefix) ||
         !{'development', 'test'}.contains(session.serverpod.runMode)) {
       throw CalendarException(

@@ -139,6 +139,13 @@ storage, trusted intake, explicit Apply and later REQUEST absorption
 have scoped validation evidence.
 [Incoming ADD profile and evidence](incoming-invitation-additions.md)
 
+The synthetic non-recurring COUNTER round trip exercises explicit
+attendee proposal, organizer review and decline, and verified receipt
+by the original attendee. The example correlates the decline through
+trusted persisted delivery metadata. External scheduling-client
+and real-provider evidence remain pending.
+[Attendee counterproposal profile and evidence](attendee-event-counterproposals.md)
+
 Validate iTIP/iMIP methods independently from feeds with protocol fixtures, host Flutter scheduling journeys and trusted test mail adapters. Choose external scheduling client/account targets separately; the feed target list does not automatically require every listed client to implement all scheduling methods or task assignment. Record invitation/reply/update/cancellation and recurring-instance directions/results for selected targets, plus server tests for all supported methods. Include spoof/stale/duplicate messages, MIME variants/mismatches, provider retries and crash recovery.
 
 Free/busy calculation includes RFC 7953 rules and privacy. Native person/room/resource search must return complete/unknown coverage and never label unresolved data free. Standalone VFREEBUSY file import is confirmed deferred under [ADR 0017](adr/0017-profile-review-clarifications.md); authenticated per-calendar output now follows ADR 0077, while authorized iTIP exchanges remain planned. CalDAV scheduling/discovery remain deferred. RFC 7953 does not define VAVAILABILITY iTIP message semantics.

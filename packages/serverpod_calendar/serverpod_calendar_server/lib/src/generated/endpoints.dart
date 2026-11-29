@@ -21,6 +21,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_alarm_parent.da
     as _i3f0y8iu;
 import 'package:serverpod_calendar_server/src/generated/calendar_alarm_update_request.dart'
     as _ihgcomoc;
+import 'package:serverpod_calendar_server/src/generated/calendar_attendee_counter_command.dart'
+    as _it8cgguc;
 import 'package:serverpod_calendar_server/src/generated/calendar_attendee_refresh_command.dart'
     as _ivkavtfp;
 import 'package:serverpod_calendar_server/src/generated/calendar_availability_create_request.dart'
@@ -2538,6 +2540,75 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'calendarInvitation',
       endpoint: endpoints['calendarInvitation']!,
       methodConnectors: {
+        'attendeeCounters': _is.MethodConnector(
+          name: 'attendeeCounters',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .attendeeCounters(
+                        session,
+                        params['id'],
+                      ),
+        ),
+        'proposeAttendeeCounter': _is.MethodConnector(
+          name: 'proposeAttendeeCounter',
+          params: {
+            'command': _is.ParameterDescription(
+              name: 'command',
+              type: _is.getType<_it8cgguc.CalendarAttendeeCounterCommand>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .proposeAttendeeCounter(
+                        session,
+                        params['command'],
+                      ),
+        ),
+        'attendeeCounterSource': _is.MethodConnector(
+          name: 'attendeeCounterSource',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'proposalId': _is.ParameterDescription(
+              name: 'proposalId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .attendeeCounterSource(
+                        session,
+                        params['id'],
+                        params['proposalId'],
+                      ),
+        ),
         'additions': _is.MethodConnector(
           name: 'additions',
           params: {

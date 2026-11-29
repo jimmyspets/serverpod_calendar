@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_auth_idp_server/core.dart';
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart';
+
+import 'attendee_counter_runtime.dart';
 
 /// Synthetic transport only. Production hosts replace origin verification.
 final class DemoInvitationHost implements CalendarInvitationHost {
@@ -30,6 +34,40 @@ final class DemoInvitationHost implements CalendarInvitationHost {
     IcalendarSchedulingMessage message,
   ) async {
     final recipient = _recipient(session);
+    if ({'development', 'test'}.contains(session.serverpod.runMode) &&
+        delivery.namespace == 'example.invitation.native' &&
+        delivery.originReference.startsWith('synthetic-published:') &&
+        message.method == IcalendarSchedulingMethod.request &&
+        message.events.length == 1 &&
+        message.events.single.recurrence == null &&
+        !message.events.single.isOverride) {
+      final record = await CalendarSchedulingDeliveryRecord.db.findFirstRow(
+        session,
+        where: (row) =>
+            row.deliveryKey.equals(UuidValue.fromString(delivery.deliveryKey)),
+      );
+      final publication = record == null
+          ? null
+          : await CalendarSchedulingPublicationRecord.db.findById(
+              session,
+              record.publicationId,
+            );
+      final organizer = message.events.single.participants.organizer?.address;
+      final organizerId = organizer == null ? null : demoOrganizerId(organizer);
+      if (record != null &&
+          publication != null &&
+          organizerId != null &&
+          record.scopeKey == 'demo:user:$organizerId' &&
+          publication.scopeKey == record.scopeKey &&
+          record.state == CalendarSchedulingDeliveryState.accepted &&
+          record.recipientAddress == recipient.calendarAddress &&
+          publication.protocolUid == message.uid &&
+          publication.payload == utf8.decode(delivery.bytes) &&
+          delivery.originReference == 'synthetic-published:${publication.id}') {
+        return recipient;
+      }
+      throw demoCounterDenied();
+    }
     if (!{'development', 'test'}.contains(session.serverpod.runMode) ||
         delivery.namespace != 'example.invitation' ||
         delivery.originReference != 'synthetic:${recipient.key}' ||

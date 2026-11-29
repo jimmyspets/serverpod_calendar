@@ -791,6 +791,108 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'schedulingDemo',
       endpoint: endpoints['schedulingDemo']!,
       methodConnectors: {
+        'processSchedulingForDemo': _is.MethodConnector(
+          name: 'processSchedulingForDemo',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'recipientAddress': _is.ParameterDescription(
+              name: 'recipientAddress',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['schedulingDemo']
+                          as _ik68ors2.SchedulingDemoEndpoint)
+                      .processSchedulingForDemo(
+                        session,
+                        params['eventId'],
+                        params['recipientAddress'],
+                      ),
+        ),
+        'receivePublishedInvitationForDemo': _is.MethodConnector(
+          name: 'receivePublishedInvitationForDemo',
+          params: {
+            'deliveryId': _is.ParameterDescription(
+              name: 'deliveryId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['schedulingDemo']
+                          as _ik68ors2.SchedulingDemoEndpoint)
+                      .receivePublishedInvitationForDemo(
+                        session,
+                        params['deliveryId'],
+                      ),
+        ),
+        'receiveAttendeeCounterForDemo': _is.MethodConnector(
+          name: 'receiveAttendeeCounterForDemo',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'deliveryId': _is.ParameterDescription(
+              name: 'deliveryId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['schedulingDemo']
+                          as _ik68ors2.SchedulingDemoEndpoint)
+                      .receiveAttendeeCounterForDemo(
+                        session,
+                        params['eventId'],
+                        params['deliveryId'],
+                      ),
+        ),
+        'receiveCorrelatedDeclineForDemo': _is.MethodConnector(
+          name: 'receiveCorrelatedDeclineForDemo',
+          params: {
+            'declineId': _is.ParameterDescription(
+              name: 'declineId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'proposalId': _is.ParameterDescription(
+              name: 'proposalId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['schedulingDemo']
+                          as _ik68ors2.SchedulingDemoEndpoint)
+                      .receiveCorrelatedDeclineForDemo(
+                        session,
+                        params['declineId'],
+                        params['proposalId'],
+                      ),
+        ),
         'simulateCounter': _is.MethodConnector(
           name: 'simulateCounter',
           params: {

@@ -6,6 +6,25 @@ import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 
 import 'imip_mime_input.dart';
 
+Future<UuidValue> receiveHostImipAttendeeDecline(
+  Session session, {
+  required List<int> raw,
+  required ImipProtection outerProtection,
+  required String ingressKey,
+  required String originReference,
+}) => CalendarModule.receiveAttendeeDecline(
+  session,
+  CalendarAttendeeDeclineDelivery(
+    ingressKey: ingressKey,
+    originReference: originReference,
+    bytes: Uint8List.fromList(
+      _calendar(raw, outerProtection, const {
+        IcalendarSchedulingMethod.declineCounter,
+      }, 32768),
+    ),
+  ),
+);
+
 /// Dedicated organizer COUNTER ingress with the host's resolved target.
 Future<UuidValue> receiveHostImipCounter(
   Session session, {

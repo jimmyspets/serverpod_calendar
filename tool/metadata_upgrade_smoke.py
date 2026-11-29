@@ -1126,12 +1126,75 @@ $preserved$;
     print("PASS: COUNTER fresh and upgrade schemas include four empty private tables and preserve organizer binding and REQUEST history.")
 
 
+def verify_attendee_counter_upgrade(database):
+    migrations = SERVER / "migrations"
+    prior = migrations / "20261128204846660-organizer-event-counter"
+    current = migrations / "20261129114534190-attendee-event-counter"
+    check = """
+DO $counter$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_attendee_counter)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_attendee_counter_attempt)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_attendee_counter_decline)
+ THEN RAISE EXCEPTION 'Migration invented private negotiation state'; END IF;
+ IF (SELECT count(*) FROM pg_constraint WHERE contype='f'
+ AND conrelid IN ('serverpod_calendar_attendee_counter'::regclass,
+ 'serverpod_calendar_attendee_counter_attempt'::regclass,
+ 'serverpod_calendar_attendee_counter_decline'::regclass)) <> 4
+ THEN RAISE EXCEPTION 'Attendee COUNTER source or proposal references are missing'; END IF;
+END;
+$counter$;
+"""
+    sql(database, (prior / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_invitation
+ (id,"scopeKey","recipientKey","correlationDigest",uid,organizer,revision,kind,stamp,"targetKey",
+  digest,"createdAt","updatedAt")
+VALUES ('19400000-0000-4000-8000-000000000001','upgrade-counter','fixture',
+ repeat('1',64),'fixture@example.invalid','mailto:organizer@example.invalid',
+ 1,'request','2026-11-29','master',repeat('2',64),'2026-11-29','2026-11-29');
+INSERT INTO serverpod_calendar_invitation_source
+ (id,"entryId",stamp,digest,"normalizedSource","byteCount",outcome,"receivedAt")
+VALUES ('19400000-0000-4000-8000-000000000002','19400000-0000-4000-8000-000000000001',
+ '2026-11-29',repeat('2',64),'fixture source',14,'selected','2026-11-29');
+UPDATE serverpod_calendar_invitation
+ SET "currentSourceId"='19400000-0000-4000-8000-000000000002';
+CREATE VIEW attendee_counter_upgrade_history AS SELECT jsonb_build_array(
+ (SELECT to_jsonb(i) FROM serverpod_calendar_invitation i),
+ (SELECT to_jsonb(s) FROM serverpod_calendar_invitation_source s)) AS history;
+CREATE TABLE before_attendee_counter_upgrade AS TABLE attendee_counter_upgrade_history;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, check)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT history FROM before_attendee_counter_upgrade) IS DISTINCT FROM
+    (SELECT history FROM attendee_counter_upgrade_history)
+ THEN RAISE EXCEPTION 'Attendee COUNTER upgrade changed invitation or source'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_attendee_counter_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_attendee_counter_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, check)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: Attendee COUNTER fresh and upgrade schemas include three empty private tables and preserve invitation source history.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--attendee-counter-upgrade-only" in __import__("sys").argv:
+            verify_attendee_counter_upgrade(database)
+            return
         if "--organizer-counter-upgrade-only" in __import__("sys").argv:
             verify_organizer_counter_upgrade(database)
             return

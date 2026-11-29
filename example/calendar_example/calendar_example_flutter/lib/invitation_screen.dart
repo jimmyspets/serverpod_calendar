@@ -2,6 +2,7 @@ import 'invitation_adoption_screen.dart';
 import 'invitation_occurrence_application_screen.dart';
 import 'invitation_bundle_occurrence_response_screen.dart';
 import 'attendee_refresh_screen.dart';
+import 'attendee_counter_screen.dart';
 import 'invitation_additions_screen.dart';
 import 'invitation_response_screen.dart';
 
@@ -361,6 +362,21 @@ class _InvitationScreenState extends State<InvitationScreen> {
                                   ),
                                 ),
                           child: const Text('Request current invitation'),
+                        ),
+                      if (!entry.recurring && entry.originalStart == null)
+                        TextButton(
+                          key: ValueKey('invitation-counter-${entry.id}'),
+                          onPressed: _busy
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) => AttendeeCounterScreen(
+                                      client: widget.client,
+                                      id: entry.id,
+                                    ),
+                                  ),
+                                ),
+                          child: const Text('Invitation counterproposals'),
                         ),
                       if (entry.isThisAndFuture)
                         TextButton(

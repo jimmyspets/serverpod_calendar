@@ -15,6 +15,7 @@ import 'dart:typed_data';
 
 import 'feed_journey.dart';
 import 'scheduling_journey.dart';
+import 'attendee_counter_journey.dart';
 import 'attendee_reply_journey.dart';
 
 import 'package:calendar_example_flutter/personal_alarm_screen.dart';
@@ -1313,6 +1314,9 @@ void main() {
     await runItemTextMetadataJourney(tester, client);
     await runItemCategorySearchJourney(tester, client);
     await runInvitationJourney(tester, client);
+    if (const String.fromEnvironment('ATTENDEE_COUNTER_REVIEW_ID').isNotEmpty) {
+      await runAttendeeCounterJourney(tester, client);
+    }
     await runFreeBusyExchangeJourney(tester, client);
     await runSubjectFreeBusyExportJourney(tester, client);
     await runInformationPublicationJourney(tester, client);
