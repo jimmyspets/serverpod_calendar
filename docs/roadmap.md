@@ -18,16 +18,16 @@ Checked items describe only the stated implemented slice or explicitly selected 
 Serverpod 4.1.2. The upgrade PR's hosted inspection and runtime jobs passed
 with the maintainer-approved feed-test exception. The run records PR head
 `a683145`. The eventual merged tree includes later changes. The follow-up
-repository check at merge commit `f6c2994` passed inspection and its runtime
-job was still running when checked. See the [upgrade validation
+repository check at merge commit `f6c2994` passed both hosted jobs with the
+approved exception. See the [upgrade validation
 record](serverpod-4.1-upgrade.md#serverpod-412).
 The [feed 304 wire defect](feed-304-compatibility.md) remains open.
 
 ADR 0187's approved exceptional-anchor durable implementation is merged through
 [PR #205](https://github.com/jimmyspets/serverpod_calendar/pull/205).
 Focused checks, two-host process-loss recovery and command races, and the
-connected exceptional-anchor Flutter journey passed; the full exact-head check
-and hosted conclusion remain outstanding, as recorded in
+connected exceptional-anchor Flutter journey passed. The merged baseline
+passed both hosted jobs with the feed exception, as recorded in
 [its validation record](validation-durable-exceptional-range.md). The earlier
 pure projection's hosted free/busy Flutter failure remains open; focused
 retries passed twice after the journey's tap visibility was strengthened.
@@ -50,10 +50,9 @@ passed inspection but failed its runtime job at the same 304 length assertion:
 zero reported for a 692-byte representation. It does not establish a passing
 full repository check.
 
-The next scheduling implementation is [accepted ADR 0189](adr/0189-whole-series-lifecycle-with-published-cutoff.md).
-[PR #207](https://github.com/jimmyspets/serverpod_calendar/pull/207) merged the
-investigation. The maintainer subsequently approved the bounded checkpoint,
-version and restoration proof contract.
+The scheduling lane has implemented [ADR 0189](adr/0189-whole-series-lifecycle-with-published-cutoff.md)
+through [ADR 0194](adr/0194-attendee-event-counter.md). The next design
+for explicit approval is [ADR 0195](adr/0195-organizer-event-add.md).
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -908,7 +907,7 @@ The 4.1.0 maintenance batch completed local generation, analysis, existing/fresh
 - [x] Prepare separate pure API/carrier, shared bounded projection and historical sequence floor for review.
 - [x] Obtain explicit agreement on the additional floor and pure protocol mechanics.
 - [x] Implement the approved complete pure batch and focused/grouped regressions before one code commit.
-- [ ] Pass full implementation-head repository CI before readiness.
+- [x] Pass full exact-head hosted checks at `de61d7e` for PR #170 in [run 41714871324](https://github.com/jimmyspets/serverpod_calendar/actions/runs/41714871324).
 - [x] Review and implement bounded durable cycle history, source retention, permissions, receipts/composition and generated-client/Flutter behavior under accepted ADR 0170.
 
 ## Grouped bounded durable range cycles
@@ -948,10 +947,10 @@ The 4.1.0 maintenance batch completed local generation, analysis, existing/fresh
 - [x] Prepare the grouped cancel/restore/cycle, native ownership, v7, authority, retention and validation proposal.
 - [x] Obtain explicit maintainer agreement on ADR 0172 before runtime/model changes (2026-11-04).
 - [x] Implement and locally validate the entire approved group before one code commit (pure/SDK/fresh storage, actual two-host/process-loss, generated-client and connected Flutter checks).
-- [ ] Pass full exact-head hosted checks before readiness.
+- [x] Pass full exact-head hosted checks at `8ae3f21` for PR #176 in [run 41872667601](https://github.com/jimmyspets/serverpod_calendar/actions/runs/41872667601).
 - [ ] Review arbitrary anchors, active-cutoff whole lifecycle, bundled recipient reconciliation, RANGE replies and remaining standards/client evidence separately.
 
-The scoped implementation is described in [published range controls](published-range-controls.md); local grouped validation passed, with full exact-head hosted checks remaining a separate readiness gate.
+See [published range controls](published-range-controls.md) for the scoped implementation and local validation.
 
 ## Initial bundled REQUEST adoption
 
@@ -985,9 +984,9 @@ The scoped implementation is described in [published range controls](published-r
 - [x] Obtain explicit approval of the master-only response/API/digest/retention mechanics before implementation.
 - [x] Correct the observed browser layout wait and pass its focused local rerun; preserve the earlier failed hosted conclusion.
 - [x] Implement and validate the complete affected local response group before one code commit.
-- [ ] Observe successful full exact-head hosted checks before readiness.
+- [x] Pass full exact-head hosted checks at `5e08bf2` for PR #184 in [run 42103864853](https://github.com/jimmyspets/serverpod_calendar/actions/runs/42103864853).
 
-ADR 0176 implements the approved dedicated API, Flutter, MIME and durable response group. Its affected local checks passed, including 422 invitation/MIME integration tests; full exact-head hosted readiness remains pending. See [the scoped guide](bundled-master-attendee-responses.md).
+ADR 0176 passed 422 local invitation/MIME integration tests for the dedicated API, Flutter, MIME and durable response group. See [the scoped guide](bundled-master-attendee-responses.md).
 
 
 ## Bundle occurrence attendee responses
@@ -999,7 +998,7 @@ ADR 0176 implements the approved dedicated API, Flutter, MIME and durable respon
 - [x] Confirm any validated original selection and effective controlling-component version.
 - [x] Obtain explicit agreement on the grouped target/storage/API/quota/migration mechanics in ADR 0177.
 - [x] Implement and validate the complete affected batch before one code commit.
-- [ ] Observe successful full exact-head hosted checks before readiness.
+- [x] Pass full exact-head hosted checks at `ab4f20f` for PR #186 in [run 42169918438](https://github.com/jimmyspets/serverpod_calendar/actions/runs/42169918438).
 
 See [the scoped occurrence-response guide](bundled-occurrence-attendee-responses.md) for the selected-original API, current versus recorded versions, independent authority/state, generated migration and unchanged shared quotas.
 
@@ -1036,7 +1035,7 @@ Accepted [ADR 0180](adr/0180-authenticated-bounded-freebusy-exchanges.md) adds t
 - [x] Approve withdrawal and scrubbing for queued and retained private reports on contributing-source deletion.
 - [x] Explicitly approve ADR 0180's grouped model/API/authorization/retention contract before sources and migrations.
 - [x] Implement and locally validate the grouped exchange feature: generated migrations/clients, source/role/rollback/retention tests, two-process recovery, JWT and connected Flutter; commit the whole feature once.
-- [ ] Require exact-head full hosted inspect/runtime success before this implementation is ready.
+- [x] Pass full exact-head hosted checks at `2514636` for PR #192 in [run 42343617150](https://github.com/jimmyspets/serverpod_calendar/actions/runs/42343617150).
 
 This next method-family contract is dependency-driven work in the scheduling lane. It does not defer the remaining bundle/range lifecycle, other selected methods, operational cleanup or release evidence.
 
@@ -1103,7 +1102,7 @@ Accepted [ADR 0182](adr/0182-native-event-information-publication.md) authorizes
 - [x] Exercise focused ordinary and exceptional database cases, source-proof corruption and limits, two-host process loss, and the connected exceptional-anchor Flutter journey. See [actual results](validation-durable-exceptional-range.md).
 - [x] Implement the scoped durable feature group and record its focused, database, two-host and Flutter validation.
 - [x] Verify the 4.1.2 upgrade PR's inspection and runtime jobs with the approved test exception.
-- [ ] Obtain full hosted inspection/runtime results for the merged stack.
+- [x] Pass full hosted inspection and runtime on merged baseline `f6c2994` with the approved feed exception. [Run 46131904608](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46131904608)
 - [ ] Adopt a compatible fix for [Relic issue #454](https://github.com/serverpod/relic/issues/454), remove the exception and pass the strict two-host smoke test and full repository checks.
 
 ## Whole-series lifecycle with a published cutoff

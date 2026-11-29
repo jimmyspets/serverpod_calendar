@@ -36,6 +36,6 @@ from `a683145`.
 [Hosted run 46058419488](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46058419488)
 
 On 2026-11-28, a manual dispatch started the full repository check on main
-at `f6c2994a803b22f3033e7e368dc626e7777a51e5`. Inspection passed and runtime
-was in progress when checked.
+at `f6c2994a803b22f3033e7e368dc626e7777a51e5`. Inspection and runtime
+both passed with the approved feed exception.
 [Hosted run 46131904608](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46131904608)
