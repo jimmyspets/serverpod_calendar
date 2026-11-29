@@ -56,6 +56,8 @@ through [ADR 0195 organizer ADD](adr/0195-organizer-event-add.md).
 implements both directions for a complete ordinary recurring master.
 [Local validation](recurring-master-refresh.md#validation) passed. Its
 full hosted check is tracked below.
+[ADR 0197 single-occurrence REFRESH](adr/0197-single-occurrence-event-refresh.md)
+is the next design for explicit approval.
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -1188,4 +1190,15 @@ of a complete ordinary recurring master REQUEST.
 
 - [x] Obtain explicit agreement on source mode, eligible current publication, authority and reuse of existing private storage.
 - [x] Implement and validate both directions, preserved recurrence and versions, historical retries, synthetic loopback, two hosts and connected Flutter. See the [validation record](recurring-master-refresh.md#validation).
+- [ ] Verify full exact-head hosted inspection and runtime.
+
+## Explicit single-occurrence VEVENT REFRESH
+
+[Proposed ADR 0197](adr/0197-single-occurrence-event-refresh.md) covers
+recovery of an exact published detached REQUEST for one known original
+in an adopted ordinary series.
+
+- [ ] Obtain explicit agreement on eligible instance sources, route and source authority, and nullable additions to existing private storage.
+- [ ] Implement both directions, exact detached-component selection and immutable retries, and validate compatibility with master recovery.
+- [ ] Validate fresh and populated migrations, synthetic loopback, two-host process loss and connected Flutter.
 - [ ] Verify full exact-head hosted inspection and runtime.
