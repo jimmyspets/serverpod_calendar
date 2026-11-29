@@ -59,6 +59,8 @@ full hosted check is tracked below.
 [ADR 0197 single-occurrence REFRESH](adr/0197-single-occurrence-event-refresh.md)
 implements recovery of one retained detached component.
 [Local validation](single-occurrence-refresh.md#validation) passed.
+[ADR 0198 single-occurrence COUNTER](adr/0198-single-occurrence-event-counter.md)
+is the next design for explicit approval.
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -1202,4 +1204,15 @@ in an adopted ordinary series.
 - [x] Obtain explicit agreement on eligible instance sources, route and source authority, and nullable additions to existing private storage.
 - [x] Implement both directions, exact detached-component selection and immutable retries, and validate compatibility with master recovery.
 - [x] Validate fresh and populated migrations, synthetic loopback, two-host process loss and connected Flutter. See the [validation record](single-occurrence-refresh.md#validation).
+- [ ] Verify full exact-head hosted inspection and runtime.
+
+## Single-occurrence VEVENT COUNTER and explicit decline
+
+[Proposed ADR 0198](adr/0198-single-occurrence-event-counter.md) covers
+an explicit attendee timing proposal, private organizer review and
+explicit decline for one known published detached original.
+
+- [ ] Obtain explicit agreement on source scope, typed version proof, decline and nullable private storage.
+- [ ] Implement and validate exact attendee origination, verified organizer review and decline, and private correlated receipt.
+- [ ] Validate fresh and populated migrations, two-host process loss, generated clients and connected Flutter.
 - [ ] Verify full exact-head hosted inspection and runtime.

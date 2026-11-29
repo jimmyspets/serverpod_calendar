@@ -230,6 +230,7 @@ The retained ADRs distinguish confirmed scope from proposed implementation detai
 | [0195](0195-organizer-event-add.md) | Explicit organizer VEVENT ADD of one inherited occurrence | Accepted by explicit maintainer agreement. A durable partial addition with an explicit full REQUEST absorption path. |
 | [0196](0196-recurring-master-event-refresh.md) | Explicit recurring-master VEVENT REFRESH | Accepted by explicit maintainer agreement. Explicit attendee recovery and organizer resend for a complete ordinary recurring master. |
 | [0197](0197-single-occurrence-event-refresh.md) | Explicit single-occurrence VEVENT REFRESH | Accepted by explicit maintainer agreement. A verified attendee requests one known original and the organizer explicitly resends its currently published detached REQUEST. |
+| [0198](0198-single-occurrence-event-counter.md) | Single-occurrence VEVENT COUNTER and explicit decline | Proposed. Attendee timing proposal, private organizer review and explicit decline for a known published detached original. |
 
 The maintainer authorized consolidating superseded uncommitted drafts and renumbering the remaining records consecutively before the first commit. Relevant guidance is retained in the availability and metadata records and the current RFC tables. Filenames, titles, index entries and references follow the current numbering.
 
