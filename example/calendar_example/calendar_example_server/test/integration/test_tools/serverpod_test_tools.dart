@@ -1082,6 +1082,39 @@ class _SchedulingDemoEndpoint {
     });
   }
 
+  _ida.Future<_is.UuidValue> receiveAttendeeRefreshForDemo(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+    _is.UuidValue deliveryId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'schedulingDemo',
+            method: 'receiveAttendeeRefreshForDemo',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'schedulingDemo',
+          methodName: 'receiveAttendeeRefreshForDemo',
+          parameters: _ist.testObjectToJson({
+            'eventId': eventId,
+            'deliveryId': deliveryId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_is.UuidValue>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<_is.UuidValue> receiveAttendeeCounterForDemo(
     _ist.TestSessionBuilder sessionBuilder,
     _is.UuidValue eventId,

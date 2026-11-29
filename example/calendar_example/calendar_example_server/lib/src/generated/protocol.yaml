@@ -28,6 +28,7 @@ publicationDemo:
 schedulingDemo:
   - processSchedulingForDemo:
   - receivePublishedInvitationForDemo:
+  - receiveAttendeeRefreshForDemo:
   - receiveAttendeeCounterForDemo:
   - receiveCorrelatedDeclineForDemo:
   - simulateCounter:

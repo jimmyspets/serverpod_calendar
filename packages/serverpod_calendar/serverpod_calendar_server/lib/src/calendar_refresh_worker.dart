@@ -76,12 +76,18 @@ final class _RefreshWorker {
         final current = await _load(id, tx);
         final now = await service._revisionTime(tx);
         if (!_owns(current, claim, now)) return null;
-        return _eligible(
+        final submission = await _eligible(
           current!,
           now,
           tx,
           CalendarAuthorizationPhase.finalWrite,
         );
+        if (submission == null) return null;
+        final checkedAt = await service._revisionTime(tx);
+        return _owns(current, claim, checkedAt) &&
+                current.expiresAt.isAfter(checkedAt)
+            ? submission
+            : null;
       });
       if (ready == null) continue;
       var outcome = CalendarSchedulingTransportOutcome.uncertain;
@@ -175,7 +181,13 @@ final class _RefreshWorker {
         meeting.eventId,
         tx,
       );
-      final actual = await service._refreshMeeting(event, row.scopeKey, tx);
+      final actual = await service._refreshMeeting(
+        event,
+        row.scopeKey,
+        tx,
+        allowRecurring: true,
+      );
+      await service._guardOrganizerAdd(actual, tx);
       final publication = (await service._latest(actual, tx))!;
       if (request.attendeeAddress != row.recipientAddress ||
           publication.payloadDigest != row.payloadDigest ||
@@ -188,6 +200,7 @@ final class _RefreshWorker {
         meeting,
         publication,
         row.recipientAddress,
+        allowRecurring: true,
       );
       final route = CalendarSchedulingRoute(row.recipientAddress, row.routeRef);
       final authority = _schedulingAuthority(

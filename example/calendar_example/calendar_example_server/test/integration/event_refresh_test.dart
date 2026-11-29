@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:serverpod/serverpod.dart';
+import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart';
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:test/test.dart';
 
@@ -83,6 +84,7 @@ void main() {
           host: SchedulingHost(),
           transport: transport,
           refresh: host,
+          addTransport: SchedulingTransport(),
         ),
         invitations: CalendarInvitationRuntime(
           host: LoopbackInvitationHost(),
@@ -212,6 +214,244 @@ void main() {
       expect(reviewed.sourceId, invitation.sourceId);
       expect(await CalendarInvitationLinkRecord.db.count(session), 0);
       expect(await CalendarInvitationResponseStateRecord.db.count(session), 0);
+    });
+
+    test('exact recurring master resend preserves PERIOD and exclusions and waits for explicit application', () async {
+      const uuid = Uuid();
+      final attendee = builder
+          .copyWith(
+            authentication: AuthenticationOverride.authenticationInfo(
+              'bob',
+              {},
+            ),
+          )
+          .build();
+      final attendeeService = CalendarModule.service(attendee);
+      final calendar = (await service.create(createInput('Recurring source')))!;
+      final start = CalendarEventTiming(
+        kind: CalendarEventTimeKind.zoned,
+        zoneId: 'Europe/Stockholm',
+        start: CalendarEventCivil(year: 2030, month: 1, day: 1, hour: 9),
+      );
+      final recurring = CalendarEventContent(
+        summary: 'Recurring invitation',
+        timing: start.copyWith(duration: CalendarEventDuration(hours: 1)),
+        recurrence: CalendarEventRecurrence(
+          rule: const CalendarEventRule(
+            frequency: CalendarEventFrequency.daily,
+            count: 3,
+            byDay: [],
+            byMonthDay: [],
+            byYearDay: [],
+            byWeekNo: [],
+            byMonth: [],
+            byHour: [],
+            byMinute: [],
+            bySetPosition: [],
+          ),
+          inclusions: [start.copyWith(start: start.start.copyWith(day: 8))],
+          exclusions: [start.copyWith(start: start.start.copyWith(day: 3))],
+        ),
+        periods: [
+          start.copyWith(
+            start: start.start.copyWith(day: 9),
+            duration: CalendarEventDuration(hours: 2),
+          ),
+        ],
+      );
+      final event = (await service.createEvent(
+        CalendarEventCreateRequest(
+          calendarId: calendar.calendarId,
+          content: recurring,
+        ),
+      ))!;
+      Future<CalendarSchedulingReceipt> publish(
+        CalendarEventContent value,
+        int revision,
+      ) => service.saveAndNotify(
+        CalendarSchedulingSaveRequest(
+          eventId: event.eventId,
+          expectedRevision: revision,
+          commandId: uuid.v4obj(),
+          content: value,
+          recipients: [recipient],
+        ),
+      );
+      Future<CalendarInvitationReceipt> receive(String key, String payload) =>
+          CalendarModule.receiveSchedulingInvitation(
+            attendee,
+            CalendarInvitationDelivery(
+              namespace: 'synthetic-loopback',
+              deliveryKey: key,
+              originReference: 'verified-alice',
+              bytes: Uint8List.fromList(utf8.encode(payload)),
+            ),
+          );
+      final first = await publish(recurring, 1);
+      await CalendarModule.runSchedulingMaintenance(session);
+      final firstBytes = transport.submissions
+          .singleWhere((row) => row.publicationId == first.publicationId)
+          .payload;
+      final invitation = await receive('recurring-first', firstBytes);
+      final destination = (await attendeeService.create(
+        createInput('Attendee calendar'),
+      ))!;
+      final link = await attendeeService.adoptInvitation(
+        CalendarInvitationAdoptionRequest(
+          invitationId: invitation.entryId,
+          expectedRevision: invitation.entryRevision,
+          sourceId: invitation.sourceId,
+          calendarId: destination.calendarId,
+          expectedCalendarRevision: destination.revision,
+        ),
+      );
+      final reviewed = await attendeeService.getInvitation(invitation.entryId);
+      final request = await attendeeService.requestAttendeeRefresh(
+        CalendarAttendeeRefreshCommand(
+          invitationId: invitation.entryId,
+          expectedInvitationRevision: reviewed.revision,
+          commandId: uuid.v4obj(),
+        ),
+      );
+      await CalendarModule.runInvitationResponseMaintenance(session);
+      final outgoing = attendeeTransport.submissions.single;
+      expect(outgoing.deliveryKey, request.deliveryId);
+      final second = await publish(
+        recurring.copyWith(summary: 'Current recurring invitation'),
+        first.eventRevision,
+      );
+      await CalendarModule.runSchedulingMaintenance(session);
+      final exact = transport.submissions
+          .singleWhere((row) => row.publicationId == second.publicationId)
+          .payload;
+      final refreshId = await CalendarModule.receiveEventRefresh(
+        session,
+        CalendarRefreshDelivery(
+          scopeKey: 'test:alice',
+          eventId: event.eventId,
+          namespace: 'synthetic-loopback',
+          deliveryKey: outgoing.deliveryKey.toString(),
+          originReference: 'verified:$recipient',
+          bytes: Uint8List.fromList(utf8.encode(outgoing.payload)),
+        ),
+      );
+      final page = await service.listEventRefresh(event.eventId, 1, null);
+      final resend = CalendarRefreshResendCommand(
+        eventId: event.eventId,
+        requestId: refreshId,
+        publicationId: page.publicationId!,
+        generation: page.generation!,
+        commandId: uuid.v4obj(),
+      );
+      final receipt = await service.resendEventRefresh(resend);
+      await CalendarModule.runSchedulingMaintenance(session);
+      expect(transport.submissions.last.deliveryKey, receipt.resendId);
+      expect(transport.submissions.last.payload, exact);
+      expect((await service.resendEventRefresh(resend)).unchanged, isTrue);
+      final message = parseIcalendarSchedulingMessage(utf8.encode(exact));
+      expect(message.timeZones.keys, ['Europe/Stockholm']);
+      final properties = message.events.single.source.entries
+          .whereType<IcalendarSyntaxProperty>()
+          .toList();
+      expect(properties.any((p) => p.canonicalName == 'EXDATE'), isTrue);
+      expect(
+        properties.any(
+          (p) =>
+              p.canonicalName == 'RDATE' &&
+              p.parameters.any((param) => param.values.contains('PERIOD')),
+        ),
+        isTrue,
+      );
+      final incoming = await receive('recurring-returned', exact);
+      expect(incoming.entryId, invitation.entryId);
+      final unchanged = await attendeeService.getEvent(
+        link.eventId,
+        CalendarEventFieldGroup.values,
+      );
+      expect(unchanged.summary, recurring.summary);
+      final application = await attendeeService.invitationApplication(
+        invitation.entryId,
+      );
+      await attendeeService.applyInvitationUpdate(
+        CalendarInvitationApplyRequest(
+          invitationId: application.invitationId,
+          expectedInvitationRevision: application.invitationRevision!,
+          sourceId: application.incomingSourceId!,
+          linkId: application.linkId,
+          expectedEventRevision: application.eventRevision,
+          expectedCalendarRevision: application.calendarRevision,
+          expectedApplicationRevision: application.applicationRevision,
+        ),
+      );
+      expect(
+        (await attendeeService.getEvent(
+          link.eventId,
+          CalendarEventFieldGroup.values,
+        )).summary,
+        'Current recurring invitation',
+      );
+
+      final laterDelivery = CalendarRefreshDelivery(
+        scopeKey: 'test:alice',
+        eventId: event.eventId,
+        namespace: 'synthetic-loopback',
+        deliveryKey: 'pending-for-add',
+        originReference: 'verified:$recipient',
+        bytes: Uint8List.fromList(utf8.encode(outgoing.payload)),
+      );
+      final later = await CalendarModule.receiveEventRefresh(
+        session,
+        laterDelivery,
+      );
+      final waiting = await service.resendEventRefresh(
+        CalendarRefreshResendCommand(
+          eventId: event.eventId,
+          requestId: later,
+          publicationId: second.publicationId,
+          generation: page.generation!,
+          commandId: uuid.v4obj(),
+        ),
+      );
+      await service.addOccurrenceAndNotify(
+        CalendarOrganizerAddCommand(
+          eventId: event.eventId,
+          expectedRevision: second.eventRevision,
+          basisId: second.publicationId,
+          generation: page.generation!,
+          commandId: uuid.v4obj(),
+          original: start.copyWith(start: start.start.copyWith(day: 11)),
+        ),
+      );
+      expect(
+        (await service.listEventRefresh(event.eventId, 2, null)).publicationId,
+        isNull,
+      );
+      expect(
+        await CalendarModule.receiveEventRefresh(session, laterDelivery),
+        later,
+      );
+      await expectLater(
+        CalendarModule.receiveEventRefresh(
+          session,
+          CalendarRefreshDelivery(
+            scopeKey: 'test:alice',
+            eventId: event.eventId,
+            namespace: 'synthetic-loopback',
+            deliveryKey: 'blocked-by-add',
+            originReference: 'verified:$recipient',
+            bytes: Uint8List.fromList(utf8.encode(outgoing.payload)),
+          ),
+        ),
+        failure(CalendarFailureCode.dependencyConflict),
+      );
+      await CalendarModule.runSchedulingMaintenance(session);
+      expect(
+        (await CalendarRefreshResendRecord.db.findById(
+          session,
+          waiting.resendId,
+        ))!.state,
+        CalendarSchedulingDeliveryState.blocked,
+      );
     });
 
     test('intake is idempotent and explicit resend preserves bytes, recipients and generation', () async {

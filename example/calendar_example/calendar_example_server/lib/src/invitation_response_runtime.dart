@@ -8,6 +8,7 @@ import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart';
 
 import 'invitation_response_mime.dart';
+import 'attendee_counter_runtime.dart';
 import 'scheduling_mime.dart';
 
 /// Current synthetic recipient proof only; production hosts replace this policy.
@@ -81,14 +82,21 @@ final class DemoInvitationResponseHost
     CalendarInvitationResponsePolicyContext c,
     Transaction tx,
   ) async {
+    final nativeOrganizer =
+        c.operation ==
+            CalendarInvitationResponseOperation
+                .maintainRecurringResponseEvidence
+        ? demoOrganizerId(c.invitation.organizer)
+        : null;
     if (!{'development', 'test'}.contains(session.serverpod.runMode) ||
         c.recipient.scopeKey != 'demo:user:${c.recipient.key}' ||
         c.recipient.calendarAddress !=
             'mailto:demo-${c.recipient.key}@example.invalid' ||
-        c.invitation.organizer != 'mailto:organizer@example.invalid' ||
-        !c.invitation.uid.startsWith(
-          'synthetic-invitation:${c.recipient.key}:',
-        )) {
+        nativeOrganizer == null &&
+            (c.invitation.organizer != 'mailto:organizer@example.invalid' ||
+                !c.invitation.uid.startsWith(
+                  'synthetic-invitation:${c.recipient.key}:',
+                ))) {
       return false;
     }
     UuidValue id;
@@ -114,6 +122,27 @@ final class DemoInvitationResponseHost
           CalendarInvitationResponseOperation.maintainRecurringResponseEvidence,
         }.contains(c.operation)) {
       return false;
+    }
+    if (nativeOrganizer != null) {
+      final source = c.sourceMessage;
+      final master = source?.events.singleOrNull;
+      if (source?.method != IcalendarSchedulingMethod.request ||
+          source?.uid != c.invitation.uid ||
+          master == null ||
+          master.isOverride ||
+          master.recurrence == null ||
+          master.participants.organizer?.address != c.invitation.organizer ||
+          !master.participants.attendees.any(
+            (a) => a.address == c.recipient.calendarAddress,
+          )) {
+        return false;
+      }
+      final sender = await AuthUser.db.findById(
+        session,
+        UuidValue.fromString(nativeOrganizer),
+        transaction: tx,
+      );
+      return sender != null && !sender.blocked;
     }
     if (!{
       CalendarInvitationResponseOperation.read,
@@ -214,11 +243,14 @@ final class DemoAttendeeRefreshHost implements CalendarAttendeeRefreshHost {
     Transaction transaction,
   ) async {
     final key = c.recipient.key;
+    final organizer = c.invitation.organizer;
+    final organizerId = demoOrganizerId(organizer);
     if (!{'development', 'test'}.contains(session.serverpod.runMode) ||
         c.recipient.scopeKey != 'demo:user:$key' ||
         c.recipient.calendarAddress != 'mailto:demo-$key@example.invalid' ||
-        c.invitation.organizer != 'mailto:organizer@example.invalid' ||
-        !c.invitation.uid.startsWith('synthetic-invitation:$key:') ||
+        organizerId == null &&
+            (organizer != 'mailto:organizer@example.invalid' ||
+                !c.invitation.uid.startsWith('synthetic-invitation:$key:')) ||
         (c.actor == null) !=
             (c.operation == CalendarAttendeeRefreshOperation.dispatch) ||
         c.actor != null &&
@@ -231,7 +263,14 @@ final class DemoAttendeeRefreshHost implements CalendarAttendeeRefreshHost {
       UuidValue.fromString(key),
       transaction: transaction,
     );
-    return user != null && !user.blocked;
+    if (user == null || user.blocked) return false;
+    if (organizerId == null) return true;
+    final sender = await AuthUser.db.findById(
+      session,
+      UuidValue.fromString(organizerId),
+      transaction: transaction,
+    );
+    return sender != null && !sender.blocked;
   }
 
   bool _sourceAllowed(CalendarAttendeeRefreshContext c) {

@@ -92,7 +92,9 @@ void require(bool value, String message) {
 
 Future<void> main(List<String> args) async {
   final knownAdd = args.contains('--known-add');
-  final attendeeRefresh = args.contains('--attendee-refresh');
+  final recurringRefresh = args.contains('--recurring-refresh');
+  final attendeeRefresh =
+      args.contains('--attendee-refresh') || recurringRefresh;
   final attendeeCounter = args.contains('--attendee-counter');
   final recurringResponses = args.contains('--recurring-responses');
   _recurringResponseMode = recurringResponses;
@@ -128,6 +130,7 @@ Future<void> main(List<String> args) async {
   final instance = args.contains('--instances') || ranges;
   final recurring =
       knownAdd ||
+      recurringRefresh ||
       bundles ||
       recurringResponses ||
       bundleResponses ||

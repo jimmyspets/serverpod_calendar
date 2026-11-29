@@ -16,6 +16,7 @@ import 'dart:typed_data';
 import 'feed_journey.dart';
 import 'scheduling_journey.dart';
 import 'attendee_counter_journey.dart';
+import 'recurring_refresh_journey.dart';
 import 'attendee_reply_journey.dart';
 
 import 'package:calendar_example_flutter/personal_alarm_screen.dart';
@@ -1316,6 +1317,10 @@ void main() {
     await runInvitationJourney(tester, client);
     if (const String.fromEnvironment('ATTENDEE_COUNTER_REVIEW_ID').isNotEmpty) {
       await runAttendeeCounterJourney(tester, client);
+    }
+    if (const String.fromEnvironment('RECURRING_REFRESH_INVITATION')
+        .isNotEmpty) {
+      await runRecurringRefreshJourney(tester, client);
     }
     await runFreeBusyExchangeJourney(tester, client);
     await runSubjectFreeBusyExportJourney(tester, client);

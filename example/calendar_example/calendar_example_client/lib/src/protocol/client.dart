@@ -512,6 +512,18 @@ class EndpointSchedulingDemo extends _isc.EndpointRef {
         {'deliveryId': deliveryId},
       );
 
+  _ida.Future<_isc.UuidValue> receiveAttendeeRefreshForDemo(
+    _isc.UuidValue eventId,
+    _isc.UuidValue deliveryId,
+  ) => caller.callServerEndpoint<_isc.UuidValue>(
+    'schedulingDemo',
+    'receiveAttendeeRefreshForDemo',
+    {
+      'eventId': eventId,
+      'deliveryId': deliveryId,
+    },
+  );
+
   _ida.Future<_isc.UuidValue> receiveAttendeeCounterForDemo(
     _isc.UuidValue eventId,
     _isc.UuidValue deliveryId,

@@ -53,7 +53,9 @@ full repository check.
 The scheduling lane has implemented [ADR 0189](adr/0189-whole-series-lifecycle-with-published-cutoff.md)
 through [ADR 0195 organizer ADD](adr/0195-organizer-event-add.md).
 [ADR 0196 recurring-master REFRESH](adr/0196-recurring-master-event-refresh.md)
-is the next design for explicit approval.
+implements both directions for a complete ordinary recurring master.
+[Local validation](recurring-master-refresh.md#validation) passed. Its
+full hosted check is tracked below.
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -1156,7 +1158,7 @@ DECLINECOUNTER delivery to the proposer.
 
 - [x] Obtain maintainer agreement on the timing profile, decision and permission boundaries, and private delivery and retention contract.
 - [x] Implement and validate organizer COUNTER review and explicit resolution with synthetic trusted transport, generated clients, two hosts and Flutter. See the [organizer guide and validation](organizer-event-counterproposals.md).
-- [ ] Verify full exact-head hosted inspection and runtime.
+- [x] Pass full exact-head hosted inspection and runtime at `f86e5fc` in [run 46257724517](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46257724517).
 
 ## Explicit attendee VEVENT COUNTER and private DECLINECOUNTER receipt
 
@@ -1166,7 +1168,7 @@ verified decline receipt with exact trusted correlation.
 
 - [x] Obtain explicit agreement on timing, source and route authority, exact decline correlation and bounded storage.
 - [x] Implement and validate proposal delivery and verified decline review across two hosts and connected Flutter, including the synthetic organizer round trip. See the [attendee guide and validation](attendee-event-counterproposals.md).
-- [ ] Verify full exact-head hosted inspection and runtime.
+- [x] Pass full exact-head hosted inspection and runtime at `9b07e93` in [run 46260271727](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46260271727).
 
 ## Explicit organizer VEVENT ADD of one inherited occurrence
 
@@ -1176,14 +1178,14 @@ organizer REQUEST, with explicit absorption into a later full REQUEST.
 
 - [x] Obtain explicit agreement on the first organizer ADD profile, lifecycle, bounded storage and delivery contract.
 - [x] Implement and validate the approved workflow with synthetic recipient intake, explicit Apply and later full REQUEST absorption, generated clients, two hosts and connected Flutter. See the [organizer guide](organizer-event-additions.md).
-- [ ] Verify full exact-head hosted inspection and runtime.
+- [x] Pass full exact-head hosted inspection and runtime at `f15f35e` in [run 46264759104](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46264759104).
 
 ## Explicit recurring-master VEVENT REFRESH
 
-[Proposed ADR 0196](adr/0196-recurring-master-event-refresh.md) covers
+[Accepted ADR 0196](adr/0196-recurring-master-event-refresh.md) covers
 an explicit attendee recovery request and an explicit organizer resend
 of a complete ordinary recurring master REQUEST.
 
-- [ ] Obtain explicit agreement on source mode, eligible current publication, authority and reuse of existing private storage.
-- [ ] Implement and validate both directions, preserved recurrence and versions, historical retries, synthetic loopback, two hosts and connected Flutter.
+- [x] Obtain explicit agreement on source mode, eligible current publication, authority and reuse of existing private storage.
+- [x] Implement and validate both directions, preserved recurrence and versions, historical retries, synthetic loopback, two hosts and connected Flutter. See the [validation record](recurring-master-refresh.md#validation).
 - [ ] Verify full exact-head hosted inspection and runtime.

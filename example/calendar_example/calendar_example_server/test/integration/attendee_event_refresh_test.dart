@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:calendar_example_server/src/invitation_response_mime.dart';
 import 'package:serverpod/serverpod.dart';
@@ -9,6 +10,7 @@ import 'package:test/test.dart';
 import 'calendar_test.dart' show TestPolicy, createInput, failure;
 import 'invitation_cancellation_test.dart' show cancellationBytes;
 import 'invitation_responses_test.dart' show ResponseTransport;
+import 'instance_invitations_test.dart' show instanceInvitationBytes;
 import 'invitation_test.dart'
     show InvitationTestHost, invitationBytes, invitationDelivery;
 import 'test_tools/serverpod_test_tools.dart';
@@ -318,32 +320,103 @@ void main() {
       },
     );
 
-    test(
-      'recurring source remains outside the attendee refresh profile',
-      () async {
-        final recurring = await CalendarModule.receiveSchedulingInvitation(
-          session,
-          invitationDelivery(
-            key: 'recurring',
-            bytes: invitationBytes(
-              uid: 'recurring',
-              extra: ['DURATION:PT1H', 'RRULE:FREQ=DAILY;COUNT=2'],
+    for (final (zone, date) in [
+      (null, false),
+      (null, true),
+      ('Europe/Stockholm', false),
+    ]) {
+      test(
+        'whole-series REFRESH preserves source profile ${zone ?? (date ? 'DATE' : 'UTC')}',
+        () async {
+          final recurring = await CalendarModule.receiveSchedulingInvitation(
+            session,
+            invitationDelivery(
+              key: 'recurring',
+              bytes: invitationBytes(
+                uid: 'recurring',
+                zone: zone,
+                date: date,
+                sequence: 0,
+                extra: [
+                  date ? 'DURATION:P1D' : 'DURATION:PT1H',
+                  'RRULE:FREQ=DAILY;COUNT=2',
+                ],
+              ),
+            ),
+          );
+          final command = CalendarAttendeeRefreshCommand(
+            invitationId: recurring.entryId,
+            expectedInvitationRevision: recurring.entryRevision,
+            commandId: const Uuid().v4obj(),
+          );
+          final queued = await service.requestAttendeeRefresh(command);
+          await work();
+          final outgoing = transport.submissions.single;
+          final message = parseIcalendarSchedulingMessage(
+            utf8.encode(outgoing.payload),
+          );
+          expect(message.method, IcalendarSchedulingMethod.refresh);
+          expect(message.events.single.isOverride, isFalse);
+          expect(message.events.single.recurrence, isNull);
+          expect(message.events.single.sequence, isNull);
+          expect(message.timeZones, isEmpty);
+          expect((await row(queued.deliveryId!)).sourceSequence, 0);
+          expect(
+            (await service.requestAttendeeRefresh(command)).deliveryId,
+            queued.deliveryId,
+          );
+        },
+      );
+    }
+
+    test('a current detached notice withdraws dispatch but keeps the exact master receipt', () async {
+      const uid = 'known-recurring-for-refresh';
+      final master = await CalendarModule.receiveSchedulingInvitation(
+        session,
+        invitationDelivery(
+          key: 'partial-master',
+          bytes: invitationBytes(
+            uid: uid,
+            sequence: 1,
+            extra: ['RRULE:FREQ=DAILY;COUNT=3'],
+          ),
+        ),
+      );
+      final input = CalendarAttendeeRefreshCommand(
+        invitationId: master.entryId,
+        expectedInvitationRevision: master.entryRevision,
+        commandId: const Uuid().v4obj(),
+      );
+      final queued = await service.requestAttendeeRefresh(input);
+      final detached = await CalendarModule.receiveSchedulingInvitation(
+        session,
+        invitationDelivery(
+          key: 'partial-target',
+          bytes: Uint8List.fromList(
+            utf8.encode(
+              utf8
+                  .decode(instanceInvitationBytes())
+                  .replaceFirst('UID:meeting', 'UID:$uid'),
             ),
           ),
-        );
-        await expectLater(
-          service.requestAttendeeRefresh(
-            CalendarAttendeeRefreshCommand(
-              invitationId: recurring.entryId,
-              expectedInvitationRevision: recurring.entryRevision,
-              commandId: const Uuid().v4obj(),
-            ),
-          ),
-          failure(CalendarFailureCode.validation),
-        );
-        expect(await CalendarAttendeeRefreshRecord.db.count(session), 0);
-      },
-    );
+        ),
+      );
+      await work();
+      expect(transport.submissions, isEmpty);
+      final retry = await service.requestAttendeeRefresh(input);
+      expect(retry.deliveryId, queued.deliveryId);
+      expect(retry.state, CalendarInvitationResponseDeliveryState.withdrawn);
+      await expectLater(
+        service.requestAttendeeRefresh(
+          input.copyWith(commandId: const Uuid().v4obj()),
+        ),
+        failure(CalendarFailureCode.dependencyConflict),
+      );
+      await expectLater(
+        service.attendeeRefresh(detached.entryId),
+        failure(CalendarFailureCode.validation),
+      );
+    });
 
     test(
       'uncertain transport retries the same bytes and delivery identity',

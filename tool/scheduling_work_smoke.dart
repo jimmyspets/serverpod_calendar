@@ -45,7 +45,8 @@ Future<void> main(List<String> args) async {
   final root = Directory.current.absolute.path, probes = <_Probe>[];
   final fixtures = <Map<String, dynamic>>[];
   final informationOccurrences = args.contains('--information-occurrences');
-  final refresh = args.contains('--refresh');
+  final recurringRefresh = args.contains('--recurring-refresh');
+  final refresh = args.contains('--refresh') || recurringRefresh;
   final counter = args.contains('--counter');
   final organizerAdd = args.contains('--organizer-add');
   final compiled =
@@ -87,7 +88,7 @@ Future<void> main(List<String> args) async {
         'SERVERPOD_API_SERVER_PORT': '$port',
         'SERVERPOD_INSIGHTS_SERVER_PORT': '${port + 1}',
         'SERVERPOD_WEB_SERVER_PORT': '${port + 2}',
-        if (counter || organizerAdd)
+        if (counter || organizerAdd || recurringRefresh)
           'CALENDAR_SCHEDULING_COUNTER_PROBE': 'true',
       },
     );
@@ -128,7 +129,7 @@ Future<void> main(List<String> args) async {
   }
 
   try {
-    final firstPort = counter
+    final firstPort = counter || recurringRefresh
         ? 19580
         : refresh
         ? 18780
@@ -136,7 +137,7 @@ Future<void> main(List<String> args) async {
     var a = await start('a', firstPort);
     final b = await start(
       'b',
-      counter
+      counter || recurringRefresh
           ? 19680
           : refresh
           ? 18880
@@ -500,7 +501,8 @@ Future<void> main(List<String> args) async {
     if (refresh) {
       final fixture = (await b.command({
         'command': 'seed',
-        'method': 'REPLY',
+        'method': recurringRefresh ? 'REQUEST' : 'REPLY',
+        'plainRecurring': recurringRefresh,
       })) as Map<String, dynamic>;
       fixtures.add(fixture);
       await drainPublication(b, fixture);

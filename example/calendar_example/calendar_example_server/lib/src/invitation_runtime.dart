@@ -39,28 +39,35 @@ final class DemoInvitationHost implements CalendarInvitationHost {
         delivery.originReference.startsWith('synthetic-published:') &&
         message.method == IcalendarSchedulingMethod.request &&
         message.events.length == 1 &&
-        message.events.single.recurrence == null &&
         !message.events.single.isOverride) {
+      final deliveryId = UuidValue.fromString(delivery.deliveryKey);
       final record = await CalendarSchedulingDeliveryRecord.db.findFirstRow(
         session,
-        where: (row) =>
-            row.deliveryKey.equals(UuidValue.fromString(delivery.deliveryKey)),
+        where: (row) => row.deliveryKey.equals(deliveryId),
       );
-      final publication = record == null
+      final resend = record == null
+          ? await CalendarRefreshResendRecord.db.findById(session, deliveryId)
+          : null;
+      final basis = record?.publicationId ?? resend?.publicationId;
+      final publication = basis == null
           ? null
           : await CalendarSchedulingPublicationRecord.db.findById(
               session,
-              record.publicationId,
+              basis,
             );
       final organizer = message.events.single.participants.organizer?.address;
       final organizerId = organizer == null ? null : demoOrganizerId(organizer);
-      if (record != null &&
-          publication != null &&
+      final scope = record?.scopeKey ?? resend?.scopeKey;
+      if (publication != null &&
           organizerId != null &&
-          record.scopeKey == 'demo:user:$organizerId' &&
-          publication.scopeKey == record.scopeKey &&
-          record.state == CalendarSchedulingDeliveryState.accepted &&
-          record.recipientAddress == recipient.calendarAddress &&
+          scope == 'demo:user:$organizerId' &&
+          publication.scopeKey == scope &&
+          (record?.state ?? resend?.state) ==
+              CalendarSchedulingDeliveryState.accepted &&
+          (record?.recipientAddress ?? resend?.recipientAddress) ==
+              recipient.calendarAddress &&
+          (resend == null ||
+              resend.payloadDigest == publication.payloadDigest) &&
           publication.protocolUid == message.uid &&
           publication.payload == utf8.decode(delivery.bytes) &&
           delivery.originReference == 'synthetic-published:${publication.id}') {
@@ -154,7 +161,19 @@ final class DemoInvitationHost implements CalendarInvitationHost {
           CalendarInvitationOperation.composeAcceptedRangeRestoration,
         }.contains(context.operation)) {
       final message = context.message;
+      final nativeOrganizer =
+          message?.events.singleOrNull?.participants.organizer?.address;
+      final nativeFixture =
+          {'development', 'test'}.contains(session.serverpod.runMode) &&
+          message?.method == IcalendarSchedulingMethod.request &&
+          message?.events.singleOrNull?.isOverride == false &&
+          nativeOrganizer != null &&
+          demoOrganizerId(nativeOrganizer) != null &&
+          message!.events.single.participants.attendees.any(
+            (a) => a.address == recipient.calendarAddress,
+          );
       if (message != null &&
+          !nativeFixture &&
           (!message.uid.startsWith(
                 'synthetic-invitation:${recipient.key}:',
               ) ||

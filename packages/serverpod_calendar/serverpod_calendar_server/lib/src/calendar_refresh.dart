@@ -31,15 +31,16 @@ extension CalendarEventRefresh on CalendarService {
   Future<CalendarSchedulingMeetingRecord> _refreshMeeting(
     _Event event,
     String scope,
-    Transaction tx,
-  ) async {
+    Transaction tx, {
+    bool allowRecurring = false,
+  }) async {
     final meeting = await _meeting(event.identity.id!, tx);
     if (meeting == null ||
         meeting.scopeKey != scope ||
         meeting.calendarId != event.identity.calendarId ||
         event.data.origin != CalendarEventOrigin.native ||
         event.data.importBaseline != null ||
-        _schedulingRecurring(event.data.content)) {
+        !allowRecurring && _schedulingRecurring(event.data.content)) {
       throw _failure(CalendarFailureCode.accessDenied);
     }
     return meeting;
@@ -49,8 +50,9 @@ extension CalendarEventRefresh on CalendarService {
     _Event event,
     CalendarSchedulingMeetingRecord meeting,
     CalendarSchedulingPublicationRecord publication,
-    String attendee,
-  ) {
+    String attendee, {
+    bool allowRecurring = false,
+  }) {
     if (publication.scopeKey != meeting.scopeKey ||
         publication.meetingId != meeting.id ||
         publication.protocolUid != event.data.protocolUid ||
@@ -59,15 +61,40 @@ extension CalendarEventRefresh on CalendarService {
       throw _failure(CalendarFailureCode.accessDenied);
     }
     final checkpoint = _schedulingReadCheckpoint(publication);
+    final recurring = _schedulingRecurring(checkpoint.outgoing.content);
+    final master = checkpoint.message.events.singleOrNull;
     if (checkpoint.kind != CalendarSchedulingPublicationKind.request ||
         checkpoint.canonical.eventId != event.identity.id ||
         checkpoint.canonical.calendarId != event.identity.calendarId ||
-        _schedulingRecurring(checkpoint.outgoing.content) ||
-        checkpoint.message.events.single.participants.organizer?.address !=
-            meeting.organizerAddress) {
+        recurring && (!allowRecurring || !_refreshPlainMaster(checkpoint)) ||
+        master == null ||
+        master.participants.organizer?.address != meeting.organizerAddress) {
       throw _failure(CalendarFailureCode.accessDenied);
     }
     return checkpoint;
+  }
+
+  bool _refreshPlainMaster(_SchedulingCheckpoint checkpoint) {
+    final master = checkpoint.message.events.singleOrNull;
+    if (master == null ||
+        master.isOverride ||
+        master.recurrence == null ||
+        checkpoint.kind != CalendarSchedulingPublicationKind.request ||
+        checkpoint.ledger.length != 1 ||
+        checkpoint.projectionOriginals.isNotEmpty ||
+        checkpoint.individuals.isNotEmpty ||
+        checkpoint.rangeControl?.active == true ||
+        (checkpoint.publicationExclusions?.isNotEmpty ?? false) ||
+        master.participants.organizer?.sentBy != null) {
+      return false;
+    }
+    return !master.participants.attendees.any(
+      (person) =>
+          person.sentBy != null ||
+          person.delegatedFrom.isNotEmpty ||
+          person.delegatedTo.isNotEmpty ||
+          person.participationStatus == 'DELEGATED',
+    );
   }
 
   Future<UuidValue> _receiveEventRefresh(CalendarRefreshDelivery input) async {
@@ -108,7 +135,12 @@ extension CalendarEventRefresh on CalendarService {
     final digest = sha256.convert(input.bytes).toString();
     return _scopeTransaction(input.scopeKey, (tx, _) async {
       final event = await _eventInScope(input.scopeKey, input.eventId, tx);
-      final meeting = await _refreshMeeting(event, input.scopeKey, tx);
+      final meeting = await _refreshMeeting(
+        event,
+        input.scopeKey,
+        tx,
+        allowRecurring: true,
+      );
       if (message.uid != event.data.protocolUid ||
           source.participants.organizer?.address != meeting.organizerAddress) {
         throw _failure(CalendarFailureCode.accessDenied);
@@ -148,7 +180,9 @@ extension CalendarEventRefresh on CalendarService {
         meeting,
         (await _latest(meeting, tx))!,
         attendee.address,
+        allowRecurring: true,
       );
+      await _guardOrganizerAdd(meeting, tx);
       if (event.data.content.status == CalendarEventStatus.cancelled) {
         throw _failure(CalendarFailureCode.accessDenied);
       }
@@ -287,8 +321,18 @@ extension CalendarEventRefresh on CalendarService {
         tx,
         CalendarAuthorizationPhase.read,
       );
-      final meeting = await _refreshMeeting(event, actor.scopeKey, tx);
+      final meeting = await _refreshMeeting(
+        event,
+        actor.scopeKey,
+        tx,
+        allowRecurring: true,
+      );
       final latest = (await _latest(meeting, tx))!;
+      final canResend =
+          latest.method == 'REQUEST' &&
+          (!_schedulingRecurring(event.data.content) ||
+              _refreshPlainMaster(_schedulingReadCheckpoint(latest)) &&
+                  await _activeOrganizerAdd(meeting, tx) == null);
       final now = await _revisionTime(tx);
       final rows = await CalendarRefreshRequestRecord.db.find(
         _session,
@@ -417,8 +461,8 @@ extension CalendarEventRefresh on CalendarService {
               resendState: byRequest[row.id],
             ),
         ],
-        publicationId: latest.method == 'REQUEST' ? latest.id : null,
-        generation: latest.method == 'REQUEST' ? latest.generation : null,
+        publicationId: canResend ? latest.id : null,
+        generation: canResend ? latest.generation : null,
         nextCursor: next,
       );
     });
@@ -439,7 +483,12 @@ extension CalendarEventRefresh on CalendarService {
         tx,
         CalendarAuthorizationPhase.preliminaryWrite,
       );
-      final meeting = await _refreshMeeting(event, actor.scopeKey, tx);
+      final meeting = await _refreshMeeting(
+        event,
+        actor.scopeKey,
+        tx,
+        allowRecurring: true,
+      );
       final request = await _refreshRequest(meeting, requestId, tx);
       final now = await _revisionTime(tx);
       if (!request.expiresAt.isAfter(now)) {
@@ -503,7 +552,12 @@ extension CalendarEventRefresh on CalendarService {
         tx,
         CalendarAuthorizationPhase.preliminaryWrite,
       );
-      final meeting = await _refreshMeeting(event, actor.scopeKey, tx);
+      final meeting = await _refreshMeeting(
+        event,
+        actor.scopeKey,
+        tx,
+        allowRecurring: true,
+      );
       final request = await _refreshRequest(meeting, command.requestId, tx);
       final prior = await CalendarRefreshResendRecord.db.findFirstRow(
         _session,
@@ -539,6 +593,7 @@ extension CalendarEventRefresh on CalendarService {
         meeting,
         publication,
         request.attendeeAddress,
+        allowRecurring: true,
       );
       final recipients = [request.attendeeAddress];
       Future<CalendarSchedulingAuthority> resolve() async =>

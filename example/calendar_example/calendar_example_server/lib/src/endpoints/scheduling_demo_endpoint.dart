@@ -53,14 +53,20 @@ class SchedulingDemoEndpoint extends Endpoint {
       session,
       where: (row) => row.deliveryKey.equals(deliveryId),
     );
-    if (row == null ||
-        row.state != CalendarSchedulingDeliveryState.accepted ||
-        row.recipientAddress != 'mailto:demo-$user@example.invalid') {
+    final resend = row == null
+        ? await CalendarRefreshResendRecord.db.findById(session, deliveryId)
+        : null;
+    final basis = row?.publicationId ?? resend?.publicationId;
+    if (basis == null ||
+        (row?.state ?? resend?.state) !=
+            CalendarSchedulingDeliveryState.accepted ||
+        (row?.recipientAddress ?? resend?.recipientAddress) !=
+            'mailto:demo-$user@example.invalid') {
       throw demoCounterDenied();
     }
     final publication = await CalendarSchedulingPublicationRecord.db.findById(
       session,
-      row.publicationId,
+      basis,
     );
     if (publication == null || publication.method != 'REQUEST') {
       throw demoCounterDenied();
@@ -74,6 +80,40 @@ class SchedulingDemoEndpoint extends Endpoint {
       raw: composeSyntheticIngressMime(
         utf8.encode(publication.payload),
         method: IcalendarSchedulingMethod.request,
+      ),
+    );
+  }
+
+  Future<UuidValue> receiveAttendeeRefreshForDemo(
+    Session session,
+    UuidValue eventId,
+    UuidValue deliveryId,
+  ) async {
+    _requireSynthetic(session);
+    final user = session.authenticated!.userIdentifier;
+    final status = await CalendarModule.service(session)
+        .schedulingStatus(eventId);
+    final row = await CalendarAttendeeRefreshRecord.db.findById(
+      session,
+      deliveryId,
+    );
+    if (row == null ||
+        row.state != CalendarInvitationResponseDeliveryState.accepted ||
+        demoOrganizerId(row.organizerAddress) != user ||
+        status.organizerAddress != row.organizerAddress) {
+      throw demoCounterDenied();
+    }
+    return receiveHostImipRefresh(
+      session,
+      eventId: eventId,
+      scopeKey: 'demo:user:$user',
+      namespace: 'demo-synthetic-refresh',
+      deliveryKey: deliveryId.toString(),
+      originReference: 'demo-refresh:$user:${row.attendeeAddress}',
+      outerProtection: ImipProtection.none,
+      raw: composeSyntheticIngressMime(
+        utf8.encode(row.payload),
+        method: IcalendarSchedulingMethod.refresh,
       ),
     );
   }

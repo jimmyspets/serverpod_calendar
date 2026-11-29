@@ -1,6 +1,8 @@
 # ADR 0196: Explicit recurring-master VEVENT REFRESH
 
-Status: **Proposed. Explicit maintainer approval is required before implementation.**
+Status: **Accepted by explicit maintainer agreement on 2026-11-29. Scoped runtime implemented.**
+
+See the [implementation and validation guide](../recurring-master-refresh.md).
 
 ## Context
 

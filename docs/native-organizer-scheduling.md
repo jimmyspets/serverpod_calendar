@@ -221,7 +221,9 @@ and lets the organizer resend with the reviewed publication ID and generation.
 The synthetic fixture writes local MIME for the new delivery identity. The
 actual publication remains pinned while its resend receipt is retained. Worker
 checks enforce current generation, disclosure, route, expiry and lease ownership.
-The scope remains one non-recurring invitation. See the ADR for limits and
+ADR 0190 initially supported one non-recurring invitation.
+[ADR 0196](recurring-master-refresh.md) extends the profile to one complete
+ordinary recurring master REQUEST. See the ADR for limits and
 the remaining first-release scheduling boundaries.
 
 Workspace analysis passed. The core and iCalendar suites passed 540 and 642

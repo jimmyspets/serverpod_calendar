@@ -2,10 +2,12 @@
 
 ADR 0117's [pure four-method message profile](itip-message-profile.md) is a scoped prerequisite for FR-20, not completion of scheduling. ADR 0119 extends it with bounded recurring masters and detached instances while preserving component omissions. ADR 0120 adds the remaining four selected event methods as pure source validation; ADR 0121 adds separate pure VFREEBUSY PUBLISH/REQUEST/REPLY codecs. The maintainer confirmed explicit atomic Save and notify and native-created organizer meetings first under [ADR 0122](adr/0122-explicit-native-organizer-publication.md); ordinary edits do not send, and imported meetings need later adoption. The approved [first runtime batch](native-organizer-scheduling.md) implements non-recurring REQUEST publication, independent host authority, durable fenced delivery and synthetic example transport. This is partial FR-20 evidence; it sends no real mail. Authority, prior-state/membership comparisons, authenticated VFREEBUSY scheduling, missing property/delegation profiles, durable reconciliation and mail remain required.
 
-The non-recurring VEVENT REFRESH workflow now has explicit attendee
+The scoped VEVENT REFRESH workflow now has explicit attendee
 origination, organizer review and resend, and ordinary trusted REQUEST
 receipt. These FR-20 increments use synthetic transport. The per-method
-plan tracks the remaining reconciliation and mail scope.
+plan tracks the remaining reconciliation and mail scope. The ordinary
+recurring-master extension preserves the exact published recurrence.
+[Recurring REFRESH implementation](recurring-master-refresh.md)
 [RFC 5546 plan](rfc/rfc-5546.md)
 
 Trusted recipient-side VEVENT ADD supports one inherited extra occurrence

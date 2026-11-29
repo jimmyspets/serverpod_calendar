@@ -341,8 +341,7 @@ class _InvitationScreenState extends State<InvitationScreen> {
                     ),
                   Wrap(
                     children: [
-                      if (!entry.recurring &&
-                          entry.originalStart == null &&
+                      if (entry.originalStart == null &&
                           {
                             cal.CalendarInvitationSourceKind.request,
                             cal

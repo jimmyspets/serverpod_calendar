@@ -76,7 +76,9 @@ retention keeps the source pinned while the delivery is retryable or reviewable.
 The example writes synthetic attendee-to-organizer MIME. Organizer approval
 and resend use [ADR 0190](adr/0190-authenticated-event-refresh.md), and the
 returned REQUEST follows ordinary trusted invitation receipt and explicit
-application. Recurring, delegated and real-mail REFRESH remain separate.
+application. [ADR 0196](recurring-master-refresh.md) adds a complete
+ordinary recurring-master REFRESH. Delegated and real-mail REFRESH
+remain separate.
 
 ### Attendee REFRESH validation
 

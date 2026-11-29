@@ -128,10 +128,10 @@ Test aggregation and URL lifecycle along with published temporal/metadata fixtur
 
 ## Scheduling, availability and extension evidence
 
-The non-recurring VEVENT REFRESH profile exercises attendee origination,
+The scoped VEVENT REFRESH profile exercises attendee origination,
 authorized organizer resend and REQUEST intake through synthetic host
 transport. Compatibility testing with external scheduling clients remains
-pending. [Attendee profile and evidence](private-attendee-responses.md#requesting-a-current-invitation)
+pending. [Recurring master profile and evidence](recurring-master-refresh.md)
 
 The synthetic recipient ADD workflow covers one inherited extra
 occurrence on an adopted recurring invitation. Fresh and upgraded

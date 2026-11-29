@@ -456,10 +456,7 @@ class _EventSchedulingScreenState extends State<EventSchedulingScreen> {
                     },
               child: const Text('Timing proposals'),
             ),
-          if (eligible &&
-              _status?.publicationId != null &&
-              _event.recurrence == null &&
-              (_event.periods?.isEmpty ?? true))
+          if (eligible && _status?.publicationId != null)
             TextButton(
               key: const Key('scheduling-refresh-requests'),
               onPressed: _busy

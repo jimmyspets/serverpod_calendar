@@ -75,12 +75,18 @@ final class _AttendeeRefreshWorker {
         final current = await _load(id, tx);
         final now = await service._revisionTime(tx);
         if (!_owns(current, claim, now)) return null;
-        return _eligible(
+        final submission = await _eligible(
           current!,
           now,
           tx,
           CalendarAuthorizationPhase.finalWrite,
         );
+        if (submission == null) return null;
+        final checkedAt = await service._revisionTime(tx);
+        return _owns(current, claim, checkedAt) &&
+                current.expiresAt.isAfter(checkedAt)
+            ? submission
+            : null;
       });
       if (ready == null) continue;
       var outcome = CalendarSchedulingTransportOutcome.uncertain;
@@ -153,9 +159,10 @@ final class _AttendeeRefreshWorker {
         calendarAddress: row.attendeeAddress,
       );
       final entry = await service._invEntry(row.entryId, recipient, tx);
-      service._arProfile(entry);
+      service._arProfile(entry, allowRecurring: true);
       if (entry.currentSourceId != row.sourceId ||
-          entry.kind != CalendarInvitationSourceKind.request) {
+          entry.kind != CalendarInvitationSourceKind.request ||
+          !await service._arCurrentPlain(entry, recipient, tx)) {
         await _closeAttempt(row, now, tx, 'withdrawn');
         await _save(
           row,
