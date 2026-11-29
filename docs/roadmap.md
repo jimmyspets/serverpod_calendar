@@ -1074,7 +1074,7 @@ Accepted [ADR 0182](adr/0182-native-event-information-publication.md) authorizes
 
 - [x] Obtain explicit agreement on the complete ADR 0184 checkpoint/projection/version/lifecycle contract.
 - [x] Implement and locally validate the complete outgoing occurrence-publication group in one feature batch; keep incoming-bundle and remaining scheduling gates explicit.
-- [ ] Inspect full exact-feature-head hosted inspection/runtime before readiness.
+- [x] Verify exact-head hosted inspection and runtime for PR #200 at `d692fa5` in [run 43576285169](https://github.com/jimmyspets/serverpod_calendar/actions/runs/43576285169).
 
 
 ## Approved incoming complete information-publication bundles
@@ -1092,7 +1092,7 @@ Accepted [ADR 0182](adr/0182-native-event-information-publication.md) authorizes
 
 - [x] Obtain explicit agreement on the pure projection contract.
 - [x] Implement and validate the pure projection's bounded supported profile and explicit rejection cases as one batch.
-- [ ] Inspect the full exact-commit hosted result before marking the feature PR ready.
+- [x] Inspect the exact feature commit's hosted result. [Run 43743181489](https://github.com/jimmyspets/serverpod_calendar/actions/runs/43743181489) passed inspection and failed the connected free/busy withdrawal assertion. PR #204 has since merged.
 - [ ] Review durable publication, authority and interoperability separately.
 
 ## Durable exceptional range controls
