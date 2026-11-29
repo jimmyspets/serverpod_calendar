@@ -1167,3 +1167,13 @@ verified decline receipt with exact trusted correlation.
 - [x] Obtain explicit agreement on timing, source and route authority, exact decline correlation and bounded storage.
 - [x] Implement and validate proposal delivery and verified decline review across two hosts and connected Flutter, including the synthetic organizer round trip. See the [attendee guide and validation](attendee-event-counterproposals.md).
 - [ ] Verify full exact-head hosted inspection and runtime.
+
+## Explicit organizer VEVENT ADD of one inherited occurrence
+
+[Proposed ADR 0195](adr/0195-organizer-event-add.md) covers atomic
+native RDATE addition and durable publication from a known recurring
+organizer REQUEST, with explicit absorption into a later full REQUEST.
+
+- [ ] Obtain explicit agreement on the first organizer ADD profile, lifecycle, bounded storage and delivery contract.
+- [ ] Implement and validate the approved workflow with synthetic recipient intake, explicit Apply and later full REQUEST absorption, generated clients, two hosts and connected Flutter.
+- [ ] Verify full exact-head hosted inspection and runtime.
