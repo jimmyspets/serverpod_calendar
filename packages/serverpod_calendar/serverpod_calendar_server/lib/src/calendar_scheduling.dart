@@ -369,6 +369,8 @@ extension CalendarSchedulingOperations on CalendarService {
     int expectedRevision,
     UuidValue commandId, {
     CalendarSchedulingSaveRequest? input,
+    ({CalendarHostContext actor, Transaction tx, CalendarScopeRecord scope})?
+    locked,
   }) async {
     final cancellation = input == null;
     final method = cancellation ? 'CANCEL' : 'REQUEST';
@@ -391,8 +393,11 @@ extension CalendarSchedulingOperations on CalendarService {
               ],
       ),
     );
-    final c = await _context();
-    return _transaction(c, (tx, scope) async {
+    final c = locked?.actor ?? await _context();
+    Future<CalendarSchedulingReceipt> publish(
+      Transaction tx,
+      CalendarScopeRecord scope,
+    ) async {
       final e = await _event(c, eventId, tx);
 
       final meeting = await _meeting(e.identity.id!, tx);
@@ -1084,7 +1089,11 @@ extension CalendarSchedulingOperations on CalendarService {
         eventRevision: proposed.revision,
         unchanged: false,
       );
-    });
+    }
+
+    return locked == null
+        ? _transaction(c, publish)
+        : publish(locked.tx, locked.scope);
   }
 
   Future<CalendarSchedulingView> schedulingStatus(UuidValue eventId) async {

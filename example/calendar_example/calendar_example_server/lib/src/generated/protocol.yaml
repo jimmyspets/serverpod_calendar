@@ -26,6 +26,7 @@ notificationStream:
 publicationDemo:
   - simulate:
 schedulingDemo:
+  - simulateCounter:
   - simulateRefresh:
   - simulateReply:
 smoke:

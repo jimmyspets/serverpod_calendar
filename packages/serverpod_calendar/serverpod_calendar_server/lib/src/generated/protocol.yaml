@@ -55,6 +55,10 @@ calendarEvent:
   - cancelOccurrenceAndNotify:
   - cancelFutureAndNotify:
   - restoreFutureAndNotify:
+  - listEventCounters:
+  - dismissEventCounter:
+  - eventCounterSource:
+  - decideEventCounter:
   - saveAndPublishInformation:
   - cancelPublishedInformation:
   - reopenPublishedInformation:

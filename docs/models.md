@@ -1015,3 +1015,13 @@ anchors exact originals and their effective native digest to the accepted
 REQUEST without replacing that source. The review, ingress receipt,
 Apply command and Apply receipt DTOs expose protected fields only.
 See the [incoming ADD guide](incoming-invitation-additions.md).
+
+## Organizer event counterproposals
+
+[Accepted ADR 0193](adr/0193-organizer-event-counter.md) authorizes
+four server-only records for the private proposal and decision,
+ingress receipt, decline delivery and attempt. The proposal preserves
+its exact REQUEST and pins a resulting publication while the
+acceptance result remains retained. The generated view, decision and
+receipt DTOs expose only the fields required for private review and
+explicit resolution. See the [organizer guide](organizer-event-counterproposals.md).

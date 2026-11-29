@@ -1,0 +1,15 @@
+class: CalendarCounterAttemptRecord
+serverOnly: true
+table: serverpod_calendar_counter_attempt
+fields:
+  id: UuidValue?, defaultPersist=random
+  declineId: UuidValue, relation(parent=serverpod_calendar_counter_decline)
+  attemptNumber: int
+  leaseToken: UuidValue
+  startedAt: DateTime
+  finishedAt: DateTime?
+  outcome: String
+indexes:
+  calendar_counter_attempt_number_unique:
+    fields: declineId, attemptNumber
+    unique: true

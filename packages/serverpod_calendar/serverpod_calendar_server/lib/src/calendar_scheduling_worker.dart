@@ -560,6 +560,8 @@ final class _SchedulingWorker {
       'AND "completedAt"<clock_timestamp()-(@seconds * interval \'1 second\') '
       'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_scheduling_meeting m WHERE m."latestPublicationId"=p.id) '
       'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_refresh_resend r WHERE r."publicationId"=p.id) '
+      'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_counter_proposal c '
+      'WHERE c."scopeKey"=p."scopeKey" AND (c."publicationId"=p.id OR c."resultPublicationId"=p.id)) '
       'ORDER BY "completedAt" LIMIT @limit',
       parameters: QueryParameters.named({
         'seconds': options.retention.inSeconds,
@@ -591,6 +593,16 @@ final class _SchedulingWorker {
             await CalendarRefreshResendRecord.db.count(
                   s._session,
                   where: (row) => row.publicationId.equals(p.id!),
+                  transaction: tx,
+                  limit: 1,
+                ) !=
+                0 ||
+            await CalendarCounterProposalRecord.db.count(
+                  s._session,
+                  where: (row) =>
+                      row.scopeKey.equals(p.scopeKey) &
+                      (row.publicationId.equals(p.id!) |
+                          row.resultPublicationId.equals(p.id!)),
                   transaction: tx,
                   limit: 1,
                 ) !=

@@ -1,6 +1,6 @@
 # ADR 0193: Organizer review and resolution of VEVENT COUNTER
 
-Status: **Proposed. Runtime, model and limits await maintainer approval.**
+Status: **Accepted by explicit maintainer agreement on 2026-11-28. Scoped runtime implemented.**
 
 ## Context
 
@@ -14,7 +14,7 @@ organizer of an already published native event.
 [ADR 0120](0120-remaining-pure-event-scheduling-methods.md)
 [ADR 0122](0122-explicit-native-organizer-publication.md)
 
-## Proposed intake and review
+## Intake and review
 
 Resolve a trusted scope, native event, actual active meeting publication
 and verified existing attendee route through a dedicated host entry
@@ -41,7 +41,7 @@ version. Bound their count without choosing a proposal automatically.
 Receipt, review and dismissal leave the event and attendee roster
 untouched and send nothing.
 
-## Proposed explicit decisions
+## Explicit decisions
 
 An organizer command binds proposal ID and digest, the exact reviewed
 publication and generation, the native event revision and a stable
@@ -68,7 +68,7 @@ An uncertain submission retains its delivery key and bytes. A stale
 lease holder cannot overwrite a newer result. Use the declared policy
 guarantee and preserve the external after-check race.
 
-## Proposed private storage and limits
+## Private storage and limits
 
 Use four private record families for normalized proposals and their
 dispositions, trusted ingress receipts, decline deliveries and fenced
@@ -83,7 +83,7 @@ receipt keys per scope. Bound normalized input and decline payloads to
 30-day terminal retention. Expire unresolved review after seven days.
 Prune in bounded order without discarding pinned evidence.
 
-## Proposed acceptance
+## Acceptance
 
 Test wrong origin, publication/participant mismatches, optional versus
 explicit sequence zero, receipt races, stale review, local draft
@@ -95,3 +95,5 @@ process loss around commit and synthetic transport. Exercise generated
 clients, connected Flutter controls, fresh and populated upgrades, and
 full hosted checks. Attendee COUNTER origination and DECLINECOUNTER
 receipt, recurring negotiation and real transport remain separate.
+
+See the [implementation and validation guide](../organizer-event-counterproposals.md).

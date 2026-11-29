@@ -12,6 +12,7 @@ import 'calendar_authorization.dart';
 import 'alarm_values.dart';
 import 'alarm_runtime.dart';
 import 'scheduling_runtime.dart';
+import 'event_counter_runtime.dart';
 import 'refresh_runtime.dart';
 import 'attendee_refresh_runtime.dart';
 import 'free_busy_exchange_runtime.dart';
@@ -98,6 +99,9 @@ part 'calendar_scheduling_cutoff_lifecycle.dart';
 part 'calendar_scheduling_worker.dart';
 part 'calendar_refresh.dart';
 part 'calendar_refresh_worker.dart';
+part 'calendar_event_counter.dart';
+part 'calendar_event_counter_values.dart';
+part 'calendar_event_counter_worker.dart';
 part 'calendar_attendee_refresh.dart';
 part 'calendar_attendee_refresh_worker.dart';
 part 'calendar_event_occurrence_content.dart';
@@ -356,6 +360,9 @@ abstract final class CalendarModule {
       throw _failure(CalendarFailureCode.unavailable);
     }
     final service = CalendarService._(session, runtime!);
+    if (runtime.scheduling!.counters != null) {
+      await _CounterWorker(service).run();
+    }
     if (runtime.scheduling!.refresh != null) {
       await _RefreshWorker(service).run();
     }
@@ -367,6 +374,12 @@ abstract final class CalendarModule {
     Session session,
     CalendarRefreshDelivery delivery,
   ) => service(session)._receiveEventRefresh(delivery);
+
+  /// Server-only COUNTER receipt with verified organizer meeting and proposer.
+  static Future<UuidValue> receiveEventCounter(
+    Session session,
+    CalendarEventCounterDelivery delivery,
+  ) => service(session)._receiveEventCounter(delivery);
 
   /// Trusted server maintenance entry point; never a client endpoint.
   static Future<void> runAlarmMaintenance(Session session) async {

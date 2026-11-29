@@ -7,6 +7,7 @@ export 'src/alarm_runtime.dart';
 export 'src/native_calendar_name.dart' show validateCalendarOpaqueText;
 
 export 'src/scheduling_runtime.dart';
+export 'src/event_counter_runtime.dart';
 export 'src/refresh_runtime.dart';
 export 'src/attendee_refresh_runtime.dart';
 export 'src/invitation_add_runtime.dart';

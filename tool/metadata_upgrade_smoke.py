@@ -1060,12 +1060,81 @@ $preserved$;
     print("PASS: ADD fresh and upgrade schemas include three empty private tables and preserve invitation, source and permanent link history.")
 
 
+def verify_organizer_counter_upgrade(database):
+    migrations = SERVER / "migrations"
+    prior = migrations / "20261128201237239-known-series-event-add"
+    current = migrations / "20261128204846660-organizer-event-counter"
+    check = """
+DO $counter$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_counter_proposal)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_counter_ingress)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_counter_decline)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_counter_attempt)
+ THEN RAISE EXCEPTION 'Migration invented counterproposal or delivery state'; END IF;
+ IF (SELECT count(*) FROM pg_constraint WHERE contype='f'
+ AND conrelid IN ('serverpod_calendar_counter_proposal'::regclass,
+ 'serverpod_calendar_counter_ingress'::regclass,
+ 'serverpod_calendar_counter_decline'::regclass,
+ 'serverpod_calendar_counter_attempt'::regclass)) <> 7
+ THEN RAISE EXCEPTION 'Counter publication, proposal or attempt references are missing'; END IF;
+END;
+$counter$;
+"""
+    sql(database, (prior / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_identity(id,"scopeKey",revision)
+VALUES ('19300000-0000-4000-8000-000000000001','counter-upgrade',1);
+INSERT INTO serverpod_calendar_event(id,"calendarId",revision)
+VALUES ('19300000-0000-4000-8000-000000000002','19300000-0000-4000-8000-000000000001',2);
+INSERT INTO serverpod_calendar_scheduling_meeting
+(id,"scopeKey","calendarId","eventId","organizerAddress","authorityRef",revision,generation,"latestPublicationId","createdAt","updatedAt")
+VALUES ('19300000-0000-4000-8000-000000000003','counter-upgrade','19300000-0000-4000-8000-000000000001',
+ '19300000-0000-4000-8000-000000000002','mailto:organizer@example.invalid','fixture',2,1,
+ '19300000-0000-4000-8000-000000000004','2026-11-28','2026-11-28');
+INSERT INTO serverpod_calendar_scheduling_publication
+(id,"scopeKey","meetingId",generation,method,"protocolUid",sequence,stamp,snapshot,projection,payload,
+ "payloadDigest",recipients,"commandId","actorId","requestDigest","expectedRevision","eventRevision","createdAt","expiresAt",outcome)
+VALUES ('19300000-0000-4000-8000-000000000004','counter-upgrade','19300000-0000-4000-8000-000000000003',
+ 1,'REQUEST','fixture@example.invalid',0,'2026-11-28','fixture snapshot','fixture projection','fixture payload',
+ repeat('1',64),'["mailto:attendee@example.invalid"]','19300000-0000-4000-8000-000000000005',
+ 'fixture',repeat('2',64),1,2,'2026-11-28','2026-12-05','accepted');
+CREATE VIEW counter_upgrade_history AS SELECT jsonb_build_array(
+ (SELECT to_jsonb(b) FROM serverpod_calendar_scheduling_meeting b),
+ (SELECT to_jsonb(p) FROM serverpod_calendar_scheduling_publication p)) AS history;
+CREATE TABLE before_counter_upgrade AS TABLE counter_upgrade_history;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, check)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT history FROM before_counter_upgrade) IS DISTINCT FROM
+    (SELECT history FROM counter_upgrade_history)
+ THEN RAISE EXCEPTION 'COUNTER upgrade changed organizer binding or publication history'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_counter_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_counter_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, check)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: COUNTER fresh and upgrade schemas include four empty private tables and preserve organizer binding and REQUEST history.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--organizer-counter-upgrade-only" in __import__("sys").argv:
+            verify_organizer_counter_upgrade(database)
+            return
         if "--known-add-upgrade-only" in __import__("sys").argv:
             verify_known_series_add_upgrade(database)
             return

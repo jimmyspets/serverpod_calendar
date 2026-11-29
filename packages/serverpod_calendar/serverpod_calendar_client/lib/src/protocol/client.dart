@@ -67,6 +67,12 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_category_filter.
     as _in004d9w;
 import 'package:serverpod_calendar_client/src/protocol/calendar_create_request.dart'
     as _i3j5a5bv;
+import 'package:serverpod_calendar_client/src/protocol/calendar_event_counter_decision.dart'
+    as _i3bnutvs;
+import 'package:serverpod_calendar_client/src/protocol/calendar_event_counter_receipt.dart'
+    as _ishi0y41;
+import 'package:serverpod_calendar_client/src/protocol/calendar_event_counter_view.dart'
+    as _iun1f108;
 import 'package:serverpod_calendar_client/src/protocol/calendar_event_create_request.dart'
     as _iwlxheag;
 import 'package:serverpod_calendar_client/src/protocol/calendar_event_descriptive_request.dart'
@@ -828,6 +834,46 @@ class EndpointCalendarEvent extends _isc.EndpointRef {
     'serverpod_calendar.calendarEvent',
     'restoreFutureAndNotify',
     {'request': request},
+  );
+
+  _ida.Future<List<_iun1f108.CalendarEventCounterView>> listEventCounters(
+    _isc.UuidValue eventId,
+  ) => caller.callServerEndpoint<List<_iun1f108.CalendarEventCounterView>>(
+    'serverpod_calendar.calendarEvent',
+    'listEventCounters',
+    {'eventId': eventId},
+  );
+
+  _ida.Future<void> dismissEventCounter(
+    _isc.UuidValue eventId,
+    _isc.UuidValue proposalId,
+  ) => caller.callServerEndpoint<void>(
+    'serverpod_calendar.calendarEvent',
+    'dismissEventCounter',
+    {
+      'eventId': eventId,
+      'proposalId': proposalId,
+    },
+  );
+
+  _ida.Future<String> eventCounterSource(
+    _isc.UuidValue eventId,
+    _isc.UuidValue proposalId,
+  ) => caller.callServerEndpoint<String>(
+    'serverpod_calendar.calendarEvent',
+    'eventCounterSource',
+    {
+      'eventId': eventId,
+      'proposalId': proposalId,
+    },
+  );
+
+  _ida.Future<_ishi0y41.CalendarEventCounterReceipt> decideEventCounter(
+    _i3bnutvs.CalendarEventCounterDecision decision,
+  ) => caller.callServerEndpoint<_ishi0y41.CalendarEventCounterReceipt>(
+    'serverpod_calendar.calendarEvent',
+    'decideEventCounter',
+    {'decision': decision},
   );
 
   _ida.Future<_ip6y7si3.CalendarSchedulingReceipt> saveAndPublishInformation(

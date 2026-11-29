@@ -1,0 +1,8 @@
+enum: CalendarEventCounterDisposition
+serialized: byName
+values:
+  - pending
+  - dismissed
+  - accepted
+  - declined
+  - expired

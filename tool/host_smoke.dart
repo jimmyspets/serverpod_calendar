@@ -11,8 +11,17 @@ import 'notification_smoke.dart';
 /// Compose test services must already be healthy. All child processes are owned
 /// by this harness and are stopped in finally, including on test failure.
 Future<void> main(List<String> args) async {
-  if (args.contains('--browser-only') && !args.contains('--flutter')) {
+  final browserOnly = args.contains('--browser-only');
+  if (browserOnly && !args.contains('--flutter')) {
     throw ArgumentError('--browser-only requires --flutter');
+  }
+  final requestedPort = Platform.environment['CALENDAR_TEST_BROWSER_API_PORT'];
+  final apiPort = int.tryParse(requestedPort ?? '18180');
+  if (apiPort == null ||
+      apiPort < 1 ||
+      apiPort > 65333 ||
+      requestedPort != null && !browserOnly) {
+    throw ArgumentError('A custom API port requires focused browser mode.');
   }
   final root = Directory.current.absolute.path;
   final server = '$root/example/calendar_example/calendar_example_server';
@@ -82,8 +91,8 @@ Future<void> main(List<String> args) async {
   }
 
   try {
-    await start('smoke-a', 18180);
-    await start('smoke-b', 18280);
+    await start('smoke-a', apiPort);
+    await start('smoke-b', apiPort + 100);
     final settings =
         (jsonDecode(await File('.local/credentials.json').readAsString())
                 as Map)['test']
@@ -312,7 +321,9 @@ Future<void> main(List<String> args) async {
             ? '--target=integration_test/event_descriptive_smoke_test.dart'
             : args.contains('--replies')
             ? '--target=integration_test/attendee_replies_smoke_test.dart'
-            : args.contains('--scheduling') || args.contains('--refresh')
+            : args.contains('--scheduling') ||
+                  args.contains('--refresh') ||
+                  args.contains('--counter')
             ? '--target=integration_test/scheduling_smoke_test.dart'
             : args.contains('--feeds')
             ? '--target=integration_test/feed_smoke_test.dart'
@@ -324,11 +335,14 @@ Future<void> main(List<String> args) async {
             ? '--target=integration_test/event_replace_smoke_test.dart'
             : '--target=integration_test/connected_smoke_test.dart',
         '--driver-port=$driverPort',
-        '--web-port=18380',
+        '--web-port=${apiPort + 200}',
         '--web-hostname=localhost',
         '--headless',
         '--dart-define-from-file=$root/.local/test_defines.json',
+        if (requestedPort != null)
+          '--dart-define=API_URL=http://localhost:$apiPort/',
         if (args.contains('--refresh')) '--dart-define=REFRESH_ONLY=true',
+        if (args.contains('--counter')) '--dart-define=COUNTER_ONLY=true',
         if (args.contains('--attendee-refresh'))
           '--dart-define=ATTENDEE_REFRESH_ONLY=true',
         if (args.contains('--known-add'))
@@ -365,6 +379,7 @@ Future<void> main(List<String> args) async {
           args.contains('--replies') ||
           args.contains('--scheduling') ||
           args.contains('--refresh') ||
+          args.contains('--counter') ||
           args.contains('--feeds') ||
           args.contains('--task-replacement') ||
           args.contains('--event-replacement') ||

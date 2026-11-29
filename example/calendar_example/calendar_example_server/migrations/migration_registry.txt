@@ -54,3 +54,4 @@
 20261128121233666-authenticated-event-refresh
 20261128151901836-attendee-event-refresh
 20261128201237239-known-series-event-add
+20261128204846660-organizer-event-counter

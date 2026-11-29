@@ -225,7 +225,7 @@ The retained ADRs distinguish confirmed scope from proposed implementation detai
 | [0190](0190-authenticated-event-refresh.md) | Authenticated organizer handling of VEVENT REFRESH | Accepted by explicit maintainer agreement. Private receipt, organizer review and explicit current REQUEST resend passed local and exact-head hosted validation. |
 | [0191](0191-attendee-event-refresh.md) | Explicit attendee VEVENT REFRESH | Accepted by explicit maintainer agreement. Explicit attendee request and fenced delivery from a retained non-recurring invitation source. |
 | [0192](0192-known-series-event-add.md) | Incoming VEVENT ADD for known recurring invitations | Accepted by explicit maintainer agreement. Private review and explicit application of one inherited addition to an adopted series. |
-| [0193](0193-organizer-event-counter.md) | Organizer review and resolution of VEVENT COUNTER | Proposed private non-recurring intake, explicit rescheduling and single-proposer decline delivery. |
+| [0193](0193-organizer-event-counter.md) | Organizer review and resolution of VEVENT COUNTER | Accepted by explicit maintainer agreement. Private non-recurring intake, explicit rescheduling and single-proposer decline delivery. |
 
 The maintainer authorized consolidating superseded uncommitted drafts and renumbering the remaining records consecutively before the first commit. Relevant guidance is retained in the availability and metadata records and the current RFC tables. Filenames, titles, index entries and references follow the current numbering.
 

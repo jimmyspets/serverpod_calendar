@@ -46,8 +46,12 @@ Future<void> main(List<String> args) async {
   final fixtures = <Map<String, dynamic>>[];
   final informationOccurrences = args.contains('--information-occurrences');
   final refresh = args.contains('--refresh');
+  final counter = args.contains('--counter');
   final compiled =
-      informationOccurrences || args.contains('--compiled') || refresh;
+      informationOccurrences ||
+      args.contains('--compiled') ||
+      refresh ||
+      counter;
   final compiledProbe =
       '$root/.local/scheduling-work-probe${Platform.isWindows ? '.exe' : ''}';
   if (compiled) {
@@ -81,6 +85,7 @@ Future<void> main(List<String> args) async {
         'SERVERPOD_API_SERVER_PORT': '$port',
         'SERVERPOD_INSIGHTS_SERVER_PORT': '${port + 1}',
         'SERVERPOD_WEB_SERVER_PORT': '${port + 2}',
+        if (counter) 'CALENDAR_SCHEDULING_COUNTER_PROBE': 'true',
       },
     );
     final log = File('$root/.local/scheduling-worker-$name.log').openWrite();
@@ -120,9 +125,161 @@ Future<void> main(List<String> args) async {
   }
 
   try {
-    final firstPort = refresh ? 18780 : 18580;
+    final firstPort = counter
+        ? 19580
+        : refresh
+        ? 18780
+        : 18580;
     var a = await start('a', firstPort);
-    final b = await start('b', refresh ? 18880 : 18680);
+    final b = await start(
+      'b',
+      counter
+          ? 19680
+          : refresh
+          ? 18880
+          : 18680,
+    );
+    if (counter) {
+      for (final pause in ['before', 'after']) {
+        final fixture = (await b.command({
+          'command': 'seed',
+          'method': 'REPLY',
+        })) as Map<String, dynamic>;
+        fixtures.add(fixture);
+        await drainPublication(b, fixture);
+        Future<Map> inspect([Map<String, Object?> fields = const {}]) async =>
+            (await b.command({
+              'command': 'inspect-counter',
+              ...fixture,
+              ...fields,
+            })) as Map;
+        Future<void> lose(
+          String name,
+          Map<String, Object?> input,
+          Future<void> Function() during,
+        ) async {
+          a.submitted = Completer<void>();
+          final lost = a
+              .command({...input, 'pause': pause})
+              .then<void>((_) {}, onError: (Object _, StackTrace _) {});
+          await a.submitted!.future.timeout(const Duration(seconds: 40));
+          await during();
+          await a.stop();
+          await lost;
+          a = await start('counter-$name-$pause', firstPort);
+        }
+
+        final after = pause == 'after';
+        final intake = {'command': 'counter', ...fixture, 'key': Uuid().v4()};
+        await lose('intake', intake, () async {
+          if ((await inspect())['proposals'] != (after ? 1 : 0)) {
+            throw StateError('COUNTER receipt became partially visible');
+          }
+        });
+        final raced = (await Future.wait([
+          a.command(intake),
+          b.command(intake),
+        ])).cast<Map>();
+        if (raced.first['id'] == null ||
+            raced.first['id'] != raced.last['id']) {
+          throw StateError('Cross-host COUNTER receipt race did not converge');
+        }
+        final decline = {
+          ...intake,
+          'key': Uuid().v4(),
+          'proposalId': raced.first['id'],
+        };
+        await lose('decision', decline, () async {
+          final state = await inspect();
+          if ((state['status'] as List).single !=
+                  (after ? 'declined' : 'pending') ||
+              state['publication'] != fixture['publicationId']) {
+            throw StateError(
+              'Decline commit changed the publication or lost atomicity',
+            );
+          }
+        });
+        final resolution = (await b.command(decline)) as Map;
+        if (resolution['unchanged'] != after ||
+            resolution['declineDeliveryId'] == null) {
+          throw StateError('COUNTER decline receipt did not recover');
+        }
+        final delivery = {'declineId': resolution['declineDeliveryId']};
+        await lose('transport', {'command': 'work', 'counter': true}, () async {
+          await b.command({'command': 'work'});
+          final claimed = await inspect(delivery);
+          if (claimed['state'] != 'claimed' ||
+              (claimed['attempts'] as List).length != 1) {
+            throw StateError(
+              'Competing host bypassed the COUNTER decline lease',
+            );
+          }
+        });
+        await inspect({...delivery, 'expireLease': true});
+        await b.command({'command': 'work'});
+        final recovered = await inspect(delivery);
+        if (recovered['state'] != 'accepted' ||
+            jsonEncode(recovered['attempts']) !=
+                jsonEncode(['uncertain', 'accepted'])) {
+          throw StateError(
+            'COUNTER decline did not recover one fenced transport',
+          );
+        }
+        final evidence = [
+          for (final line in await File(
+            '$root/.local/scheduling-worker-counter-acceptance.jsonl',
+          ).readAsLines())
+            if ((jsonDecode(line) as Map)['key'] ==
+                resolution['declineDeliveryId'])
+              jsonDecode(line) as Map,
+        ];
+        if (evidence.length != (after ? 2 : 1) ||
+            evidence.any(
+              (row) =>
+                  row['digest'] != row['decodedDigest'] ||
+                  row['digest'] != evidence.first['digest'] ||
+                  row['mimeDigest'] != evidence.first['mimeDigest'],
+            )) {
+          throw StateError('COUNTER decline recovery changed immutable bytes');
+        }
+        final second = (await b.command({
+          ...intake,
+          'key': Uuid().v4(),
+          'point': '20261104T090000Z',
+        })) as Map;
+        final accept = {
+          ...intake,
+          'key': Uuid().v4(),
+          'proposalId': second['id'],
+          'accept': true,
+        };
+        await lose('acceptance', accept, () async {
+          final state = await inspect();
+          if (((state['status'] as List).contains('accepted')) != after ||
+              (state['publication'] != fixture['publicationId']) != after) {
+            throw StateError(
+              'Acceptance did not expose the REQUEST and decision together',
+            );
+          }
+        });
+        final accepted = (await b.command(accept)) as Map;
+        if (accepted['unchanged'] != after ||
+            accepted['publicationId'] == fixture['publicationId'] ||
+            accepted['publicationId'] == null) {
+          throw StateError(
+            'COUNTER acceptance did not recover its committed REQUEST',
+          );
+        }
+        await drainPublication(b, {
+          ...fixture,
+          'publicationId': accepted['publicationId'],
+        });
+      }
+      stdout.writeln(
+        'PASS: two-host COUNTER intake and decision races, actual commit and transport loss, atomic accepted REQUEST and exact single-recipient decline recovery.',
+      );
+      return;
+    }
     if (args.contains('--information') ||
         informationOccurrences ||
         args.contains('--information-commands')) {

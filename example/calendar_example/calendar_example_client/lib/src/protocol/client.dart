@@ -491,6 +491,21 @@ class EndpointSchedulingDemo extends _isc.EndpointRef {
   @override
   String get name => 'schedulingDemo';
 
+  /// Synthetic development/test timing proposal with a fixed verified origin.
+  _ida.Future<_isc.UuidValue> simulateCounter(
+    _isc.UuidValue eventId,
+    _isc.UuidValue deliveryId,
+    String attendee,
+  ) => caller.callServerEndpoint<_isc.UuidValue>(
+    'schedulingDemo',
+    'simulateCounter',
+    {
+      'eventId': eventId,
+      'deliveryId': deliveryId,
+      'attendee': attendee,
+    },
+  );
+
   _ida.Future<_isc.UuidValue> simulateRefresh(
     _isc.UuidValue eventId,
     _isc.UuidValue commandId,

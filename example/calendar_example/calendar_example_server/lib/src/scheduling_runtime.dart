@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_auth_idp_server/core.dart';
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
+import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart';
 
 import 'scheduling_mime.dart';
 
@@ -227,8 +228,112 @@ final class DemoRefreshHost implements CalendarRefreshHost {
   }
 }
 
+/// Verified synthetic origin and private organizer access for COUNTER.
+final class DemoCounterHost implements CalendarEventCounterHost {
+  final _scheduling = DemoSchedulingHost();
+
+  @override
+  CalendarAuthorizationGuarantee get guarantee => _scheduling.guarantee;
+
+  @override
+  Future<String> resolveAttendee(
+    Session session,
+    CalendarEventCounterDelivery delivery,
+    IcalendarSchedulingMessage proposal,
+  ) async {
+    final id = session.authenticated?.userIdentifier;
+    final prefix = 'demo-counter:$id:';
+    if (id == null ||
+        delivery.scopeKey != 'demo:user:$id' ||
+        delivery.namespace != 'demo-synthetic-counter' ||
+        !delivery.originReference.startsWith(prefix) ||
+        !{'development', 'test'}.contains(session.serverpod.runMode)) {
+      throw CalendarException(
+        code: CalendarFailureCode.accessDenied,
+        message: 'Counter access denied',
+      );
+    }
+    final attendee = delivery.originReference.substring(prefix.length);
+    if (!_scheduling._synthetic(attendee)) {
+      throw CalendarException(
+        code: CalendarFailureCode.accessDenied,
+        message: 'Counter access denied',
+      );
+    }
+    return attendee;
+  }
+
+  @override
+  Future<CalendarAuthorizationVerdict> authorize(
+    Session session,
+    CalendarEventCounterContext context,
+    Transaction tx,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    const prefix = 'demo:user:';
+    if (!context.scopeKey.startsWith(prefix) ||
+        !{'development', 'test'}.contains(session.serverpod.runMode)) {
+      return CalendarAuthorizationVerdict.deny;
+    }
+    final id = context.scopeKey.substring(prefix.length);
+    final attendee = context.attendeeAddress;
+    final organizer = _scheduling._organizer(id);
+    final actor = context.actor;
+    if (!await _scheduling._active(
+          session,
+          context.scopeKey,
+          context.scopeKey,
+          tx,
+        ) ||
+        !_scheduling._synthetic(attendee) ||
+        context.originReference != 'demo-counter:$id:$attendee' ||
+        context.current.protocolUid != context.proposal.uid ||
+        context.published.uid != context.proposal.uid ||
+        context.published.events.single.participants.organizer?.address !=
+            organizer ||
+        !context.published.events.single.participants.attendees.any(
+          (p) => p.address == attendee,
+        ) ||
+        (actor == null
+            ? !{
+                CalendarEventCounterOperation.receive,
+                CalendarEventCounterOperation.dispatchDecline,
+              }.contains(context.operation)
+            : actor.principalId != id || actor.scopeKey != context.scopeKey)) {
+      return CalendarAuthorizationVerdict.deny;
+    }
+    if ({
+      CalendarEventCounterOperation.decline,
+      CalendarEventCounterOperation.dispatchDecline,
+    }.contains(context.operation)) {
+      final route = context.authority?.routes.singleOrNull;
+      final outgoing = context.outgoing;
+      if (route?.address != attendee ||
+          route?.routeRef != attendee ||
+          context.authority?.organizerAddress != organizer ||
+          context.authority?.authorityRef != context.scopeKey ||
+          outgoing?.method != IcalendarSchedulingMethod.declineCounter ||
+          outgoing
+                  ?.events
+                  .single
+                  .participants
+                  .attendees
+                  .singleOrNull
+                  ?.address !=
+              attendee) {
+        return CalendarAuthorizationVerdict.deny;
+      }
+    }
+    return CalendarAuthorizationVerdict.allow;
+  }
+}
+
 /// Synthetic MIME recording only: no network provider or body in application logs.
 final class DemoSchedulingTransport implements CalendarSchedulingTransport {
+  DemoSchedulingTransport({this.declineCounter = false});
+
+  final bool declineCounter;
+
   @override
   Future<CalendarSchedulingTransportResult> submit(
     Session session,
@@ -246,6 +351,7 @@ final class DemoSchedulingTransport implements CalendarSchedulingTransport {
       mime = composeSyntheticSchedulingMime(
         submission,
         requireProtection: false,
+        declineCounter: declineCounter,
       );
     } on SyntheticSchedulingMimeException catch (e) {
       return CalendarSchedulingTransportResult(
@@ -255,7 +361,7 @@ final class DemoSchedulingTransport implements CalendarSchedulingTransport {
       );
     }
     final file = File(
-      '../../../.local/scheduling-mail/${submission.deliveryKey}-${Uuid().v4obj()}.json',
+      '../../../.local/${declineCounter ? 'counter-decline-mail' : 'scheduling-mail'}/${submission.deliveryKey}-${Uuid().v4obj()}.json',
     );
     await file.parent.create(recursive: true);
     await file.writeAsString(

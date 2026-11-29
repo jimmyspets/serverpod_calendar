@@ -43,6 +43,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_category_filter
     as _ith8xeb5;
 import 'package:serverpod_calendar_server/src/generated/calendar_create_request.dart'
     as _i287wpc6;
+import 'package:serverpod_calendar_server/src/generated/calendar_event_counter_decision.dart'
+    as _ilru1419;
 import 'package:serverpod_calendar_server/src/generated/calendar_event_create_request.dart'
     as _ixcfd9h0;
 import 'package:serverpod_calendar_server/src/generated/calendar_event_descriptive_request.dart'
@@ -1476,6 +1478,102 @@ class Endpoints extends _is.EndpointDispatch {
                       .restoreFutureAndNotify(
                         session,
                         params['request'],
+                      ),
+        ),
+        'listEventCounters': _is.MethodConnector(
+          name: 'listEventCounters',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .listEventCounters(
+                        session,
+                        params['eventId'],
+                      ),
+        ),
+        'dismissEventCounter': _is.MethodConnector(
+          name: 'dismissEventCounter',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'proposalId': _is.ParameterDescription(
+              name: 'proposalId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .dismissEventCounter(
+                        session,
+                        params['eventId'],
+                        params['proposalId'],
+                      ),
+        ),
+        'eventCounterSource': _is.MethodConnector(
+          name: 'eventCounterSource',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'proposalId': _is.ParameterDescription(
+              name: 'proposalId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .eventCounterSource(
+                        session,
+                        params['eventId'],
+                        params['proposalId'],
+                      ),
+        ),
+        'decideEventCounter': _is.MethodConnector(
+          name: 'decideEventCounter',
+          params: {
+            'decision': _is.ParameterDescription(
+              name: 'decision',
+              type: _is.getType<_ilru1419.CalendarEventCounterDecision>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .decideEventCounter(
+                        session,
+                        params['decision'],
                       ),
         ),
         'saveAndPublishInformation': _is.MethodConnector(

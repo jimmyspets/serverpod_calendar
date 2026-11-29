@@ -85,6 +85,24 @@ class CalendarEventEndpoint extends Endpoint {
   ) => CalendarModule.service(session).restoreFutureAndNotify(request);
   @override
   bool get requireLogin => true;
+  Future<List<CalendarEventCounterView>> listEventCounters(
+    Session session,
+    UuidValue eventId,
+  ) => CalendarModule.service(session).listEventCounters(eventId);
+  Future<void> dismissEventCounter(
+    Session session,
+    UuidValue eventId,
+    UuidValue proposalId,
+  ) => CalendarModule.service(session).dismissEventCounter(eventId, proposalId);
+  Future<String> eventCounterSource(
+    Session session,
+    UuidValue eventId,
+    UuidValue proposalId,
+  ) => CalendarModule.service(session).eventCounterSource(eventId, proposalId);
+  Future<CalendarEventCounterReceipt> decideEventCounter(
+    Session session,
+    CalendarEventCounterDecision decision,
+  ) => CalendarModule.service(session).decideEventCounter(decision);
   Future<CalendarSchedulingReceipt> saveAndPublishInformation(
     Session session,
     CalendarSchedulingSaveRequest request,

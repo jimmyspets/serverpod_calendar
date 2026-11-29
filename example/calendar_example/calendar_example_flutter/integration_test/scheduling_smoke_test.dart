@@ -9,6 +9,7 @@ import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
 
 import 'scheduling_journey.dart';
 import 'attendee_reply_journey.dart';
+import 'event_counter_journey.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -43,7 +44,9 @@ void main() {
     expect(find.byKey(const Key('check')), findsOneWidget);
     tester.testTextInput.register();
     addTearDown(tester.testTextInput.unregister);
-    if (const bool.fromEnvironment('REFRESH_ONLY')) {
+    if (const bool.fromEnvironment('COUNTER_ONLY')) {
+      await runEventCounterJourney(tester, client);
+    } else if (const bool.fromEnvironment('REFRESH_ONLY')) {
       final api = client.modules.serverpod_calendar;
       final calendar = (await api.calendar.create(
         cal.CalendarCreateRequest(

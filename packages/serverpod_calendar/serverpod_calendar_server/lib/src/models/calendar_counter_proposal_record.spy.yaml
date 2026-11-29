@@ -1,0 +1,42 @@
+class: CalendarCounterProposalRecord
+serverOnly: true
+table: serverpod_calendar_counter_proposal
+fields:
+  id: UuidValue?, defaultPersist=random
+  scopeKey: String
+  meetingId: UuidValue, relation(parent=serverpod_calendar_scheduling_meeting)
+  publicationId: UuidValue, relation(parent=serverpod_calendar_scheduling_publication)
+  generation: int
+  attendeeAddress: String
+  originReference: String
+  source: String
+  sourceDigest: String
+  sourceSequence: int?
+  sourceStamp: DateTime
+  timing: CalendarEventTiming
+  receivedAt: DateTime
+  expiresAt: DateTime
+  disposition: CalendarEventCounterDisposition, default=pending
+  resolvedAt: DateTime?
+  commandId: UuidValue?
+  actorId: String?
+  commandDigest: String?
+  decisionId: UuidValue?
+  resultEventRevision: int?
+  resultPublicationId: UuidValue?, relation(parent=serverpod_calendar_scheduling_publication)
+  declineId: UuidValue?
+indexes:
+  calendar_counter_proposal_meeting_idx:
+    fields: scopeKey, meetingId
+  calendar_counter_proposal_publication_idx:
+    fields: scopeKey, publicationId
+  calendar_counter_proposal_result_idx:
+    fields: scopeKey, resultPublicationId
+  calendar_counter_proposal_source_unique:
+    fields: meetingId, publicationId, attendeeAddress, sourceDigest
+    unique: true
+  calendar_counter_proposal_command_unique:
+    fields: scopeKey, commandId
+    unique: true
+  calendar_counter_proposal_expiry_idx:
+    fields: expiresAt, resolvedAt

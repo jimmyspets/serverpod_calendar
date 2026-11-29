@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart';
@@ -9,6 +11,78 @@ import '../synthetic_imip_input.dart';
 class SchedulingDemoEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
+
+  /// Synthetic development/test timing proposal with a fixed verified origin.
+  Future<UuidValue> simulateCounter(
+    Session session,
+    UuidValue eventId,
+    UuidValue deliveryId,
+    String attendee,
+  ) async {
+    final user = session.authenticated!.userIdentifier;
+    final service = CalendarModule.service(session);
+    final status = await service.schedulingStatus(eventId);
+    final publicationId = status.publicationId;
+    final publication = publicationId == null
+        ? null
+        : await CalendarSchedulingPublicationRecord.db.findById(
+            session,
+            publicationId,
+          );
+    if (!{'development', 'test'}.contains(session.serverpod.runMode) ||
+        publication == null ||
+        publication.scopeKey != 'demo:user:$user' ||
+        publication.method != 'REQUEST' ||
+        !publication.recipients.contains(attendee)) {
+      throw CalendarException(
+        code: CalendarFailureCode.accessDenied,
+        message: 'Counter simulation denied',
+      );
+    }
+    final message = parseIcalendarSchedulingMessage(
+      utf8.encode(publication.payload),
+    );
+    final master = message.events.single;
+    if (master.recurrence != null ||
+        master.startTime == null ||
+        master.startTime!.zoneId != null) {
+      throw CalendarException(
+        code: CalendarFailureCode.validation,
+        message: 'Counter simulation requires a UTC event',
+      );
+    }
+    final body = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Synthetic counter//EN',
+      'METHOD:COUNTER',
+      'BEGIN:VEVENT',
+      'UID:${encodeIcalendarText(message.uid)}',
+      'DTSTAMP:20260102T000000Z',
+      if (publication.sequence != 0) 'SEQUENCE:${publication.sequence}',
+      'DTSTART:20300115T110000Z',
+      'DTEND:20300115T120000Z',
+      'SUMMARY:${encodeIcalendarText(master.summary?.value ?? '')}',
+      'ORGANIZER:${status.organizerAddress}',
+      'COMMENT:Synthetic alternative',
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ].join('\r\n');
+    return receiveHostImipCounter(
+      session,
+      raw: composeSyntheticIngressMime(
+        utf8.encode(body),
+        method: IcalendarSchedulingMethod.counter,
+      ),
+      outerProtection: ImipProtection.none,
+      scopeKey: publication.scopeKey,
+      eventId: eventId,
+      namespace: 'demo-synthetic-counter',
+      deliveryKey: deliveryId.toString(),
+      originReference: 'demo-counter:$user:$attendee',
+    );
+  }
 
   Future<UuidValue> simulateRefresh(
     Session session,

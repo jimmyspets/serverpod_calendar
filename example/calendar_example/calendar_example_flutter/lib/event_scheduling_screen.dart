@@ -2,6 +2,7 @@ import 'package:calendar_example_client/calendar_example_client.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'attendee_replies_screen.dart';
+import 'event_counter_screen.dart';
 import 'event_refresh_screen.dart';
 
 import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
@@ -433,6 +434,27 @@ class _EventSchedulingScreenState extends State<EventSchedulingScreen> {
       appBar: AppBar(
         title: const Text('Meeting invitations'),
         actions: [
+          if (eligible &&
+              _status?.publicationId != null &&
+              _event.recurrence == null &&
+              (_event.periods?.isEmpty ?? true))
+            TextButton(
+              key: const Key('scheduling-counter-proposals'),
+              onPressed: locked
+                  ? null
+                  : () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => EventCounterScreen(
+                            client: widget.client,
+                            eventId: _event.id,
+                          ),
+                        ),
+                      );
+                      if (mounted) await _reload();
+                    },
+              child: const Text('Timing proposals'),
+            ),
           if (eligible &&
               _status?.publicationId != null &&
               _event.recurrence == null &&

@@ -38,6 +38,7 @@ bool isSyntheticSchedulingMailbox(String value) =>
 String composeSyntheticSchedulingMime(
   CalendarSchedulingSubmission submission, {
   required bool requireProtection,
+  bool declineCounter = false,
 }) {
   if (requireProtection) _fail(SyntheticSchedulingMimeError.protection);
   try {
@@ -47,11 +48,12 @@ String composeSyntheticSchedulingMime(
     }
     // Reject oversized strings before UTF-8 allocation; bytes are rechecked by
     // the carrier. Do not regenerate/normalize the already authorized payload.
-    if (submission.payload.length > 524288) {
+    final maximum = declineCounter ? 32768 : 524288;
+    if (submission.payload.length > maximum) {
       _fail(SyntheticSchedulingMimeError.limitExceeded);
     }
     final bytes = utf8.encode(submission.payload);
-    if (bytes.length > 524288) {
+    if (bytes.length > maximum) {
       _fail(SyntheticSchedulingMimeError.limitExceeded);
     }
     final syntax = parseIcalendarSyntax(bytes);
@@ -79,7 +81,31 @@ String composeSyntheticSchedulingMime(
       part,
       limits: const ImipPartLimits(maxDecodedBytes: 524288),
     ).eventMessage!;
-    if (!const {
+    if (declineCounter) {
+      if (message.method != IcalendarSchedulingMethod.declineCounter ||
+          message.events.length != 1 ||
+          message.timeZones.isNotEmpty) {
+        _fail(SyntheticSchedulingMimeError.profile);
+      }
+      final event = message.events.single;
+      if (event.isOverride ||
+          event.participants.attendees.singleOrNull?.address !=
+              submission.recipient.address ||
+          event.source.entries.any(
+            (field) =>
+                field is! IcalendarSyntaxProperty ||
+                !const {
+                  'UID',
+                  'DTSTAMP',
+                  'SEQUENCE',
+                  'ORGANIZER',
+                  'ATTENDEE',
+                }.contains(field.canonicalName) ||
+                field.parameters.isNotEmpty,
+          )) {
+        _fail(SyntheticSchedulingMimeError.profile);
+      }
+    } else if (!const {
       IcalendarSchedulingMethod.request,
       IcalendarSchedulingMethod.publish,
       IcalendarSchedulingMethod.cancel,
@@ -115,7 +141,9 @@ String composeSyntheticSchedulingMime(
           )
           ..from = [MailAddress(null, submission.organizerAddress.substring(7))]
           ..to = [MailAddress(null, submission.recipient.address.substring(7))]
-          ..subject = 'Calendar update'
+          ..subject = declineCounter
+              ? 'Calendar proposal declined'
+              : 'Calendar update'
           ..date = message.events.first.stamp
           ..messageId = '<calendar-${submission.deliveryKey}@example.invalid>';
     builder.setContentType(

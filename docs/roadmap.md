@@ -1134,7 +1134,7 @@ through organizer review/resend and ordinary REQUEST intake.
 
 - [x] Obtain explicit maintainer approval of the source profile, permission, storage and retention contract.
 - [x] Implement and validate attendee REFRESH, including trusted synthetic loopback, generated clients, two hosts and Flutter. See the [attendee validation record](private-attendee-responses.md#attendee-refresh-validation).
-- [ ] Verify full exact-head hosted inspection and runtime.
+- [x] Verify full exact-head hosted inspection and runtime at `85dfce7` in [run 46184876680](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46184876680).
 
 ## Incoming VEVENT ADD for known recurring invitations
 
@@ -1145,14 +1145,15 @@ invitation.
 
 - [x] Obtain explicit agreement on the first ADD profile, application and lifecycle contract, and bounded private storage.
 - [x] Implement the agreed ADD workflow and validate synthetic trusted transport, generated clients, two hosts and Flutter. See the [ADD guide and validation](incoming-invitation-additions.md).
-- [ ] Verify full exact-head hosted inspection and runtime.
+- [x] Verify full exact-head hosted inspection and runtime at `4a3cf61` in [run 46186653550](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46186653550).
 
 ## Organizer review and resolution of VEVENT COUNTER
 
-[Proposed ADR 0193](adr/0193-organizer-event-counter.md) groups verified
+[Accepted ADR 0193](adr/0193-organizer-event-counter.md) groups verified
 private intake on a published non-recurring meeting, explicit
 rescheduling through the existing REQUEST workflow, and addressed
 DECLINECOUNTER delivery to the proposer.
 
-- [ ] Obtain maintainer agreement on the timing profile, decision and permission boundaries, and private delivery and retention contract.
-- [ ] Implement and validate organizer COUNTER review and explicit resolution with synthetic trusted transport, generated clients, two hosts and Flutter.
+- [x] Obtain maintainer agreement on the timing profile, decision and permission boundaries, and private delivery and retention contract.
+- [x] Implement and validate organizer COUNTER review and explicit resolution with synthetic trusted transport, generated clients, two hosts and Flutter. See the [organizer guide and validation](organizer-event-counterproposals.md).
+- [ ] Verify full exact-head hosted inspection and runtime.

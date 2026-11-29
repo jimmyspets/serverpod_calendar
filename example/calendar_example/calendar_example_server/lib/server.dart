@@ -101,6 +101,10 @@ Future<void> run(List<String> args) async {
       transport: DemoSchedulingTransport(),
       replies: CalendarSchedulingReplyRuntime(host: DemoSchedulingReplyHost()),
       refresh: DemoRefreshHost(),
+      counters: CalendarEventCounterRuntime(
+        host: DemoCounterHost(),
+        transport: DemoSchedulingTransport(declineCounter: true),
+      ),
     ),
     alarms: CalendarAlarmRuntime(
       policy: DemoAlarmBackgroundPolicy(),
