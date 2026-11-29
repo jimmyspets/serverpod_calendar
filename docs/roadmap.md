@@ -51,8 +51,9 @@ zero reported for a 692-byte representation. It does not establish a passing
 full repository check.
 
 The scheduling lane has implemented [ADR 0189](adr/0189-whole-series-lifecycle-with-published-cutoff.md)
-through [ADR 0194](adr/0194-attendee-event-counter.md). The next design
-item is [ADR 0195 organizer ADD](adr/0195-organizer-event-add.md).
+through [ADR 0195 organizer ADD](adr/0195-organizer-event-add.md).
+[ADR 0196 recurring-master REFRESH](adr/0196-recurring-master-event-refresh.md)
+is the next design for explicit approval.
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -1175,4 +1176,14 @@ organizer REQUEST, with explicit absorption into a later full REQUEST.
 
 - [x] Obtain explicit agreement on the first organizer ADD profile, lifecycle, bounded storage and delivery contract.
 - [x] Implement and validate the approved workflow with synthetic recipient intake, explicit Apply and later full REQUEST absorption, generated clients, two hosts and connected Flutter. See the [organizer guide](organizer-event-additions.md).
+- [ ] Verify full exact-head hosted inspection and runtime.
+
+## Explicit recurring-master VEVENT REFRESH
+
+[Proposed ADR 0196](adr/0196-recurring-master-event-refresh.md) covers
+an explicit attendee recovery request and an explicit organizer resend
+of a complete ordinary recurring master REQUEST.
+
+- [ ] Obtain explicit agreement on source mode, eligible current publication, authority and reuse of existing private storage.
+- [ ] Implement and validate both directions, preserved recurrence and versions, historical retries, synthetic loopback, two hosts and connected Flutter.
 - [ ] Verify full exact-head hosted inspection and runtime.
