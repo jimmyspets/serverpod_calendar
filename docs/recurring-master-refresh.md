@@ -24,6 +24,9 @@ adoption decisions and participation remain independent. The example
 uses synthetic transport. Detached, bundled and unknown-UID recovery
 and live provider transport require separate profiles.
 
+Recovery of one retained detached component follows the
+[single-occurrence profile](single-occurrence-refresh.md).
+
 ## Validation
 
 - Workspace `dart analyze --fatal-infos` passed. The core and

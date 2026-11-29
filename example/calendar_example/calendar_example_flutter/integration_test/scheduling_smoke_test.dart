@@ -48,7 +48,12 @@ void main() {
     tester.testTextInput.register();
     addTearDown(tester.testTextInput.unregister);
     if (const bool.fromEnvironment('RECURRING_REFRESH_ONLY')) {
-      await runRecurringRefreshJourney(tester, client);
+      await runRecurringRefreshJourney(
+        tester,
+        client,
+        instance: const String.fromEnvironment('INSTANCE_REFRESH_INVITATION')
+            .isNotEmpty,
+      );
     } else if (const bool.fromEnvironment('ORGANIZER_ADD_ONLY')) {
       await runOrganizerAddJourney(tester, client);
     } else if (const bool.fromEnvironment('ATTENDEE_COUNTER_ONLY')) {

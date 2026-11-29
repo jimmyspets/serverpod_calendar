@@ -567,6 +567,7 @@ class EndpointSchedulingDemo extends _isc.EndpointRef {
     _isc.UuidValue eventId,
     _isc.UuidValue commandId,
     String attendeeAddress,
+    _imrxcdin.CalendarEventTiming? originalStart,
   ) => caller.callServerEndpoint<_isc.UuidValue>(
     'schedulingDemo',
     'simulateRefresh',
@@ -574,6 +575,7 @@ class EndpointSchedulingDemo extends _isc.EndpointRef {
       'eventId': eventId,
       'commandId': commandId,
       'attendeeAddress': attendeeAddress,
+      'originalStart': originalStart,
     },
   );
 

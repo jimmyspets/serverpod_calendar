@@ -125,14 +125,19 @@ final class DemoInvitationResponseHost
     }
     if (nativeOrganizer != null) {
       final source = c.sourceMessage;
-      final master = source?.events.singleOrNull;
+      final event = source?.events.singleOrNull;
+      final opened = c.recurringOpenedInvitation;
       if (source?.method != IcalendarSchedulingMethod.request ||
           source?.uid != c.invitation.uid ||
-          master == null ||
-          master.isOverride ||
-          master.recurrence == null ||
-          master.participants.organizer?.address != c.invitation.organizer ||
-          !master.participants.attendees.any(
+          event == null ||
+          opened == null ||
+          !opened.recurring ||
+          opened.uid != source?.uid ||
+          event.isThisAndFuture ||
+          event.isOverride != (opened.originalStart != null) ||
+          !event.isOverride && event.recurrence == null ||
+          event.participants.organizer?.address != c.invitation.organizer ||
+          !event.participants.attendees.any(
             (a) => a.address == c.recipient.calendarAddress,
           )) {
         return false;

@@ -1221,6 +1221,7 @@ class _SchedulingDemoEndpoint {
     _is.UuidValue eventId,
     _is.UuidValue commandId,
     String attendeeAddress,
+    _ipn35bcd.CalendarEventTiming? originalStart,
   ) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -1237,6 +1238,7 @@ class _SchedulingDemoEndpoint {
             'eventId': eventId,
             'commandId': commandId,
             'attendeeAddress': attendeeAddress,
+            'originalStart': originalStart,
           }),
           serializationManager: _serializationManager,
         );

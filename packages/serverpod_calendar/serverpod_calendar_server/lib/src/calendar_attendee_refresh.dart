@@ -11,11 +11,11 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
   void _arProfile(
     CalendarInvitationRecord entry, {
     bool allowRecurring = false,
+    bool allowInstance = false,
   }) {
+    _invNonRange(entry);
     if (!allowRecurring && entry.recurring ||
-        entry.originalStart != null ||
-        entry.targetKey != 'master' ||
-        _invBundleKind(entry.kind)) {
+        !allowInstance && entry.originalStart != null) {
       throw _failure(CalendarFailureCode.validation);
     }
   }
@@ -25,8 +25,13 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
     CalendarInvitationRecord entry,
     CalendarInvitationRecipient recipient, {
     bool allowRecurring = false,
+    bool allowInstance = false,
   }) {
-    _arProfile(entry, allowRecurring: allowRecurring);
+    _arProfile(
+      entry,
+      allowRecurring: allowRecurring,
+      allowInstance: allowInstance,
+    );
     final message = _invStored(row, entry);
     if (message.method != IcalendarSchedulingMethod.request ||
         message.events.length != 1) {
@@ -36,8 +41,11 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
     final attendees = source.participants.attendees
         .where((item) => item.address == recipient.calendarAddress)
         .toList();
-    if (source.isOverride ||
-        (source.recurrence != null) != entry.recurring ||
+    if (!_replySamePoint(_replyOriginal(source), entry.originalStart) ||
+        source.isThisAndFuture ||
+        (source.recurrence != null) !=
+            (entry.recurring && entry.originalStart == null) ||
+        source.status == IcalendarEventStatus.cancelled ||
         attendees.length != 1 ||
         source.participants.organizer?.sentBy != null ||
         attendees.single.sentBy != null ||
@@ -49,12 +57,16 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
     return message;
   }
 
-  Future<bool> _arCurrentPlain(
+  Future<bool> _arCurrentEligible(
     CalendarInvitationRecord entry,
     CalendarInvitationRecipient recipient,
     Transaction tx,
   ) async {
     if (!entry.recurring) return true;
+    final original = entry.originalStart;
+    if (original != null) {
+      return _arCurrentInstance(entry, recipient, original, tx);
+    }
     final notice = await CalendarInvitationRecord.db.findFirstRow(
       _session,
       where: (row) =>
@@ -68,18 +80,109 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
     if (notice != null) return false;
     final link = await _invFindLink(entry.id!, entry, recipient, tx);
     if (link == null) return true;
-    if (await _occRow(link.id!, tx) != null ||
-        (await _invAddActive(link.id!, recipient, tx)).isNotEmpty) {
+    if (await _occRow(link.id!, tx) != null) {
       return false;
     }
-    return await CalendarInvitationAddRecord.db.count(
-          _session,
-          where: (row) =>
-              row.linkId.equals(link.id!) & row.resolvedAt.equals(null),
-          limit: 1,
-          transaction: tx,
-        ) ==
-        0;
+    return _arHasNoAdd(link, recipient, tx);
+  }
+
+  Future<bool> _arHasNoAdd(
+    CalendarInvitationLinkRecord link,
+    CalendarInvitationRecipient recipient,
+    Transaction tx,
+  ) async =>
+      (await _invAddActive(link.id!, recipient, tx)).isEmpty &&
+      await CalendarInvitationAddRecord.db.count(
+            _session,
+            where: (row) =>
+                row.linkId.equals(link.id!) & row.resolvedAt.equals(null),
+            limit: 1,
+            transaction: tx,
+          ) ==
+          0;
+
+  Future<bool> _arCurrentInstance(
+    CalendarInvitationRecord entry,
+    CalendarInvitationRecipient recipient,
+    CalendarEventTiming original,
+    Transaction tx,
+  ) async {
+    try {
+      final master = await CalendarInvitationRecord.db.findFirstRow(
+        _session,
+        where: (row) =>
+            row.scopeKey.equals(recipient.scopeKey) &
+            row.recipientKey.equals(recipient.key) &
+            row.correlationDigest.equals(entry.correlationDigest) &
+            row.targetKey.equals('master'),
+        transaction: tx,
+      );
+      if (master != null &&
+          (!master.recurring ||
+              master.kind != CalendarInvitationSourceKind.request)) {
+        return false;
+      }
+      final rangeCancellation = await CalendarInvitationRecord.db.findFirstRow(
+        _session,
+        where: (row) =>
+            row.scopeKey.equals(recipient.scopeKey) &
+            row.recipientKey.equals(recipient.key) &
+            row.correlationDigest.equals(entry.correlationDigest) &
+            row.kind.equals(CalendarInvitationSourceKind.rangeCancellation) &
+            row.currentSourceId.notEquals(null),
+        transaction: tx,
+      );
+      if (rangeCancellation != null) return false;
+      final link = await _occLink(entry, recipient, tx);
+      if (link == null || !await _arHasNoAdd(link, recipient, tx)) return false;
+      final event = await _invLinkedEventScope(link, recipient.scopeKey, tx);
+      final masterRow = await _invCheckpoint(link, event, tx);
+      final acceptedMaster = await _invApplicationState(
+        link,
+        event,
+        masterRow,
+        tx,
+      );
+      if (acceptedMaster.kind != CalendarInvitationSourceKind.request) {
+        return false;
+      }
+      final row = await _occRow(link.id!, tx);
+      final state = row == null
+          ? null
+          : _occDecode(link, event, row, masterRow);
+      if (_occActiveCancellation(state)) return false;
+      final accepted = _occAccepted(event.data.importBaseline!);
+      if (accepted.content.timing.kind != original.kind ||
+          accepted.content.timing.zoneId != original.zoneId ||
+          accepted.edits?.cancelledFrom != null ||
+          (accepted.edits?.future.isNotEmpty ?? false) ||
+          accepted.protocol.sourceMetadata?.organizer?.address !=
+              link.organizer ||
+          !(accepted.protocol.sourceMetadata?.attendees?.any(
+                (item) => item.address == recipient.calendarAddress,
+              ) ??
+              false)) {
+        return false;
+      }
+      final effective = eventSchedulingOccurrence(
+        accepted.content,
+        accepted.edits,
+        original,
+        sharedWorkBudget: RecurrenceWorkBudget(maxWork: eventMaxCandidateWork),
+      );
+      return effective != null &&
+          effective.status != CalendarEventStatus.cancelled;
+    } on CalendarException catch (error) {
+      if (error.code == CalendarFailureCode.dependencyConflict ||
+          error.code == CalendarFailureCode.validation) {
+        return false;
+      }
+      rethrow;
+    } on RecurrenceLimitException {
+      throw _failure(CalendarFailureCode.limitExceeded);
+    } on ArgumentError {
+      return false;
+    }
   }
 
   Future<void> _arAuthorize(
@@ -128,7 +231,13 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
     sourceDigest: source?.digest,
     sourceMessage: source == null
         ? null
-        : _arSource(source, entry, recipient, allowRecurring: true),
+        : _arSource(
+            source,
+            entry,
+            recipient,
+            allowRecurring: true,
+            allowInstance: true,
+          ),
     outgoingMessage: outgoing,
     payloadDigest: payloadDigest,
     authority: authority,
@@ -140,6 +249,17 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
     CalendarInvitationResponseAuthority authority,
     DateTime stamp,
   ) => _schedulingValue(() {
+    final original = source.events.single.source.entries
+        .whereType<IcalendarSyntaxProperty>()
+        .where((entry) => entry.canonicalName == 'RECURRENCE-ID')
+        .singleOrNull;
+    final event = IcalendarSyntaxComponent('VEVENT', [
+      IcalendarSyntaxProperty('UID', encodeIcalendarText(source.uid)),
+      IcalendarSyntaxProperty('DTSTAMP', EventComponentWriter().utc(stamp)),
+      IcalendarSyntaxProperty('ORGANIZER', authority.organizer.address),
+      IcalendarSyntaxProperty('ATTENDEE', authority.attendeeAddress),
+      ?original,
+    ]);
     final document = IcalendarSyntaxDocument([
       IcalendarSyntaxComponent('VCALENDAR', [
         IcalendarSyntaxProperty('VERSION', '2.0'),
@@ -148,12 +268,8 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
           '-//Serverpod Calendar//Attendee Refresh//EN',
         ),
         IcalendarSyntaxProperty('METHOD', 'REFRESH'),
-        IcalendarSyntaxComponent('VEVENT', [
-          IcalendarSyntaxProperty('UID', encodeIcalendarText(source.uid)),
-          IcalendarSyntaxProperty('DTSTAMP', EventComponentWriter().utc(stamp)),
-          IcalendarSyntaxProperty('ORGANIZER', authority.organizer.address),
-          IcalendarSyntaxProperty('ATTENDEE', authority.attendeeAddress),
-        ]),
+        ..._refreshZones(source, event),
+        event,
       ]),
     ]);
     const limits = IcalendarSyntaxLimits(maxBytes: 32768);
@@ -177,7 +293,13 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
     CalendarInvitationRecipient recipient,
   ) {
     final authority = _arStoredAuthority(row);
-    final basis = _arSource(source, entry, recipient, allowRecurring: true);
+    final basis = _arSource(
+      source,
+      entry,
+      recipient,
+      allowRecurring: true,
+      allowInstance: true,
+    );
     _irAuthority(authority, recipient, basis);
     if (row.scopeKey != recipient.scopeKey ||
         row.recipientKey != recipient.key ||
@@ -214,7 +336,7 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
   Future<CalendarAttendeeRefreshView> attendeeRefresh(UuidValue id) =>
       _invNative((actor, recipient, tx) async {
         final entry = await _invEntry(id, recipient, tx);
-        _arProfile(entry, allowRecurring: true);
+        _arProfile(entry, allowRecurring: true, allowInstance: true);
         await _irSourceRead(actor, recipient, entry, null, tx);
         final history = await CalendarAttendeeRefreshRecord.db.find(
           _session,
@@ -273,7 +395,7 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
             entry.kind == CalendarInvitationSourceKind.request &&
             currentId != null &&
             (latest == null || latest.terminalAt != null) &&
-            await _arCurrentPlain(entry, recipient, tx);
+            await _arCurrentEligible(entry, recipient, tx);
         if (canRequest && currentId != sourceId) {
           final current = await _irSource(currentId, entry, tx);
           await _irSourceRead(actor, recipient, entry, current, tx);
@@ -300,7 +422,7 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
     final command = input.copyWith();
     return _invNative((actor, recipient, tx) async {
       final entry = await _invEntry(command.invitationId, recipient, tx);
-      _arProfile(entry, allowRecurring: true);
+      _arProfile(entry, allowRecurring: true, allowInstance: true);
       await _irSourceRead(actor, recipient, entry, null, tx);
       await _arAuthorize(
         await _arContext(
@@ -333,7 +455,7 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
       }
       if (prior == null &&
           entry.kind == CalendarInvitationSourceKind.request &&
-          !await _arCurrentPlain(entry, recipient, tx)) {
+          !await _arCurrentEligible(entry, recipient, tx)) {
         throw _failure(CalendarFailureCode.dependencyConflict);
       }
       final sourceId = prior?.sourceId ?? entry.currentSourceId;
@@ -351,7 +473,13 @@ extension CalendarAttendeeRefreshOperations on CalendarService {
         retry: prior != null,
         phase: CalendarAuthorizationPhase.preliminaryWrite,
       );
-      final basis = _arSource(source, entry, recipient, allowRecurring: true);
+      final basis = _arSource(
+        source,
+        entry,
+        recipient,
+        allowRecurring: true,
+        allowInstance: true,
+      );
       final initial = await _arContext(
         CalendarAttendeeRefreshOperation.send,
         entry,

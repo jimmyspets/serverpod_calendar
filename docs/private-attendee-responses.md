@@ -77,8 +77,9 @@ The example writes synthetic attendee-to-organizer MIME. Organizer approval
 and resend use [ADR 0190](adr/0190-authenticated-event-refresh.md), and the
 returned REQUEST follows ordinary trusted invitation receipt and explicit
 application. [ADR 0196](recurring-master-refresh.md) adds a complete
-ordinary recurring-master REFRESH. Delegated and real-mail REFRESH
-remain separate.
+ordinary recurring-master REFRESH. [ADR 0197](single-occurrence-refresh.md)
+adds private requests from a retained typed detached source on an adopted
+ordinary series. Delegated and real-mail REFRESH remain separate.
 
 ### Attendee REFRESH validation
 

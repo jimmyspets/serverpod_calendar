@@ -736,11 +736,13 @@ Future<void> runEventRefreshJourney(
     eventId,
     cal.Uuid().v4obj(),
     attendee,
+    null,
   );
   final dismiss = await client.schedulingDemo.simulateRefresh(
     eventId,
     cal.Uuid().v4obj(),
     attendee,
+    null,
   );
   final view = await api.getEvent(eventId, cal.CalendarEventFieldGroup.values);
   unawaited(

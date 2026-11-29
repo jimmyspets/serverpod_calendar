@@ -971,6 +971,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'originalStart': _is.ParameterDescription(
+              name: 'originalStart',
+              type: _is.getType<_ipn35bcd.CalendarEventTiming?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -984,6 +989,7 @@ class Endpoints extends _is.EndpointDispatch {
                         params['eventId'],
                         params['commandId'],
                         params['attendeeAddress'],
+                        params['originalStart'],
                       ),
         ),
         'simulateReply': _is.MethodConnector(

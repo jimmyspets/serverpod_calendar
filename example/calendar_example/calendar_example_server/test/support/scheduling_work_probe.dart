@@ -581,6 +581,8 @@ Future<void> main(List<String> args) async {
                   'DTSTAMP:20261128T100000Z',
                   'ORGANIZER:${meeting.organizerAddress}',
                   'ATTENDEE:mailto:bob@example.invalid',
+                  if (input['original'] case final String original)
+                    'RECURRENCE-ID:$original',
                   'END:VEVENT',
                   'END:VCALENDAR',
                   '',
@@ -633,6 +635,12 @@ Future<void> main(List<String> args) async {
           result = {
             'state': row.state.name,
             'attempts': attempts.map((attempt) => attempt.outcome).toList(),
+            'instance':
+                row.instancePayload?.contains(
+                      'RECURRENCE-ID:20261103T090000Z',
+                    ) ==
+                    true &&
+                row.instancePayloadDigest != null,
           };
         case 'information-command':
           final id = UuidValue.fromString(input['eventId'] as String);

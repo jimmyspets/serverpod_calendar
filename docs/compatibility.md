@@ -132,6 +132,7 @@ The scoped VEVENT REFRESH profile exercises attendee origination,
 authorized organizer resend and REQUEST intake through synthetic host
 transport. Compatibility testing with external scheduling clients remains
 pending. [Recurring master profile and evidence](recurring-master-refresh.md)
+[Single-occurrence profile and evidence](single-occurrence-refresh.md)
 
 The synthetic recipient ADD workflow covers one inherited extra
 occurrence on an adopted recurring invitation. Fresh and upgraded

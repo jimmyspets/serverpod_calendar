@@ -1250,12 +1250,79 @@ $preserved$;
     print("PASS: organizer ADD fresh and upgraded schemas include three empty tables, five references and preserved REQUEST history.")
 
 
+def verify_instance_refresh_upgrade(database):
+    verify_organizer_add_upgrade(database)
+    current = SERVER / "migrations/20261129184242730-single-occurrence-refresh"
+    sql(database, """
+INSERT INTO serverpod_calendar_refresh_request
+(id,"scopeKey","meetingId",namespace,"deliveryKey","originReference","sourceDigest",
+ "attendeeAddress","sourceStamp",comments,"receivedAt","expiresAt")
+VALUES ('19700000-0000-4000-8000-000000000001','add-upgrade',
+ '19500000-0000-4000-8000-000000000003','synthetic','legacy-refresh','fixture',
+ repeat('3',64),'mailto:attendee@example.invalid','2026-11-29','[]','2026-11-29','2026-12-06');
+INSERT INTO serverpod_calendar_refresh_resend
+(id,"scopeKey","meetingId","requestId","commandId","actorId","publicationId",generation,
+ "payloadDigest","recipientAddress","routeRef","createdAt","expiresAt","nextAttemptAt")
+VALUES ('19700000-0000-4000-8000-000000000002','add-upgrade',
+ '19500000-0000-4000-8000-000000000003','19700000-0000-4000-8000-000000000001',
+ '19700000-0000-4000-8000-000000000003','fixture','19500000-0000-4000-8000-000000000004',
+ 1,repeat('1',64),'mailto:attendee@example.invalid','fixture-route','2026-11-29','2026-12-06','2026-11-29');
+CREATE TABLE before_instance_refresh AS SELECT
+ (SELECT to_jsonb(r) FROM serverpod_calendar_refresh_request r) AS request,
+ (SELECT to_jsonb(r) FROM serverpod_calendar_refresh_resend r) AS resend;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    check = """
+DO $instance_refresh$
+BEGIN
+ IF (SELECT count(*) FROM information_schema.columns
+     WHERE table_schema='public' AND is_nullable='YES' AND
+       ((table_name='serverpod_calendar_refresh_request' AND
+         column_name='originalStart' AND data_type='json') OR
+        (table_name='serverpod_calendar_refresh_resend' AND
+         column_name IN ('instancePayload','instancePayloadDigest') AND data_type='text'))) <> 3
+ THEN RAISE EXCEPTION 'Single occurrence REFRESH fields differ'; END IF;
+END;
+$instance_refresh$;
+"""
+    sql(database, check)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT count(*) FROM serverpod_calendar_refresh_request) <> 1 OR
+    (SELECT count(*) FROM serverpod_calendar_refresh_resend) <> 1 OR
+    (SELECT to_jsonb(r)-'originalStart' FROM serverpod_calendar_refresh_request r)
+      IS DISTINCT FROM (SELECT request FROM before_instance_refresh) OR
+    (SELECT to_jsonb(r)-'instancePayload'-'instancePayloadDigest' FROM serverpod_calendar_refresh_resend r)
+      IS DISTINCT FROM (SELECT resend FROM before_instance_refresh) OR
+    EXISTS (SELECT 1 FROM serverpod_calendar_refresh_request WHERE "originalStart" IS NOT NULL) OR
+    EXISTS (SELECT 1 FROM serverpod_calendar_refresh_resend
+      WHERE "instancePayload" IS NOT NULL OR "instancePayloadDigest" IS NOT NULL)
+ THEN RAISE EXCEPTION 'Single occurrence REFRESH upgrade altered master history'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_instance_refresh_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_instance_refresh_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, check)
+        verify_refresh_schema(fresh)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: Single occurrence REFRESH nullable fields match fresh and populated upgrade schemas and preserve master review and resend rows.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--instance-refresh-upgrade-only" in __import__("sys").argv:
+            verify_instance_refresh_upgrade(database)
+            return
         if "--organizer-add-upgrade-only" in __import__("sys").argv:
             verify_organizer_add_upgrade(database)
             return

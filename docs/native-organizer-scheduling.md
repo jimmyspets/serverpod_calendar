@@ -223,8 +223,8 @@ actual publication remains pinned while its resend receipt is retained. Worker
 checks enforce current generation, disclosure, route, expiry and lease ownership.
 ADR 0190 initially supported one non-recurring invitation.
 [ADR 0196](recurring-master-refresh.md) extends the profile to one complete
-ordinary recurring master REQUEST. See the ADR for limits and
-the remaining first-release scheduling boundaries.
+ordinary recurring master REQUEST. [ADR 0197](single-occurrence-refresh.md)
+adds exact resend of one published detached REQUEST for a known original.
 
 Workspace analysis passed. The core and iCalendar suites passed 540 and 642
 cases respectively, on both VM and Chrome. The calendar server unit suite

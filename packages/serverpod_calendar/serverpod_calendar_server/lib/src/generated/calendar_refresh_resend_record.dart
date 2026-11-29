@@ -28,6 +28,8 @@ abstract class CalendarRefreshResendRecord
     required this.publicationId,
     required this.generation,
     required this.payloadDigest,
+    this.instancePayload,
+    this.instancePayloadDigest,
     required this.recipientAddress,
     required this.routeRef,
     _it5jr5tm.CalendarSchedulingDeliveryState? state,
@@ -52,6 +54,8 @@ abstract class CalendarRefreshResendRecord
     required _is.UuidValue publicationId,
     required int generation,
     required String payloadDigest,
+    String? instancePayload,
+    String? instancePayloadDigest,
     required String recipientAddress,
     required String routeRef,
     _it5jr5tm.CalendarSchedulingDeliveryState? state,
@@ -88,6 +92,9 @@ abstract class CalendarRefreshResendRecord
       ),
       generation: jsonSerialization['generation'] as int,
       payloadDigest: jsonSerialization['payloadDigest'] as String,
+      instancePayload: jsonSerialization['instancePayload'] as String?,
+      instancePayloadDigest:
+          jsonSerialization['instancePayloadDigest'] as String?,
       recipientAddress: jsonSerialization['recipientAddress'] as String,
       routeRef: jsonSerialization['routeRef'] as String,
       state: jsonSerialization['state'] == null
@@ -143,6 +150,10 @@ abstract class CalendarRefreshResendRecord
 
   String payloadDigest;
 
+  String? instancePayload;
+
+  String? instancePayloadDigest;
+
   String recipientAddress;
 
   String routeRef;
@@ -181,6 +192,8 @@ abstract class CalendarRefreshResendRecord
     _is.UuidValue? publicationId,
     int? generation,
     String? payloadDigest,
+    String? instancePayload,
+    String? instancePayloadDigest,
     String? recipientAddress,
     String? routeRef,
     _it5jr5tm.CalendarSchedulingDeliveryState? state,
@@ -206,6 +219,9 @@ abstract class CalendarRefreshResendRecord
       'publicationId': publicationId.toJson(),
       'generation': generation,
       'payloadDigest': payloadDigest,
+      if (instancePayload != null) 'instancePayload': instancePayload,
+      if (instancePayloadDigest != null)
+        'instancePayloadDigest': instancePayloadDigest,
       'recipientAddress': recipientAddress,
       'routeRef': routeRef,
       'state': state.toJson(),
@@ -266,6 +282,8 @@ class _CalendarRefreshResendRecordImpl extends CalendarRefreshResendRecord {
     required _is.UuidValue publicationId,
     required int generation,
     required String payloadDigest,
+    String? instancePayload,
+    String? instancePayloadDigest,
     required String recipientAddress,
     required String routeRef,
     _it5jr5tm.CalendarSchedulingDeliveryState? state,
@@ -287,6 +305,8 @@ class _CalendarRefreshResendRecordImpl extends CalendarRefreshResendRecord {
          publicationId: publicationId,
          generation: generation,
          payloadDigest: payloadDigest,
+         instancePayload: instancePayload,
+         instancePayloadDigest: instancePayloadDigest,
          recipientAddress: recipientAddress,
          routeRef: routeRef,
          state: state,
@@ -314,6 +334,8 @@ class _CalendarRefreshResendRecordImpl extends CalendarRefreshResendRecord {
     _is.UuidValue? publicationId,
     int? generation,
     String? payloadDigest,
+    Object? instancePayload = _Undefined,
+    Object? instancePayloadDigest = _Undefined,
     String? recipientAddress,
     String? routeRef,
     _it5jr5tm.CalendarSchedulingDeliveryState? state,
@@ -336,6 +358,12 @@ class _CalendarRefreshResendRecordImpl extends CalendarRefreshResendRecord {
       publicationId: publicationId ?? this.publicationId,
       generation: generation ?? this.generation,
       payloadDigest: payloadDigest ?? this.payloadDigest,
+      instancePayload: instancePayload is String?
+          ? instancePayload
+          : this.instancePayload,
+      instancePayloadDigest: instancePayloadDigest is String?
+          ? instancePayloadDigest
+          : this.instancePayloadDigest,
       recipientAddress: recipientAddress ?? this.recipientAddress,
       routeRef: routeRef ?? this.routeRef,
       state: state ?? this.state,
@@ -407,6 +435,18 @@ class CalendarRefreshResendRecordUpdateTable
   _is.ColumnValue<String, String> payloadDigest(String value) =>
       _is.ColumnValue(
         table.payloadDigest,
+        value,
+      );
+
+  _is.ColumnValue<String, String> instancePayload(String? value) =>
+      _is.ColumnValue(
+        table.instancePayload,
+        value,
+      );
+
+  _is.ColumnValue<String, String> instancePayloadDigest(String? value) =>
+      _is.ColumnValue(
+        table.instancePayloadDigest,
         value,
       );
 
@@ -514,6 +554,14 @@ class CalendarRefreshResendRecordTable extends _is.Table<_is.UuidValue?> {
       'payloadDigest',
       this,
     );
+    instancePayload = _is.ColumnString(
+      'instancePayload',
+      this,
+    );
+    instancePayloadDigest = _is.ColumnString(
+      'instancePayloadDigest',
+      this,
+    );
     recipientAddress = _is.ColumnString(
       'recipientAddress',
       this,
@@ -581,6 +629,10 @@ class CalendarRefreshResendRecordTable extends _is.Table<_is.UuidValue?> {
 
   late final _is.ColumnString payloadDigest;
 
+  late final _is.ColumnString instancePayload;
+
+  late final _is.ColumnString instancePayloadDigest;
+
   late final _is.ColumnString recipientAddress;
 
   late final _is.ColumnString routeRef;
@@ -614,6 +666,8 @@ class CalendarRefreshResendRecordTable extends _is.Table<_is.UuidValue?> {
     publicationId,
     generation,
     payloadDigest,
+    instancePayload,
+    instancePayloadDigest,
     recipientAddress,
     routeRef,
     state,

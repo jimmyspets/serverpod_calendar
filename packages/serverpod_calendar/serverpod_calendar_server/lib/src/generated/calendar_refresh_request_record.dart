@@ -16,6 +16,8 @@ import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_calendar_server/src/generated/protocol.dart'
     as _ix00hwbf;
 
+import 'calendar_event_timing.dart' as _ieswiaty;
+
 abstract class CalendarRefreshRequestRecord
     implements _is.TableRow<_is.UuidValue?>, _is.ProtocolSerialization {
   CalendarRefreshRequestRecord._({
@@ -27,6 +29,7 @@ abstract class CalendarRefreshRequestRecord
     required this.originReference,
     required this.sourceDigest,
     required this.attendeeAddress,
+    this.originalStart,
     required this.sourceStamp,
     required this.comments,
     required this.receivedAt,
@@ -43,6 +46,7 @@ abstract class CalendarRefreshRequestRecord
     required String originReference,
     required String sourceDigest,
     required String attendeeAddress,
+    _ieswiaty.CalendarEventTiming? originalStart,
     required DateTime sourceStamp,
     required List<String> comments,
     required DateTime receivedAt,
@@ -66,6 +70,11 @@ abstract class CalendarRefreshRequestRecord
       originReference: jsonSerialization['originReference'] as String,
       sourceDigest: jsonSerialization['sourceDigest'] as String,
       attendeeAddress: jsonSerialization['attendeeAddress'] as String,
+      originalStart: jsonSerialization['originalStart'] == null
+          ? null
+          : _ix00hwbf.Protocol().deserialize<_ieswiaty.CalendarEventTiming>(
+              jsonSerialization['originalStart'],
+            ),
       sourceStamp: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['sourceStamp'],
       ),
@@ -107,6 +116,8 @@ abstract class CalendarRefreshRequestRecord
 
   String attendeeAddress;
 
+  _ieswiaty.CalendarEventTiming? originalStart;
+
   DateTime sourceStamp;
 
   List<String> comments;
@@ -132,6 +143,8 @@ abstract class CalendarRefreshRequestRecord
     String? originReference,
     String? sourceDigest,
     String? attendeeAddress,
+    _ieswiaty.CalendarEventTiming? originalStart =
+        const _UndefinedCalendarRefreshRequestRecord$originalStart(),
     DateTime? sourceStamp,
     List<String>? comments,
     DateTime? receivedAt,
@@ -150,6 +163,7 @@ abstract class CalendarRefreshRequestRecord
       'originReference': originReference,
       'sourceDigest': sourceDigest,
       'attendeeAddress': attendeeAddress,
+      if (originalStart != null) 'originalStart': originalStart?.toJson(),
       'sourceStamp': sourceStamp.toJson(),
       'comments': comments.toJson(),
       'receivedAt': receivedAt.toJson(),
@@ -191,6 +205,12 @@ abstract class CalendarRefreshRequestRecord
   }
 }
 
+class _UndefinedCalendarRefreshRequestRecord$originalStart
+    extends _is.UndefinedSentinel
+    implements _ieswiaty.CalendarEventTiming {
+  const _UndefinedCalendarRefreshRequestRecord$originalStart();
+}
+
 class _CalendarRefreshRequestRecordImpl extends CalendarRefreshRequestRecord {
   _CalendarRefreshRequestRecordImpl({
     _is.UuidValue? id,
@@ -201,6 +221,7 @@ class _CalendarRefreshRequestRecordImpl extends CalendarRefreshRequestRecord {
     required String originReference,
     required String sourceDigest,
     required String attendeeAddress,
+    _ieswiaty.CalendarEventTiming? originalStart,
     required DateTime sourceStamp,
     required List<String> comments,
     required DateTime receivedAt,
@@ -215,6 +236,7 @@ class _CalendarRefreshRequestRecordImpl extends CalendarRefreshRequestRecord {
          originReference: originReference,
          sourceDigest: sourceDigest,
          attendeeAddress: attendeeAddress,
+         originalStart: originalStart,
          sourceStamp: sourceStamp,
          comments: comments,
          receivedAt: receivedAt,
@@ -235,6 +257,8 @@ class _CalendarRefreshRequestRecordImpl extends CalendarRefreshRequestRecord {
     String? originReference,
     String? sourceDigest,
     String? attendeeAddress,
+    _ieswiaty.CalendarEventTiming? originalStart =
+        const _UndefinedCalendarRefreshRequestRecord$originalStart(),
     DateTime? sourceStamp,
     List<String>? comments,
     DateTime? receivedAt,
@@ -250,6 +274,9 @@ class _CalendarRefreshRequestRecordImpl extends CalendarRefreshRequestRecord {
       originReference: originReference ?? this.originReference,
       sourceDigest: sourceDigest ?? this.sourceDigest,
       attendeeAddress: attendeeAddress ?? this.attendeeAddress,
+      originalStart: originalStart is _is.UndefinedSentinel
+          ? this.originalStart?.copyWith()
+          : originalStart,
       sourceStamp: sourceStamp ?? this.sourceStamp,
       comments: comments ?? this.comments.map((e0) => e0).toList(),
       receivedAt: receivedAt ?? this.receivedAt,
@@ -303,6 +330,12 @@ class CalendarRefreshRequestRecordUpdateTable
         table.attendeeAddress,
         value,
       );
+
+  _is.ColumnValue<_ieswiaty.CalendarEventTiming, _ieswiaty.CalendarEventTiming>
+  originalStart(_ieswiaty.CalendarEventTiming? value) => _is.ColumnValue(
+    table.originalStart,
+    value,
+  );
 
   _is.ColumnValue<DateTime, DateTime> sourceStamp(DateTime value) =>
       _is.ColumnValue(
@@ -367,6 +400,10 @@ class CalendarRefreshRequestRecordTable extends _is.Table<_is.UuidValue?> {
       'attendeeAddress',
       this,
     );
+    originalStart = _is.ColumnSerializable<_ieswiaty.CalendarEventTiming>(
+      'originalStart',
+      this,
+    );
     sourceStamp = _is.ColumnDateTime(
       'sourceStamp',
       this,
@@ -405,6 +442,9 @@ class CalendarRefreshRequestRecordTable extends _is.Table<_is.UuidValue?> {
 
   late final _is.ColumnString attendeeAddress;
 
+  late final _is.ColumnSerializable<_ieswiaty.CalendarEventTiming>
+  originalStart;
+
   late final _is.ColumnDateTime sourceStamp;
 
   late final _is.ColumnSerializable<List<String>> comments;
@@ -425,6 +465,7 @@ class CalendarRefreshRequestRecordTable extends _is.Table<_is.UuidValue?> {
     originReference,
     sourceDigest,
     attendeeAddress,
+    originalStart,
     sourceStamp,
     comments,
     receivedAt,

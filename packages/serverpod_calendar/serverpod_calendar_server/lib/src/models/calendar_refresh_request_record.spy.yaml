@@ -10,6 +10,7 @@ fields:
   originReference: String
   sourceDigest: String
   attendeeAddress: String
+  originalStart: CalendarEventTiming?
   sourceStamp: DateTime
   comments: List<String>
   receivedAt: DateTime

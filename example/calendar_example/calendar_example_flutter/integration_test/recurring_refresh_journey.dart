@@ -7,9 +7,12 @@ import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
 
 Future<void> runRecurringRefreshJourney(
   WidgetTester tester,
-  Client client,
-) async {
-  const fixture = String.fromEnvironment('RECURRING_REFRESH_INVITATION');
+  Client client, {
+  bool instance = false,
+}) async {
+  final fixture = instance
+      ? const String.fromEnvironment('INSTANCE_REFRESH_INVITATION')
+      : const String.fromEnvironment('RECURRING_REFRESH_INVITATION');
   final invitation = cal.UuidValue.fromString(fixture);
   final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
   navigator.push(
@@ -34,6 +37,9 @@ Future<void> runRecurringRefreshJourney(
         send.evaluate().isNotEmpty &&
         tester.widget<FilledButton>(send).onPressed != null,
   );
+  if (instance) {
+    expect(find.textContaining('Original occurrence'), findsOneWidget);
+  }
   await tester.ensureVisible(send);
   await tester.pump(const Duration(milliseconds: 200));
   await tester.tap(send);

@@ -78,7 +78,7 @@ class SchedulingDemoEndpoint extends Endpoint {
       originReference: 'synthetic-published:${publication.id}',
       outerProtection: ImipProtection.none,
       raw: composeSyntheticIngressMime(
-        utf8.encode(publication.payload),
+        utf8.encode(resend?.instancePayload ?? publication.payload),
         method: IcalendarSchedulingMethod.request,
       ),
     );
@@ -257,6 +257,7 @@ class SchedulingDemoEndpoint extends Endpoint {
     UuidValue eventId,
     UuidValue commandId,
     String attendeeAddress,
+    CalendarEventTiming? originalStart,
   ) async {
     if (!{'development', 'test'}.contains(session.serverpod.runMode) ||
         !RegExp(r'^mailto:[A-Za-z0-9._+\-]+@example\.invalid$')
@@ -273,6 +274,11 @@ class SchedulingDemoEndpoint extends Endpoint {
       CalendarEventFieldGroup.values,
     );
     final published = await service.schedulingStatus(eventId);
+    final original = originalStart?.start;
+    String two(int value) => value.toString().padLeft(2, '0');
+    final date = original == null
+        ? null
+        : '${original.year}${two(original.month)}${two(original.day)}';
     final bytes = serializeIcalendarSyntax(
       IcalendarSyntaxDocument([
         IcalendarSyntaxComponent('VCALENDAR', [
@@ -282,6 +288,8 @@ class SchedulingDemoEndpoint extends Endpoint {
             '-//Synthetic refresh simulation//EN',
           ),
           IcalendarSyntaxProperty('METHOD', 'REFRESH'),
+          if (originalStart?.zoneId != null)
+            createIcalendarTimeZone(originalStart!.zoneId!),
           IcalendarSyntaxComponent('VEVENT', [
             IcalendarSyntaxProperty(
               'UID',
@@ -290,6 +298,20 @@ class SchedulingDemoEndpoint extends Endpoint {
             IcalendarSyntaxProperty('DTSTAMP', '20261128T120000Z'),
             IcalendarSyntaxProperty('ORGANIZER', published.organizerAddress!),
             IcalendarSyntaxProperty('ATTENDEE', attendeeAddress),
+            if (original != null)
+              IcalendarSyntaxProperty(
+                'RECURRENCE-ID',
+                originalStart!.kind == CalendarEventTimeKind.date
+                    ? date!
+                    : '${date}T${two(original.hour)}${two(original.minute)}${two(original.second)}'
+                          '${originalStart.kind == CalendarEventTimeKind.utc ? 'Z' : ''}',
+                parameters: [
+                  if (originalStart.kind == CalendarEventTimeKind.date)
+                    IcalendarSyntaxParameter('VALUE', ['DATE']),
+                  if (originalStart.zoneId case final zone?)
+                    IcalendarSyntaxParameter('TZID', [zone]),
+                ],
+              ),
           ]),
         ]),
       ]),

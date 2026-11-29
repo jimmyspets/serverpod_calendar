@@ -6,6 +6,38 @@ const _refreshPending = 16;
 const _refreshExpiry = Duration(days: 7);
 const _refreshRetention = Duration(days: 30);
 
+typedef _RefreshCandidate = ({
+  IcalendarSchedulingMessage message,
+  String payload,
+  String digest,
+});
+
+Iterable<IcalendarSyntaxComponent> _refreshZones(
+  IcalendarSchedulingMessage message,
+  IcalendarSyntaxComponent component,
+) {
+  final ids = <String>{};
+  void collect(IcalendarSyntaxComponent value) {
+    for (final entry in value.entries) {
+      if (entry is IcalendarSyntaxComponent) {
+        collect(entry);
+      } else if (entry is IcalendarSyntaxProperty) {
+        for (final parameter in entry.parameters) {
+          if (parameter.canonicalName == 'TZID') ids.addAll(parameter.values);
+        }
+      }
+    }
+  }
+
+  collect(component);
+  if (!ids.every(message.timeZones.containsKey)) {
+    throw _failure(CalendarFailureCode.unavailable);
+  }
+  return message.timeZones.values
+      .where((zone) => ids.contains(zone.zoneId))
+      .map((zone) => zone.source);
+}
+
 extension CalendarEventRefresh on CalendarService {
   CalendarRefreshHost get _refresh =>
       _scheduling.refresh ?? (throw _failure(CalendarFailureCode.unavailable));
@@ -52,6 +84,7 @@ extension CalendarEventRefresh on CalendarService {
     CalendarSchedulingPublicationRecord publication,
     String attendee, {
     bool allowRecurring = false,
+    CalendarEventTiming? original,
   }) {
     if (publication.scopeKey != meeting.scopeKey ||
         publication.meetingId != meeting.id ||
@@ -62,16 +95,129 @@ extension CalendarEventRefresh on CalendarService {
     }
     final checkpoint = _schedulingReadCheckpoint(publication);
     final recurring = _schedulingRecurring(checkpoint.outgoing.content);
-    final master = checkpoint.message.events.singleOrNull;
+    final master = checkpoint.message.events
+        .where((e) => !e.isOverride)
+        .singleOrNull;
     if (checkpoint.kind != CalendarSchedulingPublicationKind.request ||
         checkpoint.canonical.eventId != event.identity.id ||
         checkpoint.canonical.calendarId != event.identity.calendarId ||
-        recurring && (!allowRecurring || !_refreshPlainMaster(checkpoint)) ||
+        (original == null
+            ? recurring && (!allowRecurring || !_refreshPlainMaster(checkpoint))
+            : !recurring ||
+                  _refreshInstance(checkpoint, original, attendee) == null) ||
         master == null ||
         master.participants.organizer?.address != meeting.organizerAddress) {
       throw _failure(CalendarFailureCode.accessDenied);
     }
     return checkpoint;
+  }
+
+  IcalendarSchedulingEvent? _refreshInstance(
+    _SchedulingCheckpoint checkpoint,
+    CalendarEventTiming original,
+    String attendee,
+  ) {
+    if (checkpoint.kind != CalendarSchedulingPublicationKind.request ||
+        checkpoint.rangeControl?.active == true ||
+        (checkpoint.publicationExclusions?.isNotEmpty ?? false) ||
+        checkpoint.message.events.any((event) => event.isThisAndFuture) ||
+        checkpoint.cancelled.any(
+          (item) => _replySamePoint(item.point, original),
+        )) {
+      return null;
+    }
+    final selected = checkpoint.message.events
+        .where(
+          (event) =>
+              event.isOverride &&
+              _replySamePoint(_replyOriginal(event), original),
+        )
+        .singleOrNull;
+    if (selected == null ||
+        selected.status == IcalendarEventStatus.cancelled ||
+        selected.participants.organizer?.sentBy != null ||
+        !selected.participants.attendees.any(
+          (person) => person.address == attendee,
+        ) ||
+        selected.participants.attendees.any(
+          (person) =>
+              person.sentBy != null ||
+              person.delegatedFrom.isNotEmpty ||
+              person.delegatedTo.isNotEmpty ||
+              person.participationStatus == 'DELEGATED',
+        )) {
+      return null;
+    }
+    return selected;
+  }
+
+  _RefreshCandidate _refreshCandidate(
+    CalendarSchedulingPublicationRecord publication,
+    _SchedulingCheckpoint checkpoint,
+    CalendarEventTiming? original,
+    String attendee, {
+    CalendarRefreshResendRecord? retained,
+  }) {
+    if (original == null) {
+      if (retained?.instancePayload != null ||
+          retained?.instancePayloadDigest != null) {
+        throw _failure(CalendarFailureCode.unavailable);
+      }
+      return (
+        message: checkpoint.message,
+        payload: publication.payload,
+        digest: publication.payloadDigest,
+      );
+    }
+    final selected = _refreshInstance(checkpoint, original, attendee);
+    if (selected == null) throw _failure(CalendarFailureCode.accessDenied);
+    return _schedulingValue(() {
+      final effective = eventSchedulingOccurrence(
+        checkpoint.outgoing.content,
+        checkpoint.outgoing.timingOverrides,
+        original,
+        sharedWorkBudget: RecurrenceWorkBudget(maxWork: eventMaxCandidateWork),
+      );
+      if (effective == null ||
+          effective.status == CalendarEventStatus.cancelled) {
+        throw _failure(CalendarFailureCode.accessDenied);
+      }
+      final tree = checkpoint.message.source.components.single;
+      final document = IcalendarSyntaxDocument([
+        IcalendarSyntaxComponent('VCALENDAR', [
+          ...tree.entries.whereType<IcalendarSyntaxProperty>(),
+          ..._refreshZones(checkpoint.message, selected.source),
+          selected.source,
+        ]),
+      ]);
+      final limits = IcalendarSyntaxLimits(
+        maxBytes: _scheduling.options.maxPayloadBytes,
+      );
+      final bytes = serializeIcalendarSyntax(document, limits: limits);
+      final payload = utf8.decode(bytes);
+      final digest = _schedulingDigest(payload);
+      if (retained != null &&
+          (retained.instancePayload != payload ||
+              retained.instancePayloadDigest != digest)) {
+        throw _failure(CalendarFailureCode.unavailable);
+      }
+      final message = parseIcalendarSchedulingMessage(
+        bytes,
+        syntaxLimits: limits,
+      );
+      if (message.method != IcalendarSchedulingMethod.request ||
+          message.uid != publication.protocolUid ||
+          !_replySamePoint(_replyOriginal(message.events.single), original) ||
+          message.events.single.sequence != selected.sequence ||
+          message.events.single.stamp != selected.stamp) {
+        throw _failure(CalendarFailureCode.unavailable);
+      }
+      return (
+        message: message,
+        payload: retained?.instancePayload ?? payload,
+        digest: retained?.instancePayloadDigest ?? digest,
+      );
+    });
   }
 
   bool _refreshPlainMaster(_SchedulingCheckpoint checkpoint) {
@@ -120,11 +266,15 @@ extension CalendarEventRefresh on CalendarService {
     }
     final source = message.events.single;
     final attendee = source.participants.attendees.single;
-    if (source.isOverride ||
+    final original = _replyOriginal(source);
+    if (source.isThisAndFuture ||
         attendee.sentBy != null ||
+        attendee.participationStatus == 'DELEGATED' ||
         attendee.delegatedFrom.isNotEmpty ||
         attendee.delegatedTo.isNotEmpty ||
-        source.participants.organizer?.sentBy != null) {
+        source.participants.organizer?.sentBy != null ||
+        (original != null &&
+            message.timeZones.keys.any((zone) => zone != original.zoneId))) {
       throw _failure(CalendarFailureCode.validation);
     }
     final comments = source.source.entries
@@ -168,6 +318,7 @@ extension CalendarEventRefresh on CalendarService {
       if (prior != null) {
         if (prior.meetingId != meeting.id ||
             prior.attendeeAddress != attendee.address ||
+            !_replySamePoint(prior.originalStart, original) ||
             prior.sourceDigest != digest ||
             prior.originReference != input.originReference) {
           throw _failure(CalendarFailureCode.validation);
@@ -175,14 +326,19 @@ extension CalendarEventRefresh on CalendarService {
         await check(CalendarAuthorizationPhase.finalWrite);
         return prior.id!;
       }
-      _refreshPublished(
+      final publication = (await _latest(meeting, tx))!;
+      final checkpoint = _refreshPublished(
         event,
         meeting,
-        (await _latest(meeting, tx))!,
+        publication,
         attendee.address,
         allowRecurring: true,
+        original: original,
       );
       await _guardOrganizerAdd(meeting, tx);
+      if (original != null) {
+        _refreshCandidate(publication, checkpoint, original, attendee.address);
+      }
       if (event.data.content.status == CalendarEventStatus.cancelled) {
         throw _failure(CalendarFailureCode.accessDenied);
       }
@@ -198,6 +354,7 @@ extension CalendarEventRefresh on CalendarService {
           originReference: input.originReference,
           sourceDigest: digest,
           attendeeAddress: attendee.address,
+          originalStart: original,
           sourceStamp: source.stamp,
           comments: comments,
           receivedAt: now,
@@ -328,11 +485,6 @@ extension CalendarEventRefresh on CalendarService {
         allowRecurring: true,
       );
       final latest = (await _latest(meeting, tx))!;
-      final canResend =
-          latest.method == 'REQUEST' &&
-          (!_schedulingRecurring(event.data.content) ||
-              _refreshPlainMaster(_schedulingReadCheckpoint(latest)) &&
-                  await _activeOrganizerAdd(meeting, tx) == null);
       final now = await _revisionTime(tx);
       final rows = await CalendarRefreshRequestRecord.db.find(
         _session,
@@ -359,6 +511,25 @@ extension CalendarEventRefresh on CalendarService {
       final byRequest = {
         for (final resend in resends) resend.requestId: resend.state,
       };
+      final checkpoint =
+          latest.method == 'REQUEST' &&
+              await _activeOrganizerAdd(meeting, tx) == null
+          ? _schedulingReadCheckpoint(latest)
+          : null;
+      final canResend =
+          checkpoint != null &&
+          (!_schedulingRecurring(checkpoint.outgoing.content) ||
+              _refreshPlainMaster(checkpoint) ||
+              rows.any(
+                (row) =>
+                    row.originalStart != null &&
+                    _refreshInstance(
+                          checkpoint,
+                          row.originalStart!,
+                          row.attendeeAddress,
+                        ) !=
+                        null,
+              ));
       final policyKey = _schedulingDigest(
         jsonEncode([
           'event-refresh-v1',
@@ -453,6 +624,7 @@ extension CalendarEventRefresh on CalendarService {
             CalendarRefreshView(
               requestId: row.id!,
               attendeeAddress: row.attendeeAddress,
+              originalStart: row.originalStart,
               sourceStamp: row.sourceStamp,
               comments: row.comments,
               receivedAt: row.receivedAt,
@@ -518,6 +690,7 @@ extension CalendarEventRefresh on CalendarService {
     _SchedulingCheckpoint checkpoint,
     CalendarSchedulingAuthority authority, {
     CalendarHostContext? actor,
+    required _RefreshCandidate candidate,
   }) => CalendarSchedulingPolicyContext(
     scopeKey: publication.scopeKey,
     actor: actor,
@@ -525,14 +698,14 @@ extension CalendarEventRefresh on CalendarService {
     currentEvent: event.snapshot,
     proposedEvent: event.snapshot,
     publicationEvent: checkpoint.canonical,
-    outgoingMessage: checkpoint.message,
-    payloadDigest: publication.payloadDigest,
+    outgoingMessage: candidate.message,
+    payloadDigest: candidate.digest,
     authority: authority,
     recipient: authority.routes.single,
     intent: CalendarSchedulingIntent(
       organizerAddress: authority.organizerAddress,
       recipients: [authority.routes.single.address],
-      payload: publication.payload,
+      payload: candidate.payload,
       publicationId: publication.id,
       generation: publication.generation,
     ),
@@ -594,6 +767,14 @@ extension CalendarEventRefresh on CalendarService {
         publication,
         request.attendeeAddress,
         allowRecurring: true,
+        original: request.originalStart,
+      );
+      final candidate = _refreshCandidate(
+        publication,
+        checkpoint,
+        request.originalStart,
+        request.attendeeAddress,
+        retained: prior,
       );
       final recipients = [request.attendeeAddress];
       Future<CalendarSchedulingAuthority> resolve() async =>
@@ -623,6 +804,7 @@ extension CalendarEventRefresh on CalendarService {
         checkpoint,
         authority,
         actor: actor,
+        candidate: candidate,
       );
       Future<void> check(CalendarAuthorizationPhase phase) =>
           _refreshHostDecision(
@@ -670,6 +852,12 @@ extension CalendarEventRefresh on CalendarService {
             publicationId: publication.id!,
             generation: publication.generation,
             payloadDigest: publication.payloadDigest,
+            instancePayload: request.originalStart == null
+                ? null
+                : candidate.payload,
+            instancePayloadDigest: request.originalStart == null
+                ? null
+                : candidate.digest,
             recipientAddress: request.attendeeAddress,
             routeRef: authority.routes.single.routeRef,
             createdAt: now,

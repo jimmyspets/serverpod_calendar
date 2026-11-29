@@ -412,9 +412,19 @@ void main() {
         ),
         failure(CalendarFailureCode.dependencyConflict),
       );
+      expect(
+        (await service.attendeeRefresh(detached.entryId)).canRequest,
+        isFalse,
+      );
       await expectLater(
-        service.attendeeRefresh(detached.entryId),
-        failure(CalendarFailureCode.validation),
+        service.requestAttendeeRefresh(
+          input.copyWith(
+            invitationId: detached.entryId,
+            expectedInvitationRevision: detached.entryRevision,
+            commandId: const Uuid().v4obj(),
+          ),
+        ),
+        failure(CalendarFailureCode.dependencyConflict),
       );
     });
 

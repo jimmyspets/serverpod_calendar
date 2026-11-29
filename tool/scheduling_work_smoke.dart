@@ -46,7 +46,9 @@ Future<void> main(List<String> args) async {
   final fixtures = <Map<String, dynamic>>[];
   final informationOccurrences = args.contains('--information-occurrences');
   final recurringRefresh = args.contains('--recurring-refresh');
-  final refresh = args.contains('--refresh') || recurringRefresh;
+  final instanceRefresh = args.contains('--instance-refresh');
+  final refresh =
+      args.contains('--refresh') || recurringRefresh || instanceRefresh;
   final counter = args.contains('--counter');
   final organizerAdd = args.contains('--organizer-add');
   final compiled =
@@ -88,7 +90,7 @@ Future<void> main(List<String> args) async {
         'SERVERPOD_API_SERVER_PORT': '$port',
         'SERVERPOD_INSIGHTS_SERVER_PORT': '${port + 1}',
         'SERVERPOD_WEB_SERVER_PORT': '${port + 2}',
-        if (counter || organizerAdd || recurringRefresh)
+        if (counter || organizerAdd || recurringRefresh || instanceRefresh)
           'CALENDAR_SCHEDULING_COUNTER_PROBE': 'true',
       },
     );
@@ -501,12 +503,17 @@ Future<void> main(List<String> args) async {
     if (refresh) {
       final fixture = (await b.command({
         'command': 'seed',
-        'method': recurringRefresh ? 'REQUEST' : 'REPLY',
+        'method': recurringRefresh || instanceRefresh ? 'REQUEST' : 'REPLY',
         'plainRecurring': recurringRefresh,
       })) as Map<String, dynamic>;
       fixtures.add(fixture);
       await drainPublication(b, fixture);
-      final intake = {'command': 'refresh', ...fixture, 'key': Uuid().v4()};
+      final intake = {
+        'command': 'refresh',
+        ...fixture,
+        'key': Uuid().v4(),
+        if (instanceRefresh) 'original': '20261103T090000Z',
+      };
       final raced = (await Future.wait([a.command(intake), b.command(intake)]))
           .cast<Map>();
       if (raced.first['id'] != raced.last['id'] ||
@@ -557,6 +564,7 @@ Future<void> main(List<String> args) async {
         await b.command({'command': 'work'});
         final recovered = (await b.command(inspect)) as Map;
         if (recovered['state'] != 'accepted' ||
+            recovered['instance'] != instanceRefresh ||
             jsonEncode(recovered['attempts']) !=
                 jsonEncode(['uncertain', 'accepted'])) {
           throw StateError(

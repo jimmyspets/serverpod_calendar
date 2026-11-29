@@ -433,6 +433,7 @@ Future<void> main(List<String> args) async {
     'calendar_example_test',
     'calendar_example_test_attendee_counter',
     'calendar_example_test_recurring_refresh',
+    'calendar_example_test_single_refresh',
   }.contains(database)) {
     throw StateError('Synthetic test storage required');
   }

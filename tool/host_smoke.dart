@@ -29,6 +29,7 @@ Future<void> main(List<String> args) async {
   final server = '$root/example/calendar_example/calendar_example_server';
   final hosts = <Process>[];
   _RecurringRefreshSmoke? recurringRefresh;
+  _RecurringRefreshSmoke? instanceRefresh;
   final exited = <int>{};
   Future<void> stop(Process process) async {
     if (exited.contains(process.pid)) return;
@@ -216,6 +217,13 @@ Future<void> main(List<String> args) async {
       if (args.contains('--recurring-refresh') || args.length == 1) {
         recurringRefresh = await _RecurringRefreshSmoke.seed(apiPort, settings);
       }
+      if (args.contains('--instance-refresh') || args.length == 1) {
+        instanceRefresh = await _RecurringRefreshSmoke.seed(
+          apiPort,
+          settings,
+          instance: true,
+        );
+      }
       final attendeeCounterReview =
           args.contains('--attendee-counter') || args.length == 1
           ? await _attendeeCounterRoundTrip(apiPort, settings)
@@ -336,6 +344,7 @@ Future<void> main(List<String> args) async {
                   args.contains('--counter') ||
                   args.contains('--attendee-counter') ||
                   args.contains('--organizer-add') ||
+                  args.contains('--instance-refresh') ||
                   args.contains('--recurring-refresh')
             ? '--target=integration_test/scheduling_smoke_test.dart'
             : args.contains('--feeds')
@@ -358,10 +367,13 @@ Future<void> main(List<String> args) async {
         if (args.contains('--counter')) '--dart-define=COUNTER_ONLY=true',
         if (args.contains('--organizer-add'))
           '--dart-define=ORGANIZER_ADD_ONLY=true',
-        if (args.contains('--recurring-refresh'))
+        if (args.contains('--recurring-refresh') ||
+            args.contains('--instance-refresh'))
           '--dart-define=RECURRING_REFRESH_ONLY=true',
         if (recurringRefresh != null)
           '--dart-define=RECURRING_REFRESH_INVITATION=${recurringRefresh.invitation.entryId}',
+        if (instanceRefresh != null)
+          '--dart-define=INSTANCE_REFRESH_INVITATION=${instanceRefresh.invitation.entryId}',
         if (args.contains('--attendee-counter'))
           '--dart-define=ATTENDEE_COUNTER_ONLY=true',
         if (attendeeCounterReview != null)
@@ -405,6 +417,7 @@ Future<void> main(List<String> args) async {
           args.contains('--counter') ||
           args.contains('--attendee-counter') ||
           args.contains('--organizer-add') ||
+          args.contains('--instance-refresh') ||
           args.contains('--recurring-refresh') ||
           args.contains('--feeds') ||
           args.contains('--task-replacement') ||
@@ -428,9 +441,11 @@ Future<void> main(List<String> args) async {
         throw StateError('Flutter browser smoke failed ($browserCode).');
       }
       await recurringRefresh?.finish();
+      await instanceRefresh?.finish();
     }
   } finally {
     recurringRefresh?.close();
+    instanceRefresh?.close();
     for (final process in hosts.reversed) {
       await stop(process);
     }
@@ -607,15 +622,21 @@ final class _RecurringRefreshSmoke {
     this.address,
     this.eventId,
     this.invitation,
-    this.current,
-  );
+    this.current, {
+    this.original,
+  });
   final Client attendee, organizer;
   final String address;
   final cal.UuidValue eventId;
   final cal.CalendarInvitationReceipt invitation;
   final cal.CalendarSchedulingReceipt current;
+  final cal.CalendarEventTiming? original;
 
-  static Future<_RecurringRefreshSmoke> seed(int port, Map settings) async {
+  static Future<_RecurringRefreshSmoke> seed(
+    int port,
+    Map settings, {
+    bool instance = false,
+  }) async {
     final attendee = Client('http://localhost:$port/')
       ..authSessionManager = ClientAuthSessionManager(
         storage: _RecoveryStorage(),
@@ -695,6 +716,85 @@ final class _RecurringRefreshSmoke {
       ))!;
       final invitation = await attendee.schedulingDemo
           .receivePublishedInvitationForDemo(initial);
+      if (instance) {
+        final attendeeModule = attendee.modules.serverpod_calendar;
+        final destination = (await attendeeModule.calendar.create(
+          cal.CalendarCreateRequest(
+            displayName: 'Occurrence refresh destination ${uuid.v4obj()}',
+            availabilityZoneId: 'UTC',
+            noRuleFallback: cal.CalendarNoRuleFallback.free,
+          ),
+        ))!;
+        await attendeeModule.calendarInvitation.adopt(
+          cal.CalendarInvitationAdoptionRequest(
+            invitationId: invitation.entryId,
+            expectedRevision: invitation.entryRevision,
+            sourceId: invitation.sourceId,
+            calendarId: destination.calendarId,
+            expectedCalendarRevision: destination.revision,
+          ),
+        );
+        final original = content.timing.copyWith(
+          start: content.timing.start.copyWith(day: 2),
+          duration: null,
+        );
+        Future<cal.CalendarSchedulingReceipt> move(
+          int hour,
+          int revision,
+        ) async {
+          await events.changeOccurrence(
+            cal.CalendarEventOccurrenceChange(
+              eventId: event.eventId,
+              expectedRevision: revision,
+              originalStart: original,
+              action: cal.CalendarEventOccurrenceAction.replaceSingleTiming,
+              replacement: original.copyWith(
+                start: original.start.copyWith(hour: hour),
+                duration: cal.CalendarEventDuration(hours: 1),
+              ),
+            ),
+          );
+          return publish(content, revision + 1);
+        }
+
+        final prior = await move(11, first.eventRevision);
+        await organizer.schedulingDemo.processSchedulingForDemo(
+          event.eventId,
+          address,
+        );
+        final seededRequest = await organizer.schedulingDemo.simulateRefresh(
+          event.eventId,
+          uuid.v4obj(),
+          address,
+          original,
+        );
+        final review = await events.listEventRefresh(event.eventId, 1, null);
+        final seededResend = await events.resendEventRefresh(
+          cal.CalendarRefreshResendCommand(
+            eventId: event.eventId,
+            requestId: seededRequest,
+            publicationId: prior.publicationId,
+            generation: review.generation!,
+            commandId: uuid.v4obj(),
+          ),
+        );
+        await organizer.schedulingDemo.processSchedulingForDemo(
+          event.eventId,
+          address,
+        );
+        final detached = await attendee.schedulingDemo
+            .receivePublishedInvitationForDemo(seededResend.resendId);
+        final current = await move(13, prior.eventRevision);
+        return _RecurringRefreshSmoke(
+          attendee,
+          organizer,
+          address,
+          event.eventId,
+          detached,
+          current,
+          original: original,
+        );
+      }
       final current = await publish(
         content.copyWith(summary: 'Updated recurring meeting'),
         first.eventRevision,
@@ -721,8 +821,10 @@ final class _RecurringRefreshSmoke {
     final queued = await access.attendeeRefresh(invitation.entryId);
     final request = await organizer.schedulingDemo
         .receiveAttendeeRefreshForDemo(eventId, queued.deliveryId!);
-    final page = await events.listEventRefresh(eventId, 1, null);
-    if (page.entries.single.requestId != request ||
+    final page = await events.listEventRefresh(eventId, 8, null);
+    final review = page.entries.singleWhere((row) => row.requestId == request);
+    if (jsonEncode(review.originalStart?.toJson()) !=
+            jsonEncode(original?.toJson()) ||
         page.publicationId != current.publicationId) {
       throw StateError(
         'Recurring REFRESH did not resolve the current publication',
@@ -743,14 +845,17 @@ final class _RecurringRefreshSmoke {
     final reviewed = await access.getInvitation(invitation.entryId);
     if (returned.entryId != invitation.entryId ||
         returned.sourceId == invitation.sourceId ||
-        reviewed.summary != 'Updated recurring meeting' ||
+        (original == null
+            ? reviewed.summary != 'Updated recurring meeting'
+            : reviewed.timing?.start.hour != 13 ||
+                  reviewed.originalStart?.start.hour != 9) ||
         !reviewed.recurring) {
       throw StateError(
         'Synthetic recurring REFRESH did not return the current invitation',
       );
     }
     stdout.writeln(
-      'PASS: recurring REFRESH round trip across two authenticated synthetic hosts.',
+      'PASS: ${original == null ? 'recurring master' : 'single occurrence'} REFRESH round trip across two authenticated synthetic hosts.',
     );
   }
 
