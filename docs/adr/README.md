@@ -234,6 +234,8 @@ The retained ADRs distinguish confirmed scope from proposed implementation detai
 | [0199](0199-detached-counter-timing-projection.md) | Project a detached timing REQUEST for an occurrence counterproposal | Accepted by explicit maintainer agreement. Pure timing-only projection with independent component version and complete publication proof. |
 | [0200](0200-accept-occurrence-counterproposal.md) | Accept one occurrence timing counterproposal and notify | Accepted by explicit maintainer agreement. Explicit authorized native update and one detached REQUEST, with bounded checkpoint and later full REQUEST absorption. |
 | [0201](0201-bounded-occurrence-reply-projection.md) | Project a bounded recurring occurrence REPLY batch | Accepted by explicit maintainer agreement. Prove a finite suffix and emit one minimal REPLY component for each exact original and its controlling version. |
+| [0202](0202-atomic-finite-suffix-reply-intake.md) | Receive one verified finite-suffix REPLY atomically | Accepted by explicit maintainer agreement. Implement verification of every exact target and one atomic, replay-safe receipt. |
+| [0203](0203-native-task-future-cancellation.md) | Native recurring task future cancellation and restoration | Accepted by explicit maintainer agreement. Implement one saved cutoff independent of progress across previews, reminders and interchange guards. |
 
 The maintainer authorized consolidating superseded uncommitted drafts and renumbering the remaining records consecutively before the first commit. Relevant guidance is retained in the availability and metadata records and the current RFC tables. Filenames, titles, index entries and references follow the current numbering.
 
