@@ -455,6 +455,15 @@ Future<void> main(List<String> args) async {
                   );
               result = receipt.toJson();
             } else {
+              final original = input['original'] as String?;
+              final version = original == null
+                  ? publication.sequence
+                  : parseIcalendarSchedulingMessage(
+                              utf8.encode(publication.payload),
+                            ).events
+                            .singleWhere((event) => event.isOverride)
+                            .sequence ??
+                        0;
               final source = [
                 'BEGIN:VCALENDAR',
                 'VERSION:2.0',
@@ -463,8 +472,10 @@ Future<void> main(List<String> args) async {
                 'BEGIN:VEVENT',
                 'UID:${publication.protocolUid}',
                 'DTSTAMP:20260102T000000Z',
-                'SEQUENCE:${publication.sequence}',
+                'SEQUENCE:$version',
+                if (original != null) 'RECURRENCE-ID:$original',
                 'DTSTART:${input['point'] ?? '20261103T090000Z'}',
+                if (original != null) 'DURATION:PT1H',
                 'SUMMARY:Synthetic worker publication',
                 'ORGANIZER:mailto:organizer@example.invalid',
                 'END:VEVENT',
@@ -532,6 +543,10 @@ Future<void> main(List<String> args) async {
           result = {
             'proposals': rows.length,
             'status': rows.map((row) => row.disposition.name).toList(),
+            'instance':
+                rows.singleOrNull?.originalStart != null &&
+                (decline?.payload.contains('RECURRENCE-ID:20261103T090000Z') ??
+                    false),
             'publication': meeting.latestPublicationId.toString(),
             'state': decline?.state.name,
             'attempts': attempts.map((row) => row.outcome).toList(),
@@ -836,6 +851,7 @@ Future<void> main(List<String> args) async {
                   input['method'] as String? ?? 'REQUEST',
                   exceptionalRange: input['exceptionalRange'] == true,
                   plainRecurring: input['plainRecurring'] == true,
+                  nativeInstanceCounter: input['nativeInstanceCounter'] == true,
                 );
         case 'work':
           final pause = input['pause'] as String? ?? '';
@@ -995,6 +1011,7 @@ Future<Map<String, String>> _seed(
   String method, {
   bool exceptionalRange = false,
   bool plainRecurring = false,
+  bool nativeInstanceCounter = false,
 }) => s.db.transaction((tx) async {
   final instanceReply = method == 'INSTANCE_REPLY';
   final recurringReply = method == 'RECURRING_REPLY' || instanceReply;
@@ -1102,26 +1119,42 @@ Future<Map<String, String>> _seed(
       ],
     ),
   );
-  final edits = method == 'REQUEST'
+  final edits = nativeInstanceCounter
+      ? changeEventOverrides(
+          content,
+          null,
+          CalendarEventOccurrenceChange(
+            eventId: event.id!,
+            expectedRevision: 2,
+            originalStart: originals.single.originalStart,
+            action: CalendarEventOccurrenceAction.replaceSingleTiming,
+            replacement: originals.single.originalStart.copyWith(
+              start: originals.single.originalStart.start.copyWith(hour: 10),
+            ),
+          ),
+        )
+      : method == 'REQUEST'
       ? eventSchedulingProjection(content, null, originals).$1
       : null;
-  final projectedState = state.copyWith(
-    overrides: [
-      for (final original in originals)
-        CalendarEventOverrideProtocolState(
-          originalStart: original.originalStart,
-          version: CalendarEventProtocolVersion(
-            sequence: 0,
-            stamp: state.version.stamp,
-          ),
-          summaryPresent: true,
-          descriptionPresent: true,
-          locationPresent: true,
-          statusPresent: true,
-          transparencyPresent: true,
-        ),
-    ],
-  );
+  final projectedState = nativeInstanceCounter
+      ? advanceEventProtocol(state, content, null, content, edits, now)
+      : state.copyWith(
+          overrides: [
+            for (final original in originals)
+              CalendarEventOverrideProtocolState(
+                originalStart: original.originalStart,
+                version: CalendarEventProtocolVersion(
+                  sequence: 0,
+                  stamp: state.version.stamp,
+                ),
+                summaryPresent: true,
+                descriptionPresent: true,
+                locationPresent: true,
+                statusPresent: true,
+                transparencyPresent: true,
+              ),
+          ],
+        );
   final snapshot = CalendarEventPolicySnapshot(
     event.id!,
     calendar.id!,
@@ -1196,8 +1229,8 @@ Future<Map<String, String>> _seed(
     'protocolUid': uid,
     'updatedAt': now.toIso8601String(),
     'content': content.toJson(),
-    'state': state.toJson(),
-    'overrides': null,
+    'state': (nativeInstanceCounter ? projectedState : state).toJson(),
+    'overrides': nativeInstanceCounter ? edits?.toJson() : null,
   };
   await CalendarEventDataRecord.db.insertRow(
     s,
@@ -1207,7 +1240,8 @@ Future<Map<String, String>> _seed(
       origin: CalendarEventOrigin.native,
       protocolUid: uid,
       uidDigest: eventUidDigest(uid),
-      protocolState: state,
+      protocolState: nativeInstanceCounter ? projectedState : state,
+      timingOverrides: nativeInstanceCounter ? edits : null,
       content: content,
       createdAt: now,
       updatedAt: now,
@@ -1242,11 +1276,14 @@ Future<Map<String, String>> _seed(
       snapshot: method == 'REQUEST'
           ? jsonEncode({
               'version': 3,
-              if (instanceReply) 'instanceVersionProfile': 1,
+              if (instanceReply || nativeInstanceCounter)
+                'instanceVersionProfile': 1,
               'canonical': checkpoint,
               'outgoing': checkpoint,
               'ledger': components,
-              'projectionOriginals': originals.map((v) => v.toJson()).toList(),
+              'projectionOriginals': nativeInstanceCounter
+                  ? []
+                  : originals.map((v) => v.toJson()).toList(),
             })
           : jsonEncode({
               'eventId': event.id.toString(),

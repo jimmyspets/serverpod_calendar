@@ -33,6 +33,7 @@ abstract class CalendarEventCounterView
     required this.sourceStamp,
     required this.sourceDigest,
     required this.attendee,
+    this.originalStart,
     required this.timing,
     required this.comments,
     required this.disposition,
@@ -53,6 +54,7 @@ abstract class CalendarEventCounterView
     required DateTime sourceStamp,
     required String sourceDigest,
     required String attendee,
+    _ieswiaty.CalendarEventTiming? originalStart,
     required _ieswiaty.CalendarEventTiming timing,
     required List<String> comments,
     required _imuicpsh.CalendarEventCounterDisposition disposition,
@@ -84,6 +86,11 @@ abstract class CalendarEventCounterView
       ),
       sourceDigest: jsonSerialization['sourceDigest'] as String,
       attendee: jsonSerialization['attendee'] as String,
+      originalStart: jsonSerialization['originalStart'] == null
+          ? null
+          : _ix00hwbf.Protocol().deserialize<_ieswiaty.CalendarEventTiming>(
+              jsonSerialization['originalStart'],
+            ),
       timing: _ix00hwbf.Protocol().deserialize<_ieswiaty.CalendarEventTiming>(
         jsonSerialization['timing'],
       ),
@@ -128,6 +135,8 @@ abstract class CalendarEventCounterView
 
   final String attendee;
 
+  final _ieswiaty.CalendarEventTiming? originalStart;
+
   final _ieswiaty.CalendarEventTiming timing;
 
   final List<String> comments;
@@ -156,6 +165,8 @@ abstract class CalendarEventCounterView
     DateTime? sourceStamp,
     String? sourceDigest,
     String? attendee,
+    _ieswiaty.CalendarEventTiming? originalStart =
+        const _UndefinedCalendarEventCounterView$originalStart(),
     _ieswiaty.CalendarEventTiming? timing,
     List<String>? comments,
     _imuicpsh.CalendarEventCounterDisposition? disposition,
@@ -223,6 +234,11 @@ abstract class CalendarEventCounterView
                 ) ||
                 other.attendee == attendee) &&
             (identical(
+                  other.originalStart,
+                  originalStart,
+                ) ||
+                other.originalStart == originalStart) &&
+            (identical(
                   other.timing,
                   timing,
                 ) ||
@@ -272,6 +288,7 @@ abstract class CalendarEventCounterView
       sourceStamp,
       sourceDigest,
       attendee,
+      originalStart,
       timing,
       const _iss.DeepCollectionEquality().hash(comments),
       disposition,
@@ -296,6 +313,7 @@ abstract class CalendarEventCounterView
       'sourceStamp': sourceStamp.toJson(),
       'sourceDigest': sourceDigest,
       'attendee': attendee,
+      if (originalStart != null) 'originalStart': originalStart?.toJson(),
       'timing': timing.toJson(),
       'comments': comments.toJson(),
       'disposition': disposition.toJson(),
@@ -320,6 +338,8 @@ abstract class CalendarEventCounterView
       'sourceStamp': sourceStamp.toJson(),
       'sourceDigest': sourceDigest,
       'attendee': attendee,
+      if (originalStart != null)
+        'originalStart': originalStart?.toJsonForProtocol(),
       'timing': timing.toJsonForProtocol(),
       'comments': comments.toJson(),
       'disposition': disposition.toJson(),
@@ -338,6 +358,12 @@ abstract class CalendarEventCounterView
 
 class _Undefined {}
 
+class _UndefinedCalendarEventCounterView$originalStart
+    extends _is.UndefinedSentinel
+    implements _ieswiaty.CalendarEventTiming {
+  const _UndefinedCalendarEventCounterView$originalStart();
+}
+
 class _CalendarEventCounterViewImpl extends CalendarEventCounterView {
   const _CalendarEventCounterViewImpl({
     required _is.UuidValue proposalId,
@@ -350,6 +376,7 @@ class _CalendarEventCounterViewImpl extends CalendarEventCounterView {
     required DateTime sourceStamp,
     required String sourceDigest,
     required String attendee,
+    _ieswiaty.CalendarEventTiming? originalStart,
     required _ieswiaty.CalendarEventTiming timing,
     required List<String> comments,
     required _imuicpsh.CalendarEventCounterDisposition disposition,
@@ -368,6 +395,7 @@ class _CalendarEventCounterViewImpl extends CalendarEventCounterView {
          sourceStamp: sourceStamp,
          sourceDigest: sourceDigest,
          attendee: attendee,
+         originalStart: originalStart,
          timing: timing,
          comments: comments,
          disposition: disposition,
@@ -392,6 +420,8 @@ class _CalendarEventCounterViewImpl extends CalendarEventCounterView {
     DateTime? sourceStamp,
     String? sourceDigest,
     String? attendee,
+    _ieswiaty.CalendarEventTiming? originalStart =
+        const _UndefinedCalendarEventCounterView$originalStart(),
     _ieswiaty.CalendarEventTiming? timing,
     List<String>? comments,
     _imuicpsh.CalendarEventCounterDisposition? disposition,
@@ -414,6 +444,9 @@ class _CalendarEventCounterViewImpl extends CalendarEventCounterView {
       sourceStamp: sourceStamp ?? this.sourceStamp,
       sourceDigest: sourceDigest ?? this.sourceDigest,
       attendee: attendee ?? this.attendee,
+      originalStart: originalStart is _is.UndefinedSentinel
+          ? this.originalStart?.copyWith()
+          : originalStart,
       timing: timing ?? this.timing.copyWith(),
       comments: comments ?? this.comments.map((e0) => e0).toList(),
       disposition: disposition ?? this.disposition,

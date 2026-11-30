@@ -1,5 +1,11 @@
 # Repository CI checks
 
+The maintainer paused the repository's GitHub Actions **Repository checks**
+workflow on 2026-11-30 while roadmap implementation continues. Local validation
+uses the existing check entry point and focused suites. Hosted results remain
+deferred until the roadmap implementation is finished and the workflow is
+re-enabled.
+
 [Repository checks](../.github/workflows/check.yml) wires the existing local checks into GitHub Actions for pull requests, main-branch pushes and manual runs. This implements the CI orchestration required by NFR-14/NFR-15 and [ADR 0018's confirmed requirements](adr/0018-automated-example-and-multiple-instances.md). It runs the currently implemented feature profiles; a green run does not complete the remaining RFC, provider or external-client requirements.
 
 ## Jobs and evidence

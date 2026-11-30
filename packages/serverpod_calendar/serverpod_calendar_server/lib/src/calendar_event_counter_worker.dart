@@ -224,8 +224,9 @@ final class _CounterWorker {
         row.attendeeAddress,
         tx,
         publicationId: row.publicationId,
+        original: proposal.originalStart,
       );
-      if (!service._counterCurrent(basis)) {
+      if (!await service._counterEligible(basis, tx)) {
         throw _failure(CalendarFailureCode.accessDenied);
       }
       final source = service._counterStored(proposal, basis);
@@ -243,6 +244,7 @@ final class _CounterWorker {
           outgoing: _counterParse(
             utf8.encode(row.payload),
             IcalendarSchedulingMethod.declineCounter,
+            allowInstance: basis.original != null,
           ),
           outgoingDigest: row.payloadDigest,
         ),
@@ -330,7 +332,9 @@ final class _CounterWorker {
       'WHERE (p."resolvedAt" IS NULL AND p."expiresAt" <= clock_timestamp()) OR '
       '(p."resolvedAt" < clock_timestamp() - interval \'30 days\' AND NOT EXISTS '
       '(SELECT 1 FROM serverpod_calendar_counter_decline d WHERE d."proposalId" = p.id '
-      'AND (d."terminalAt" IS NULL OR d."terminalAt" >= clock_timestamp() - interval \'30 days\'))) '
+      'AND (d."terminalAt" IS NULL OR d."terminalAt" >= clock_timestamp() - interval \'30 days\')) '
+      'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_scheduling_delivery d '
+      'WHERE d."publicationId" = p."resultPublicationId" AND d."terminalAt" IS NULL)) '
       'ORDER BY COALESCE(p."resolvedAt", p."expiresAt"), p.id LIMIT @limit',
       parameters: QueryParameters.named({'limit': options.batchSize}),
     );
@@ -359,6 +363,19 @@ final class _CounterWorker {
         }
         final cutoff = now.subtract(_counterRetention);
         if (!row.resolvedAt!.isBefore(cutoff)) return;
+        if (row.resultPublicationId case final id?) {
+          if (await CalendarSchedulingDeliveryRecord.db.count(
+                session,
+                where: (entry) =>
+                    entry.publicationId.equals(id) &
+                    entry.terminalAt.equals(null),
+                limit: 1,
+                transaction: tx,
+              ) !=
+              0) {
+            return;
+          }
+        }
         final decline = await CalendarCounterDeclineRecord.db.findFirstRow(
           session,
           where: (entry) => entry.proposalId.equals(row.id!),

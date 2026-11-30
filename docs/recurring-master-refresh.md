@@ -54,3 +54,12 @@ Recovery of one retained detached component follows the
   generated client. The example's evidence policy now verifies the
   active synthetic organizer on this path.
 - `flutter build web --no-pub` passed for the example app.
+- Hosted commit `1222456` passed inspection and reached the complete
+  connected Flutter suite. Runtime failed while opening a retained
+  instance history entry before its control was available. The browser
+  journey now waits for a hittable control and scopes assertions to
+  the exact fixture. The corrected commit requires a fresh full run.
+  [Hosted run 46285922119](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46285922119)
+- The hardened instance-history browser journey passed locally against
+  two synthetic hosts using
+  `dart run tool/host_smoke.dart --flutter --browser-only --instance-invitation`.

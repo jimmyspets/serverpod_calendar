@@ -11,6 +11,7 @@ fields:
   sourceStamp: DateTime
   sourceDigest: String
   attendee: String
+  originalStart: CalendarEventTiming?
   timing: CalendarEventTiming
   comments: List<String>
   disposition: CalendarEventCounterDisposition

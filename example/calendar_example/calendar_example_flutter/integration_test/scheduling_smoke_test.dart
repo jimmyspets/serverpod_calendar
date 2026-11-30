@@ -54,6 +54,14 @@ void main() {
         instance: const String.fromEnvironment('INSTANCE_REFRESH_INVITATION')
             .isNotEmpty,
       );
+    } else if (const bool.fromEnvironment('INSTANCE_COUNTER_ONLY')) {
+      await runInstanceCounterJourney(
+        tester,
+        client,
+        accept: const String.fromEnvironment(
+          'ACCEPTED_INSTANCE_COUNTER_INVITATION',
+        ).isNotEmpty,
+      );
     } else if (const bool.fromEnvironment('ORGANIZER_ADD_ONLY')) {
       await runOrganizerAddJourney(tester, client);
     } else if (const bool.fromEnvironment('ATTENDEE_COUNTER_ONLY')) {
