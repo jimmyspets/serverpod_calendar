@@ -495,7 +495,12 @@ extension CalendarEventCounterOperations on CalendarService {
             disposition: disposition,
             declineState: decline?.state,
             canAccept:
-                eligible && basis.original == null && _counterClean(basis),
+                eligible &&
+                (basis.original == null
+                    ? _counterClean(basis)
+                    : (row.timing.end != null || row.timing.duration != null) &&
+                          _occurrenceCounterClean(basis) &&
+                          await _occurrenceCounterIdle(basis, tx)),
             canDecline: eligible,
             receivedAt: row.receivedAt,
           ),
@@ -716,9 +721,6 @@ extension CalendarEventCounterOperations on CalendarService {
         original: row.originalStart,
       );
       final source = _counterStored(row, basis);
-      if (command.accept && basis.original != null) {
-        throw _failure(CalendarFailureCode.validation);
-      }
       final operation = command.accept
           ? CalendarEventCounterOperation.accept
           : CalendarEventCounterOperation.decline;
@@ -767,6 +769,19 @@ extension CalendarEventCounterOperations on CalendarService {
             p.commandId.equals(command.commandId),
         transaction: tx,
       );
+      if (command.accept && basis.original != null) {
+        return _acceptOccurrenceCounter(
+          actor,
+          tx,
+          scope,
+          basis,
+          row,
+          prior,
+          command,
+          source,
+          criteria,
+        );
+      }
       if (prior != null) {
         if (prior.id != row.id ||
             prior.actorId != actor.principalId ||

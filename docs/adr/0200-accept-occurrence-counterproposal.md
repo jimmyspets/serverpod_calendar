@@ -1,6 +1,8 @@
 # ADR 0200: Accept one occurrence timing counterproposal and notify
 
-Status: **Proposed. Explicit maintainer approval is required before implementation.**
+Status: **Accepted by explicit maintainer agreement on 2026-11-30. Implemented for the scoped profile.**
+
+See the [implementation and validation guide](../occurrence-counter-acceptance.md).
 
 ## Context
 
