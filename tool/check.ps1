@@ -92,6 +92,8 @@ try {
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--organizer-counter-upgrade-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--attendee-counter-upgrade-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--organizer-add-upgrade-only')
+  Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--instance-refresh-upgrade-only')
+  Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--instance-counter-upgrade-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py')
   Push-Location $ExampleServer
   try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/invitation_bundles_test.dart', 'test/integration/bundled_invitation_updates_test.dart', 'test/integration/bundled_invitation_lifecycle_test.dart', 'test/integration/bundled_invitation_responses_test.dart', 'test/integration/bundled_occurrence_responses_test.dart', 'test/integration/recurring_response_selection_test.dart', 'test/integration/free_busy_exchanges_test.dart', 'test/integration/subject_free_busy_export_test.dart', 'test/integration/information_publication_test.dart', 'test/integration/information_occurrence_publication_test.dart') }
@@ -102,7 +104,9 @@ try {
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--recurring-responses')
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--attendee-refresh')
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--recurring-refresh')
+  Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--instance-refresh')
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--attendee-counter')
+  Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--instance-counter')
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--known-add')
   Invoke-Checked dart @('run', 'tool/freebusy_work_smoke.dart')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--information')
@@ -133,7 +137,9 @@ try {
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--cutoff-lifecycle')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--refresh')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--recurring-refresh')
+  Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--instance-refresh')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--counter')
+  Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--accept-instance-counter')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--organizer-add')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--replies')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--replies', '--recurring')

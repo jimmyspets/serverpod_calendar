@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
     as cal;
 
+import 'invitation_timing_label.dart';
+
 class EventRefreshScreen extends StatefulWidget {
   const EventRefreshScreen({
     super.key,
@@ -115,6 +117,10 @@ class _EventRefreshScreenState extends State<EventRefreshScreen> {
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (entry.originalStart case final original?)
+                  Text(
+                    'Original occurrence ${invitationTimingLabel(original)}',
+                  ),
                 for (final comment in entry.comments) Text(comment),
                 if (entry.dismissedAt != null) const Text('Dismissed'),
                 if (entry.resendState != null)
@@ -128,7 +134,11 @@ class _EventRefreshScreenState extends State<EventRefreshScreen> {
                         onPressed: _busy || _page?.publicationId == null
                             ? null
                             : () => _resend(entry),
-                        child: const Text('Resend published invitation'),
+                        child: Text(
+                          entry.originalStart == null
+                              ? 'Resend published invitation'
+                              : 'Resend published occurrence',
+                        ),
                       ),
                       TextButton(
                         key: ValueKey('refresh-dismiss-${entry.requestId}'),

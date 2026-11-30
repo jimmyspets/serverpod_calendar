@@ -148,6 +148,8 @@ class _AttendeeCounterScreenState extends State<AttendeeCounterScreen> {
         children: [
           if (timing != null)
             Text('Current invitation ${invitationTimingLabel(timing)}'),
+          if (_invitation?.originalStart case final original?)
+            Text('Original occurrence ${invitationTimingLabel(original)}'),
           if (_busy) const LinearProgressIndicator(),
           if (_error case final error?) Text(error),
           if (canPropose || _pending != null) ...[

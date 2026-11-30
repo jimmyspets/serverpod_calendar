@@ -132,6 +132,7 @@ The scoped VEVENT REFRESH profile exercises attendee origination,
 authorized organizer resend and REQUEST intake through synthetic host
 transport. Compatibility testing with external scheduling clients remains
 pending. [Recurring master profile and evidence](recurring-master-refresh.md)
+[Single-occurrence profile and evidence](single-occurrence-refresh.md)
 
 The synthetic recipient ADD workflow covers one inherited extra
 occurrence on an adopted recurring invitation. Fresh and upgraded
@@ -150,6 +151,7 @@ by the original attendee. The example correlates the decline through
 trusted persisted delivery metadata. External scheduling-client
 and real-provider evidence remain pending.
 [Attendee counterproposal profile and evidence](attendee-event-counterproposals.md)
+[Single-occurrence counterproposal profile and evidence](single-occurrence-counterproposals.md)
 
 Validate iTIP/iMIP methods independently from feeds with protocol fixtures, host Flutter scheduling journeys and trusted test mail adapters. Choose external scheduling client/account targets separately; the feed target list does not automatically require every listed client to implement all scheduling methods or task assignment. Record invitation/reply/update/cancellation and recurring-instance directions/results for selected targets, plus server tests for all supported methods. Include spoof/stale/duplicate messages, MIME variants/mismatches, provider retries and crash recovery.
 

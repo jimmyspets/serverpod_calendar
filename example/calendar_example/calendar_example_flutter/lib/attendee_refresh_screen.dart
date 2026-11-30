@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
     as cal;
 
+import 'invitation_timing_label.dart';
+
 class AttendeeRefreshScreen extends StatefulWidget {
   const AttendeeRefreshScreen({
     super.key,
@@ -96,6 +98,8 @@ class _AttendeeRefreshScreenState extends State<AttendeeRefreshScreen> {
         children: [
           if (_invitation case final invitation?)
             Text('Organizer ${invitation.organizer}'),
+          if (_invitation?.originalStart case final original?)
+            Text('Original occurrence ${invitationTimingLabel(original)}'),
           if (_busy) const LinearProgressIndicator(),
           if (_error case final error?) Text(error),
           if (state != null)

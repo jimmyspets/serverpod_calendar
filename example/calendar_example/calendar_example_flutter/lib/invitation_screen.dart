@@ -341,9 +341,12 @@ class _InvitationScreenState extends State<InvitationScreen> {
                     ),
                   Wrap(
                     children: [
-                      if (entry.originalStart == null &&
+                      if (!entry.isThisAndFuture &&
                           {
                             cal.CalendarInvitationSourceKind.request,
+                            cal
+                                .CalendarInvitationSourceKind
+                                .instanceCancellation,
                             cal
                                 .CalendarInvitationSourceKind
                                 .meetingCancellation,
@@ -360,9 +363,14 @@ class _InvitationScreenState extends State<InvitationScreen> {
                                     ),
                                   ),
                                 ),
-                          child: const Text('Request current invitation'),
+                          child: Text(
+                            entry.originalStart == null
+                                ? 'Request current invitation'
+                                : 'Request current occurrence invitation',
+                          ),
                         ),
-                      if (!entry.recurring && entry.originalStart == null)
+                      if (!entry.recurring ||
+                          entry.originalStart != null && !entry.isThisAndFuture)
                         TextButton(
                           key: ValueKey('invitation-counter-${entry.id}'),
                           onPressed: _busy

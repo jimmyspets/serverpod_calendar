@@ -435,10 +435,7 @@ class _EventSchedulingScreenState extends State<EventSchedulingScreen> {
       appBar: AppBar(
         title: const Text('Meeting invitations'),
         actions: [
-          if (eligible &&
-              _status?.publicationId != null &&
-              _event.recurrence == null &&
-              (_event.periods?.isEmpty ?? true))
+          if (eligible && _status?.publicationId != null)
             TextButton(
               key: const Key('scheduling-counter-proposals'),
               onPressed: locked

@@ -73,6 +73,20 @@ void main() {
       expect(parsed.source.body, utf8.encode(payload));
       expect(parsed.eventMessage!.events.single.isOverride, isTrue);
       expect(parsed.eventMessage!.events.single.isThisAndFuture, isFalse);
+      final refresh = payload
+          .replaceFirst('METHOD:REPLY', 'METHOD:REFRESH')
+          .replaceFirst('ATTENDEE;PARTSTAT=ACCEPTED:', 'ATTENDEE:');
+      final refreshMime = composeSyntheticInvitationResponseMime(
+        input(payload: refresh),
+        requireProtection: false,
+        refresh: true,
+      );
+      final parsedRefresh = parseHostImipMime(
+        ascii.encode(refreshMime),
+        outerProtection: ImipProtection.none,
+      );
+      expect(parsedRefresh.source.body, utf8.encode(refresh));
+      expect(parsedRefresh.eventMessage!.events.single.isOverride, isTrue);
     });
   }
   test('range response and unrelated zones reject explicitly', () {

@@ -1,6 +1,8 @@
 # ADR 0197: Explicit single-occurrence VEVENT REFRESH
 
-Status: **Proposed. Explicit maintainer approval is required before implementation.**
+Status: **Accepted by explicit maintainer agreement on 2026-11-29. Scoped runtime implemented.**
+
+See the [implementation and validation guide](../single-occurrence-refresh.md).
 
 ## Context
 

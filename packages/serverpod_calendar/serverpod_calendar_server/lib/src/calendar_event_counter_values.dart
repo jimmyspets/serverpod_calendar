@@ -9,12 +9,15 @@ typedef _CounterBasis = ({
   CalendarSchedulingMeetingRecord meeting,
   CalendarSchedulingPublicationRecord publication,
   _SchedulingCheckpoint checkpoint,
+  IcalendarSchedulingMessage published,
+  CalendarEventTiming? original,
 });
 
 IcalendarSchedulingMessage _counterParse(
   List<int> bytes,
-  IcalendarSchedulingMethod method,
-) {
+  IcalendarSchedulingMethod method, {
+  bool allowInstance = false,
+}) {
   if (bytes.length > _counterMaxBytes) {
     throw _failure(CalendarFailureCode.limitExceeded);
   }
@@ -26,12 +29,20 @@ IcalendarSchedulingMessage _counterParse(
   );
   if (message.method != method ||
       message.events.length != 1 ||
-      message.events.single.isOverride ||
+      message.events.single.isThisAndFuture ||
+      !allowInstance && message.events.single.isOverride ||
       message.events.single.recurrence != null) {
     throw _failure(CalendarFailureCode.validation);
   }
   return message;
 }
+
+IcalendarSyntaxProperty? _counterOriginalProperty(
+  IcalendarSchedulingEvent component,
+) => component.source.entries
+    .whereType<IcalendarSyntaxProperty>()
+    .where((property) => property.canonicalName == 'RECURRENCE-ID')
+    .singleOrNull;
 
 CalendarEventTiming _counterTiming(IcalendarSchedulingEvent source) {
   final date = source.startDate;
@@ -71,7 +82,7 @@ void _counterCheckSource(
   _CounterBasis basis,
   String attendee,
 ) {
-  final published = basis.checkpoint.message.events.single;
+  final published = basis.published.events.single;
   final proposed = input.events.single;
   if (input.uid != basis.publication.protocolUid ||
       proposed.participants.organizer?.address !=
@@ -86,10 +97,12 @@ void _counterCheckSource(
       )) {
     throw _failure(CalendarFailureCode.accessDenied);
   }
-  if ((proposed.sequence ?? 0) != basis.publication.sequence ||
+  if (!_replySamePoint(_replyOriginal(proposed), basis.original) ||
+      (proposed.sequence ?? 0) != (published.sequence ?? 0) ||
       proposed.participants.organizer?.sentBy != null ||
       proposed.participants.attendees.any(
         (p) =>
+            basis.original != null && p.address != attendee ||
             p.sentBy != null ||
             p.delegatedFrom.isNotEmpty ||
             p.delegatedTo.isNotEmpty ||
@@ -98,7 +111,9 @@ void _counterCheckSource(
     throw _failure(CalendarFailureCode.validation);
   }
   final timing = _counterTiming(proposed);
-  final currentTiming = basis.checkpoint.outgoing.content.timing;
+  final currentTiming = basis.original == null
+      ? basis.checkpoint.outgoing.content.timing
+      : _counterTiming(published);
   if (timing.kind != currentTiming.kind ||
       timing.zoneId != currentTiming.zoneId ||
       jsonEncode(timing.toJson()) == jsonEncode(currentTiming.toJson())) {
@@ -119,6 +134,7 @@ void _counterCheckSource(
       'DTSTART',
       'DTEND',
       'DURATION',
+      'RECURRENCE-ID',
       'COMMENT',
     }.contains(entry.canonicalName)) {
       continue;
@@ -152,6 +168,18 @@ String _counterDeclinePayload(
   String attendee,
   DateTime stamp,
 ) => _schedulingValue(() {
+  final published = basis.published.events.single;
+  final event = IcalendarSyntaxComponent('VEVENT', [
+    IcalendarSyntaxProperty(
+      'UID',
+      encodeIcalendarText(basis.publication.protocolUid),
+    ),
+    IcalendarSyntaxProperty('DTSTAMP', EventComponentWriter().utc(stamp)),
+    IcalendarSyntaxProperty('SEQUENCE', (published.sequence ?? 0).toString()),
+    IcalendarSyntaxProperty('ORGANIZER', basis.meeting.organizerAddress),
+    IcalendarSyntaxProperty('ATTENDEE', attendee),
+    ?_counterOriginalProperty(published),
+  ]);
   final document = IcalendarSyntaxDocument([
     IcalendarSyntaxComponent('VCALENDAR', [
       IcalendarSyntaxProperty('VERSION', '2.0'),
@@ -160,25 +188,18 @@ String _counterDeclinePayload(
         '-//Serverpod Calendar//Decline Counter//EN',
       ),
       IcalendarSyntaxProperty('METHOD', 'DECLINECOUNTER'),
-      IcalendarSyntaxComponent('VEVENT', [
-        IcalendarSyntaxProperty(
-          'UID',
-          encodeIcalendarText(basis.publication.protocolUid),
-        ),
-        IcalendarSyntaxProperty('DTSTAMP', EventComponentWriter().utc(stamp)),
-        IcalendarSyntaxProperty(
-          'SEQUENCE',
-          basis.publication.sequence.toString(),
-        ),
-        IcalendarSyntaxProperty('ORGANIZER', basis.meeting.organizerAddress),
-        IcalendarSyntaxProperty('ATTENDEE', attendee),
-      ]),
+      ..._refreshZones(basis.published, event),
+      event,
     ]),
   ]);
   final bytes = serializeIcalendarSyntax(
     document,
     limits: const IcalendarSyntaxLimits(maxBytes: _counterMaxBytes),
   );
-  _counterParse(bytes, IcalendarSchedulingMethod.declineCounter);
+  _counterParse(
+    bytes,
+    IcalendarSchedulingMethod.declineCounter,
+    allowInstance: basis.original != null,
+  );
   return utf8.decode(bytes);
 });

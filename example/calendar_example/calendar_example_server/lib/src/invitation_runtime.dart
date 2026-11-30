@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_auth_idp_server/core.dart';
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
@@ -39,7 +40,7 @@ final class DemoInvitationHost implements CalendarInvitationHost {
         delivery.originReference.startsWith('synthetic-published:') &&
         message.method == IcalendarSchedulingMethod.request &&
         message.events.length == 1 &&
-        !message.events.single.isOverride) {
+        !message.events.single.isThisAndFuture) {
       final deliveryId = UuidValue.fromString(delivery.deliveryKey);
       final record = await CalendarSchedulingDeliveryRecord.db.findFirstRow(
         session,
@@ -58,6 +59,12 @@ final class DemoInvitationHost implements CalendarInvitationHost {
       final organizer = message.events.single.participants.organizer?.address;
       final organizerId = organizer == null ? null : demoOrganizerId(organizer);
       final scope = record?.scopeKey ?? resend?.scopeKey;
+      final payload = resend?.instancePayload ?? publication?.payload;
+      final timingPublication =
+          record != null &&
+          publication != null &&
+          (jsonDecode(publication.snapshot) as Map)['kind'] ==
+              CalendarSchedulingPublicationKind.occurrenceTimingUpdate.name;
       if (publication != null &&
           organizerId != null &&
           scope == 'demo:user:$organizerId' &&
@@ -69,7 +76,13 @@ final class DemoInvitationHost implements CalendarInvitationHost {
           (resend == null ||
               resend.payloadDigest == publication.payloadDigest) &&
           publication.protocolUid == message.uid &&
-          publication.payload == utf8.decode(delivery.bytes) &&
+          message.events.single.isOverride ==
+              (resend?.instancePayload != null || timingPublication) &&
+          (resend?.instancePayload == null
+              ? resend?.instancePayloadDigest == null
+              : resend!.instancePayloadDigest ==
+                    sha256.convert(delivery.bytes).toString()) &&
+          payload == utf8.decode(delivery.bytes) &&
           delivery.originReference == 'synthetic-published:${publication.id}') {
         return recipient;
       }
@@ -166,7 +179,7 @@ final class DemoInvitationHost implements CalendarInvitationHost {
       final nativeFixture =
           {'development', 'test'}.contains(session.serverpod.runMode) &&
           message?.method == IcalendarSchedulingMethod.request &&
-          message?.events.singleOrNull?.isOverride == false &&
+          message?.events.singleOrNull?.isThisAndFuture == false &&
           nativeOrganizer != null &&
           demoOrganizerId(nativeOrganizer) != null &&
           message!.events.single.participants.attendees.any(

@@ -119,6 +119,8 @@ void main() {
       String key, {
       String? origin,
       String comment = 'Latest copy please',
+      String? recurrenceId,
+      String? zone,
     }) => CalendarRefreshDelivery(
       scopeKey: 'test:alice',
       eventId: eventId,
@@ -132,11 +134,20 @@ void main() {
             'VERSION:2.0',
             'PRODID:-//Synthetic refresh//EN',
             'METHOD:REFRESH',
+            if (zone != null)
+              utf8
+                  .decode(
+                    serializeIcalendarSyntax(
+                      IcalendarSyntaxDocument([createIcalendarTimeZone(zone)]),
+                    ),
+                  )
+                  .trimRight(),
             'BEGIN:VEVENT',
             'UID:${publication.protocolUid}',
             'DTSTAMP:20261128T100000Z',
             'ORGANIZER:mailto:alice@example.invalid',
             'ATTENDEE:$recipient',
+            ?recurrenceId,
             'COMMENT:$comment',
             'END:VEVENT',
             'END:VCALENDAR',
@@ -453,6 +464,300 @@ void main() {
         CalendarSchedulingDeliveryState.blocked,
       );
     });
+
+    for (final kind in [
+      CalendarEventTimeKind.date,
+      CalendarEventTimeKind.utc,
+      CalendarEventTimeKind.zoned,
+    ]) {
+      test(
+        'one adopted ${kind.name} original recovers its exact moved REQUEST and waits for Apply',
+        () async {
+          const uuid = Uuid();
+          final date = kind == CalendarEventTimeKind.date;
+          final zone = kind == CalendarEventTimeKind.zoned
+              ? 'Europe/Stockholm'
+              : null;
+          final duration = date
+              ? CalendarEventDuration(days: 1)
+              : CalendarEventDuration(hours: 1);
+          final attendee = builder
+              .copyWith(
+                authentication: AuthenticationOverride.authenticationInfo(
+                  'bob',
+                  {},
+                ),
+              )
+              .build();
+          final attendeeService = CalendarModule.service(attendee);
+          final calendar = (await service.create(
+            createInput('Detached source'),
+          ))!;
+          final start = CalendarEventTiming(
+            kind: kind,
+            zoneId: zone,
+            start: CalendarEventCivil(
+              year: 2030,
+              month: 1,
+              day: 1,
+              hour: date ? 0 : 9,
+            ),
+          );
+          final original = start.copyWith(start: start.start.copyWith(day: 2));
+          final recurring = CalendarEventContent(
+            summary: 'Series discussion',
+            timing: start.copyWith(duration: duration),
+            recurrence: CalendarEventRecurrence(
+              inclusions: [],
+              exclusions: [],
+              rule: const CalendarEventRule(
+                frequency: CalendarEventFrequency.daily,
+                count: 4,
+                byDay: [],
+                byMonthDay: [],
+                byYearDay: [],
+                byWeekNo: [],
+                byMonth: [],
+                byHour: [],
+                byMinute: [],
+                bySetPosition: [],
+              ),
+            ),
+          );
+          eventId = (await service.createEvent(
+            CalendarEventCreateRequest(
+              calendarId: calendar.calendarId,
+              content: recurring,
+            ),
+          ))!.eventId;
+          Future<void> publish(int revision) async {
+            final receipt = await service.saveAndNotify(
+              CalendarSchedulingSaveRequest(
+                eventId: eventId,
+                expectedRevision: revision,
+                commandId: uuid.v4obj(),
+                content: recurring,
+                recipients: [recipient],
+              ),
+            );
+            publication = (await CalendarSchedulingPublicationRecord.db
+                .findById(
+                  session,
+                  receipt.publicationId,
+                ))!;
+            await CalendarModule.runSchedulingMaintenance(session);
+          }
+
+          Future<void> moveAndPublish(int hour) async {
+            final revision = (await service.getEvent(
+              eventId,
+              CalendarEventFieldGroup.values,
+            )).revision;
+            await service.changeOccurrence(
+              CalendarEventOccurrenceChange(
+                eventId: eventId,
+                expectedRevision: revision,
+                originalStart: original,
+                action: CalendarEventOccurrenceAction.replaceSingleTiming,
+                replacement: original.copyWith(
+                  start: date
+                      ? original.start.copyWith(day: hour)
+                      : original.start.copyWith(hour: hour),
+                  duration: duration,
+                ),
+              ),
+            );
+            await publish(revision + 1);
+          }
+
+          Future<CalendarInvitationReceipt> receive(
+            String key,
+            String payload,
+          ) => CalendarModule.receiveSchedulingInvitation(
+            attendee,
+            CalendarInvitationDelivery(
+              namespace: 'synthetic-loopback',
+              deliveryKey: key,
+              originReference: 'verified-alice',
+              bytes: Uint8List.fromList(utf8.encode(payload)),
+            ),
+          );
+          await publish(1);
+          final master = await receive('instance-master', publication.payload);
+          final destination = (await attendeeService.create(
+            createInput('Occurrence destination'),
+          ))!;
+          final link = await attendeeService.adoptInvitation(
+            CalendarInvitationAdoptionRequest(
+              invitationId: master.entryId,
+              expectedRevision: master.entryRevision,
+              sourceId: master.sourceId,
+              calendarId: destination.calendarId,
+              expectedCalendarRevision: destination.revision,
+            ),
+          );
+          await moveAndPublish(11);
+          String rid(int day) => date
+              ? 'RECURRENCE-ID;VALUE=DATE:2030010$day'
+              : zone == null
+              ? 'RECURRENCE-ID:2030010${day}T090000Z'
+              : 'RECURRENCE-ID;TZID=$zone:2030010${day}T090000';
+          await expectLater(
+            CalendarModule.receiveEventRefresh(session, input('whole-bundle')),
+            failure(CalendarFailureCode.accessDenied),
+          );
+          await expectLater(
+            CalendarModule.receiveEventRefresh(
+              session,
+              input('generated', recurrenceId: rid(3), zone: zone),
+            ),
+            failure(CalendarFailureCode.accessDenied),
+          );
+          await expectLater(
+            CalendarModule.receiveEventRefresh(
+              session,
+              input(
+                'range',
+                recurrenceId: rid(2).replaceFirst(':', ';RANGE=THISANDFUTURE:'),
+                zone: zone,
+              ),
+            ),
+            failure(CalendarFailureCode.validation),
+          );
+          final initial = await CalendarModule.receiveEventRefresh(
+            session,
+            input('initial-detached', recurrenceId: rid(2), zone: zone),
+          );
+          final initialResend = await service.resendEventRefresh(
+            command(initial),
+          );
+          await CalendarModule.runSchedulingMaintenance(session);
+          expect(
+            transport.submissions.last.deliveryKey,
+            initialResend.resendId,
+          );
+          final instance = await receive(
+            'instance-first',
+            transport.submissions.last.payload,
+          );
+          expect(instance.entryId, isNot(master.entryId));
+          expect(
+            (await attendeeService.attendeeRefresh(master.entryId)).canRequest,
+            isFalse,
+          );
+          expect(
+            (await attendeeService.attendeeRefresh(instance.entryId))
+                .canRequest,
+            isTrue,
+          );
+          final outgoingCommand = CalendarAttendeeRefreshCommand(
+            invitationId: instance.entryId,
+            expectedInvitationRevision: instance.entryRevision,
+            commandId: uuid.v4obj(),
+          );
+          final queued = await attendeeService.requestAttendeeRefresh(
+            outgoingCommand,
+          );
+          await CalendarModule.runInvitationResponseMaintenance(session);
+          final outgoing = attendeeTransport.submissions.single;
+          expect(outgoing.deliveryKey, queued.deliveryId);
+          expect(outgoing.payload, contains(rid(2)));
+          final requested = parseIcalendarSchedulingMessage(
+            utf8.encode(outgoing.payload),
+          );
+          expect(requested.events.single.startDate, isNull);
+          expect(requested.events.single.startTime, isNull);
+          await moveAndPublish(13);
+          final refreshId = await CalendarModule.receiveEventRefresh(
+            session,
+            CalendarRefreshDelivery(
+              scopeKey: 'test:alice',
+              eventId: eventId,
+              namespace: 'synthetic-loopback',
+              deliveryKey: outgoing.deliveryKey.toString(),
+              originReference: 'verified:$recipient',
+              bytes: Uint8List.fromList(utf8.encode(outgoing.payload)),
+            ),
+          );
+          final page = await service.listEventRefresh(eventId, 8, null);
+          final review = page.entries.singleWhere(
+            (entry) => entry.requestId == refreshId,
+          );
+          expect(review.originalStart?.toJson(), original.toJson());
+          expect(page.publicationId, publication.id);
+          final resend = command(refreshId);
+          final receipt = await service.resendEventRefresh(resend);
+          await CalendarModule.runSchedulingMaintenance(session);
+          final delivery = transport.submissions.last;
+          expect(delivery.deliveryKey, receipt.resendId);
+          expect(
+            delivery.payload,
+            contains(
+              date
+                  ? 'DTSTART;VALUE=DATE:20300113'
+                  : zone == null
+                  ? 'DTSTART:20300102T130000Z'
+                  : 'DTSTART;TZID=$zone:20300102T130000',
+            ),
+          );
+          final full = parseIcalendarSchedulingMessage(
+            utf8.encode(publication.payload),
+          );
+          final detached = parseIcalendarSchedulingMessage(
+            utf8.encode(delivery.payload),
+          );
+          expect(detached.timeZones.keys, zone == null ? isEmpty : [zone]);
+          expect(
+            serializeIcalendarSyntax(
+              IcalendarSyntaxDocument([detached.events.single.source]),
+            ),
+            serializeIcalendarSyntax(
+              IcalendarSyntaxDocument([
+                full.events.singleWhere((event) => event.isOverride).source,
+              ]),
+            ),
+          );
+          expect(
+            detached.events.single.stamp,
+            full.events.singleWhere((event) => event.isOverride).stamp,
+          );
+          expect(
+            detached.events.single.sequence,
+            full.events.singleWhere((event) => event.isOverride).sequence,
+          );
+          expect((await service.resendEventRefresh(resend)).unchanged, isTrue);
+          final returned = await receive('instance-current', delivery.payload);
+          expect(returned.entryId, instance.entryId);
+          expect(
+            (await attendeeService.requestAttendeeRefresh(outgoingCommand))
+                .unchanged,
+            isTrue,
+          );
+          final view = await attendeeService.invitationOccurrenceApplication(
+            instance.entryId,
+          );
+          expect(view.eventRevision, link.eventRevision);
+          expect(view.canApply, isTrue);
+          await attendeeService.applyInvitationOccurrenceUpdate(
+            CalendarInvitationOccurrenceApplyRequest(
+              invitationId: view.invitationId,
+              sourceId: view.incomingSourceId!,
+              linkId: view.linkId,
+              expectedInvitationRevision: view.invitationRevision,
+              expectedEventRevision: view.eventRevision,
+              expectedCalendarRevision: view.calendarRevision,
+              expectedApplicationRevision: view.applicationRevision,
+              expectedOccurrenceRevision: view.occurrenceRevision,
+            ),
+          );
+          final applied = await attendeeService.invitationOccurrenceApplication(
+            instance.entryId,
+          );
+          final appliedStart = applied.currentOccurrence?.timing.start;
+          expect(date ? appliedStart?.day : appliedStart?.hour, 13);
+        },
+      );
+    }
 
     test('intake is idempotent and explicit resend preserves bytes, recipients and generation', () async {
       final delivery = input('one');

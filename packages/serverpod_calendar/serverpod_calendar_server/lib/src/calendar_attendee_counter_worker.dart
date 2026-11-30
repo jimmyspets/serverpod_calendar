@@ -179,9 +179,10 @@ final class _AttendeeCounterWorker {
         calendarAddress: row.attendeeAddress,
       );
       final entry = await service._invEntry(row.entryId, recipient, tx);
-      service._arProfile(entry);
+      service._acProfile(entry);
       if (entry.currentSourceId != row.sourceId ||
-          entry.kind != CalendarInvitationSourceKind.request) {
+          entry.kind != CalendarInvitationSourceKind.request ||
+          !await service._arCurrentEligible(entry, recipient, tx)) {
         await _closeAttempt(row, now, tx, 'withdrawn');
         await _save(
           row,

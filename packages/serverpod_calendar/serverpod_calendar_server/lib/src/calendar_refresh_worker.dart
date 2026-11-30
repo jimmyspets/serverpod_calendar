@@ -191,8 +191,7 @@ final class _RefreshWorker {
       final publication = (await service._latest(actual, tx))!;
       if (request.attendeeAddress != row.recipientAddress ||
           publication.payloadDigest != row.payloadDigest ||
-          event.data.content.status == CalendarEventStatus.cancelled ||
-          utf8.encode(publication.payload).length > options.maxPayloadBytes) {
+          event.data.content.status == CalendarEventStatus.cancelled) {
         throw _failure(CalendarFailureCode.accessDenied);
       }
       final checkpoint = service._refreshPublished(
@@ -201,7 +200,18 @@ final class _RefreshWorker {
         publication,
         row.recipientAddress,
         allowRecurring: true,
+        original: request.originalStart,
       );
+      final candidate = service._refreshCandidate(
+        publication,
+        checkpoint,
+        request.originalStart,
+        row.recipientAddress,
+        retained: row,
+      );
+      if (utf8.encode(candidate.payload).length > options.maxPayloadBytes) {
+        throw _failure(CalendarFailureCode.accessDenied);
+      }
       final route = CalendarSchedulingRoute(row.recipientAddress, row.routeRef);
       final authority = _schedulingAuthority(
         CalendarSchedulingAuthority(
@@ -216,6 +226,7 @@ final class _RefreshWorker {
         publication,
         checkpoint,
         authority,
+        candidate: candidate,
       );
       await service._refreshHostDecision(
         () => service._refresh.authorizeResend(
@@ -232,7 +243,7 @@ final class _RefreshWorker {
         scopeKey: row.scopeKey,
         organizerAddress: meeting.organizerAddress,
         recipient: route,
-        payload: publication.payload,
+        payload: candidate.payload,
       );
     } on CalendarException catch (error) {
       final retryable = error.code == CalendarFailureCode.unavailable;

@@ -72,7 +72,9 @@ String composeSyntheticInvitationResponseMime(
     final event = message.events.single;
     final zone = counter ? event.startTime?.zoneId : event.originalTime?.zoneId;
     if (event.isThisAndFuture ||
-        (refresh || counter) && event.isOverride ||
+        counter &&
+            event.isOverride &&
+            event.originalTime?.zoneId != event.startTime?.zoneId ||
         counter && event.recurrence != null ||
         message.timeZones.length != (zone == null ? 0 : 1) ||
         zone != null && !message.timeZones.containsKey(zone)) {
@@ -124,13 +126,20 @@ String composeSyntheticInvitationResponseMime(
                           'DTSTART',
                           'DTEND',
                           'DURATION',
+                          'RECURRENCE-ID',
                           'SUMMARY',
                           'ORGANIZER',
                           'ATTENDEE',
                           'COMMENT',
                         }
                       : refresh
-                      ? {'UID', 'DTSTAMP', 'ORGANIZER', 'ATTENDEE'}
+                      ? {
+                          'UID',
+                          'DTSTAMP',
+                          'RECURRENCE-ID',
+                          'ORGANIZER',
+                          'ATTENDEE',
+                        }
                       : {
                           'UID',
                           'DTSTAMP',
@@ -141,28 +150,26 @@ String composeSyntheticInvitationResponseMime(
                         })
                   .contains(field.canonicalName) ||
               field.parameters.any(
-                (p) =>
-                    refresh ||
-                    (counter
-                        ? switch (field.canonicalName) {
-                            'DTSTART' || 'DTEND' => !{
-                              'VALUE',
-                              'TZID',
-                            }.contains(p.canonicalName),
-                            'SUMMARY' => !{
-                              'LANGUAGE',
-                              'ALTREP',
-                            }.contains(p.canonicalName),
-                            _ => true,
-                          }
-                        : switch (field.canonicalName) {
-                            'ATTENDEE' => p.canonicalName != 'PARTSTAT',
-                            'RECURRENCE-ID' => !{
-                              'VALUE',
-                              'TZID',
-                            }.contains(p.canonicalName),
-                            _ => true,
-                          }),
+                (p) => (counter
+                    ? switch (field.canonicalName) {
+                        'DTSTART' || 'DTEND' || 'RECURRENCE-ID' => !{
+                          'VALUE',
+                          'TZID',
+                        }.contains(p.canonicalName),
+                        'SUMMARY' => !{
+                          'LANGUAGE',
+                          'ALTREP',
+                        }.contains(p.canonicalName),
+                        _ => true,
+                      }
+                    : switch (field.canonicalName) {
+                        'ATTENDEE' => refresh || p.canonicalName != 'PARTSTAT',
+                        'RECURRENCE-ID' => !{
+                          'VALUE',
+                          'TZID',
+                        }.contains(p.canonicalName),
+                        _ => true,
+                      }),
               )) {
             throw const SyntheticSchedulingMimeException(
               SyntheticSchedulingMimeError.profile,

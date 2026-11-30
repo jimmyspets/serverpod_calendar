@@ -159,10 +159,10 @@ final class _AttendeeRefreshWorker {
         calendarAddress: row.attendeeAddress,
       );
       final entry = await service._invEntry(row.entryId, recipient, tx);
-      service._arProfile(entry, allowRecurring: true);
+      service._arProfile(entry, allowRecurring: true, allowInstance: true);
       if (entry.currentSourceId != row.sourceId ||
           entry.kind != CalendarInvitationSourceKind.request ||
-          !await service._arCurrentPlain(entry, recipient, tx)) {
+          !await service._arCurrentEligible(entry, recipient, tx)) {
         await _closeAttempt(row, now, tx, 'withdrawn');
         await _save(
           row,

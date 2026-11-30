@@ -39,9 +39,15 @@ extension CalendarEventCounterOperations on CalendarService {
     Transaction tx, {
     UuidValue? publicationId,
     _Event? current,
+    CalendarEventTiming? original,
   }) async {
     final event = current ?? await _eventInScope(scope, eventId, tx);
-    final meeting = await _refreshMeeting(event, scope, tx);
+    final meeting = await _refreshMeeting(
+      event,
+      scope,
+      tx,
+      allowRecurring: original != null,
+    );
     final publication = publicationId == null
         ? await _latest(meeting, tx)
         : await CalendarSchedulingPublicationRecord.db.findById(
@@ -50,12 +56,27 @@ extension CalendarEventCounterOperations on CalendarService {
             transaction: tx,
           );
     if (publication == null) throw _failure(CalendarFailureCode.unavailable);
-    final checkpoint = _refreshPublished(event, meeting, publication, attendee);
+    final checkpoint = _refreshPublished(
+      event,
+      meeting,
+      publication,
+      attendee,
+      original: original,
+    );
     return (
       event: event,
       meeting: meeting,
       publication: publication,
       checkpoint: checkpoint,
+      published: original == null
+          ? checkpoint.message
+          : _refreshCandidate(
+              publication,
+              checkpoint,
+              original,
+              attendee,
+            ).message,
+      original: original,
     );
   }
 
@@ -78,7 +99,7 @@ extension CalendarEventCounterOperations on CalendarService {
     operation: operation,
     scopeKey: basis.meeting.scopeKey,
     current: basis.event.snapshot,
-    published: basis.checkpoint.message,
+    published: basis.published,
     publicationId: basis.publication.id!,
     generation: basis.publication.generation,
     attendeeAddress: attendee,
@@ -110,9 +131,12 @@ extension CalendarEventCounterOperations on CalendarService {
     final parsed = _counterParse(
       utf8.encode(row.source),
       IcalendarSchedulingMethod.counter,
+      allowInstance: row.originalStart != null,
     );
     final source = parsed.events.single;
-    if (source.stamp != row.sourceStamp ||
+    if (!_replySamePoint(row.originalStart, basis.original) ||
+        !_replySamePoint(_replyOriginal(source), row.originalStart) ||
+        source.stamp != row.sourceStamp ||
         source.sequence != row.sourceSequence ||
         jsonEncode(_counterTiming(source).toJson()) !=
             jsonEncode(row.timing.toJson())) {
@@ -126,6 +150,11 @@ extension CalendarEventCounterOperations on CalendarService {
       basis.meeting.latestPublicationId == basis.publication.id &&
       basis.meeting.generation == basis.publication.generation &&
       basis.event.data.content.status != CalendarEventStatus.cancelled;
+
+  Future<bool> _counterEligible(_CounterBasis basis, Transaction tx) async =>
+      _counterCurrent(basis) &&
+      (basis.original == null ||
+          await _activeOrganizerAdd(basis.meeting, tx) == null);
 
   bool _counterClean(_CounterBasis basis) =>
       _schedulingCanonicalKey(basis.checkpoint.canonical) ==
@@ -147,6 +176,7 @@ extension CalendarEventCounterOperations on CalendarService {
     final parsed = _counterParse(
       delivery.bytes,
       IcalendarSchedulingMethod.counter,
+      allowInstance: true,
     );
     final normalized = utf8.decode(
       _schedulingValue(
@@ -157,6 +187,7 @@ extension CalendarEventCounterOperations on CalendarService {
       ),
     );
     final source = parsed.events.single;
+    final original = _replyOriginal(source);
     final digest = _schedulingDigest(normalized);
     Future<String> resolve() => _bounded(
       () => _counters.host.resolveAttendee(_session, delivery, parsed),
@@ -196,6 +227,7 @@ extension CalendarEventCounterOperations on CalendarService {
         attendee,
         tx,
         publicationId: retained?.publicationId,
+        original: original,
       );
       _counterCheckSource(parsed, basis, attendee);
       if (retained != null) _counterStored(retained, basis);
@@ -226,7 +258,7 @@ extension CalendarEventCounterOperations on CalendarService {
         );
         return retained.id!;
       }
-      if (!_counterCurrent(basis)) {
+      if (!await _counterEligible(basis, tx)) {
         throw _failure(CalendarFailureCode.dependencyConflict);
       }
       final now = await _revisionTime(tx);
@@ -262,6 +294,7 @@ extension CalendarEventCounterOperations on CalendarService {
               sourceDigest: digest,
               sourceSequence: source.sequence,
               sourceStamp: source.stamp,
+              originalStart: original,
               timing: _counterTiming(source),
               receivedAt: now,
               expiresAt: now.add(_counterExpiry),
@@ -380,7 +413,12 @@ extension CalendarEventCounterOperations on CalendarService {
     return _transaction(actor, (tx, _) async {
       final event = await _event(actor, eventId, tx);
       await _counterNative(actor, event, tx, CalendarAuthorizationPhase.read);
-      final meeting = await _refreshMeeting(event, actor.scopeKey, tx);
+      final meeting = await _refreshMeeting(
+        event,
+        actor.scopeKey,
+        tx,
+        allowRecurring: true,
+      );
       final now = await _revisionTime(tx);
       final rows = await _counterRows(meeting, tx);
       final views = <CalendarEventCounterView>[];
@@ -392,6 +430,7 @@ extension CalendarEventCounterOperations on CalendarService {
           tx,
           publicationId: row.publicationId,
           current: event,
+          original: row.originalStart,
         );
         final message = _counterStored(row, basis);
         try {
@@ -433,7 +472,7 @@ extension CalendarEventCounterOperations on CalendarService {
             : row.disposition;
         final eligible =
             disposition == CalendarEventCounterDisposition.pending &&
-            _counterCurrent(basis);
+            await _counterEligible(basis, tx);
         views.add(
           CalendarEventCounterView(
             proposalId: row.id!,
@@ -441,11 +480,12 @@ extension CalendarEventCounterOperations on CalendarService {
             publicationId: row.publicationId,
             publicationGeneration: row.generation,
             eventRevision: event.identity.revision,
-            publishedSequence: basis.publication.sequence,
+            publishedSequence: basis.published.events.single.sequence ?? 0,
             sourceSequence: row.sourceSequence,
             sourceStamp: row.sourceStamp,
             sourceDigest: row.sourceDigest,
             attendee: row.attendeeAddress,
+            originalStart: row.originalStart,
             timing: row.timing,
             comments: message.events.single.source.entries
                 .whereType<IcalendarSyntaxProperty>()
@@ -454,7 +494,13 @@ extension CalendarEventCounterOperations on CalendarService {
                 .toList(),
             disposition: disposition,
             declineState: decline?.state,
-            canAccept: eligible && _counterClean(basis),
+            canAccept:
+                eligible &&
+                (basis.original == null
+                    ? _counterClean(basis)
+                    : (row.timing.end != null || row.timing.duration != null) &&
+                          _occurrenceCounterClean(basis) &&
+                          await _occurrenceCounterIdle(basis, tx)),
             canDecline: eligible,
             receivedAt: row.receivedAt,
           ),
@@ -472,7 +518,12 @@ extension CalendarEventCounterOperations on CalendarService {
     final actor = await _context();
     await _transaction(actor, (tx, _) async {
       final event = await _event(actor, eventId, tx);
-      final meeting = await _refreshMeeting(event, actor.scopeKey, tx);
+      final meeting = await _refreshMeeting(
+        event,
+        actor.scopeKey,
+        tx,
+        allowRecurring: true,
+      );
       final row = await _counterRow(meeting, proposalId, tx);
       final basis = await _counterBasis(
         actor.scopeKey,
@@ -481,6 +532,7 @@ extension CalendarEventCounterOperations on CalendarService {
         tx,
         publicationId: row.publicationId,
         current: event,
+        original: row.originalStart,
       );
       final message = _counterStored(row, basis);
       final context = _counterContext(
@@ -525,7 +577,12 @@ extension CalendarEventCounterOperations on CalendarService {
     return _transaction(actor, (tx, _) async {
       final event = await _event(actor, eventId, tx);
       await _counterNative(actor, event, tx, CalendarAuthorizationPhase.read);
-      final meeting = await _refreshMeeting(event, actor.scopeKey, tx);
+      final meeting = await _refreshMeeting(
+        event,
+        actor.scopeKey,
+        tx,
+        allowRecurring: true,
+      );
       final row = await _counterRow(meeting, proposalId, tx);
       final basis = await _counterBasis(
         actor.scopeKey,
@@ -534,6 +591,7 @@ extension CalendarEventCounterOperations on CalendarService {
         tx,
         publicationId: row.publicationId,
         current: event,
+        original: row.originalStart,
       );
       final source = _counterStored(row, basis);
       await _counterAuthorize(
@@ -646,7 +704,12 @@ extension CalendarEventCounterOperations on CalendarService {
     final criteria = _schedulingDigest(jsonEncode(command.toJson()));
     return _transaction(actor, (tx, scope) async {
       final event = await _event(actor, command.eventId, tx);
-      final meeting = await _refreshMeeting(event, actor.scopeKey, tx);
+      final meeting = await _refreshMeeting(
+        event,
+        actor.scopeKey,
+        tx,
+        allowRecurring: true,
+      );
       final row = await _counterRow(meeting, command.proposalId, tx);
       final basis = await _counterBasis(
         actor.scopeKey,
@@ -655,6 +718,7 @@ extension CalendarEventCounterOperations on CalendarService {
         tx,
         publicationId: row.publicationId,
         current: event,
+        original: row.originalStart,
       );
       final source = _counterStored(row, basis);
       final operation = command.accept
@@ -705,6 +769,19 @@ extension CalendarEventCounterOperations on CalendarService {
             p.commandId.equals(command.commandId),
         transaction: tx,
       );
+      if (command.accept && basis.original != null) {
+        return _acceptOccurrenceCounter(
+          actor,
+          tx,
+          scope,
+          basis,
+          row,
+          prior,
+          command,
+          source,
+          criteria,
+        );
+      }
       if (prior != null) {
         if (prior.id != row.id ||
             prior.actorId != actor.principalId ||
@@ -762,7 +839,7 @@ extension CalendarEventCounterOperations on CalendarService {
           command.generation != row.generation ||
           command.sourceDigest != row.sourceDigest ||
           command.expectedEventRevision != event.identity.revision ||
-          !_counterCurrent(basis)) {
+          !await _counterEligible(basis, tx)) {
         throw _failure(CalendarFailureCode.staleRevision);
       }
       final now = await _revisionTime(tx);
@@ -855,6 +932,7 @@ extension CalendarEventCounterOperations on CalendarService {
           outgoing: _counterParse(
             utf8.encode(payload),
             IcalendarSchedulingMethod.declineCounter,
+            allowInstance: basis.original != null,
           ),
           outgoingDigest: payloadDigest,
         );
@@ -992,6 +1070,7 @@ extension CalendarEventCounterOperations on CalendarService {
       outgoing: _counterParse(
         utf8.encode(decline.payload),
         IcalendarSchedulingMethod.declineCounter,
+        allowInstance: basis.original != null,
       ),
       outgoingDigest: decline.payloadDigest,
       retry: true,

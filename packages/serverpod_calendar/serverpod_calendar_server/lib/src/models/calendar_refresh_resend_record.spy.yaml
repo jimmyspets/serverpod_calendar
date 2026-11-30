@@ -11,6 +11,8 @@ fields:
   publicationId: UuidValue, relation(parent=serverpod_calendar_scheduling_publication)
   generation: int
   payloadDigest: String
+  instancePayload: String?
+  instancePayloadDigest: String?
   recipientAddress: String
   routeRef: String
   state: CalendarSchedulingDeliveryState, default=pending

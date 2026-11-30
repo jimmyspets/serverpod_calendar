@@ -141,6 +141,29 @@ final class _SchedulingWorker {
         ? RecurrenceWorkBudget(maxWork: eventMaxCandidateWork)
         : null;
     final checkpoint = _schedulingReadCheckpoint(p, sharedWorkBudget: work);
+    if (checkpoint.kind == _occurrenceTimingKind) {
+      final proposal = await CalendarCounterProposalRecord.db.findById(
+        s._session,
+        checkpoint.counterProposalId!,
+        transaction: tx,
+      );
+      if (proposal == null ||
+          proposal.scopeKey != p.scopeKey ||
+          proposal.meetingId != p.meetingId ||
+          proposal.resultPublicationId != p.id ||
+          proposal.resultEventRevision != p.eventRevision ||
+          proposal.publicationId != checkpoint.basisRecord?.id ||
+          proposal.generation != p.generation - 1 ||
+          proposal.disposition != CalendarEventCounterDisposition.accepted ||
+          proposal.commandId != p.commandId ||
+          proposal.commandDigest != p.requestDigest ||
+          proposal.actorId != p.actorId ||
+          proposal.sourceDigest != checkpoint.counterProposalDigest ||
+          _schedulingDigest(proposal.source) != proposal.sourceDigest ||
+          !_replySamePoint(proposal.originalStart, checkpoint.target)) {
+        throw _failure(CalendarFailureCode.accessDenied);
+      }
+    }
     final published = checkpoint.outgoing;
     if (_schedulingRecurring(published.content) !=
             _schedulingRecurring(e.data.content) ||

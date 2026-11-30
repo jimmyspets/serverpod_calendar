@@ -1322,6 +1322,18 @@ void main() {
         .isNotEmpty) {
       await runRecurringRefreshJourney(tester, client);
     }
+    if (const String.fromEnvironment('INSTANCE_REFRESH_INVITATION')
+        .isNotEmpty) {
+      await runRecurringRefreshJourney(tester, client, instance: true);
+    }
+    if (const String.fromEnvironment('INSTANCE_COUNTER_INVITATION')
+        .isNotEmpty) {
+      await runInstanceCounterJourney(tester, client);
+    }
+    if (const String.fromEnvironment('ACCEPTED_INSTANCE_COUNTER_INVITATION')
+        .isNotEmpty) {
+      await runInstanceCounterJourney(tester, client, accept: true);
+    }
     await runFreeBusyExchangeJourney(tester, client);
     await runSubjectFreeBusyExportJourney(tester, client);
     await runInformationPublicationJourney(tester, client);

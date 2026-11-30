@@ -8,7 +8,12 @@ receipt. These FR-20 increments use synthetic transport. The per-method
 plan tracks the remaining reconciliation and mail scope. The ordinary
 recurring-master extension preserves the exact published recurrence.
 [Recurring REFRESH implementation](recurring-master-refresh.md)
+[Single-occurrence REFRESH implementation](single-occurrence-refresh.md)
 [RFC 5546 plan](rfc/rfc-5546.md)
+
+Single-occurrence timing proposals and correlated declines for a retained
+published detached REQUEST extend the synthetic FR-20 evidence.
+[Single-occurrence counterproposals](single-occurrence-counterproposals.md)
 
 Trusted recipient-side VEVENT ADD supports one inherited extra occurrence
 on an adopted ordinary recurring invitation. Explicit Apply preserves the

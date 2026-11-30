@@ -46,8 +46,13 @@ Future<void> main(List<String> args) async {
   final fixtures = <Map<String, dynamic>>[];
   final informationOccurrences = args.contains('--information-occurrences');
   final recurringRefresh = args.contains('--recurring-refresh');
-  final refresh = args.contains('--refresh') || recurringRefresh;
-  final counter = args.contains('--counter');
+  final instanceRefresh = args.contains('--instance-refresh');
+  final refresh =
+      args.contains('--refresh') || recurringRefresh || instanceRefresh;
+  final acceptsInstance = args.contains('--accept-instance-counter');
+  final instanceCounter =
+      args.contains('--instance-counter') || acceptsInstance;
+  final counter = args.contains('--counter') || instanceCounter;
   final organizerAdd = args.contains('--organizer-add');
   final compiled =
       informationOccurrences ||
@@ -88,7 +93,7 @@ Future<void> main(List<String> args) async {
         'SERVERPOD_API_SERVER_PORT': '$port',
         'SERVERPOD_INSIGHTS_SERVER_PORT': '${port + 1}',
         'SERVERPOD_WEB_SERVER_PORT': '${port + 2}',
-        if (counter || organizerAdd || recurringRefresh)
+        if (counter || organizerAdd || recurringRefresh || instanceRefresh)
           'CALENDAR_SCHEDULING_COUNTER_PROBE': 'true',
       },
     );
@@ -245,7 +250,8 @@ Future<void> main(List<String> args) async {
       for (final pause in ['before', 'after']) {
         final fixture = (await b.command({
           'command': 'seed',
-          'method': 'REPLY',
+          'method': instanceCounter ? 'REQUEST' : 'REPLY',
+          if (acceptsInstance) 'nativeInstanceCounter': true,
         })) as Map<String, dynamic>;
         fixtures.add(fixture);
         await drainPublication(b, fixture);
@@ -272,7 +278,13 @@ Future<void> main(List<String> args) async {
         }
 
         final after = pause == 'after';
-        final intake = {'command': 'counter', ...fixture, 'key': Uuid().v4()};
+        final intake = {
+          'command': 'counter',
+          ...fixture,
+          'key': Uuid().v4(),
+          if (instanceCounter) 'original': '20261103T090000Z',
+          if (instanceCounter) 'point': '20261103T110000Z',
+        };
         await lose('intake', intake, () async {
           if ((await inspect())['proposals'] != (after ? 1 : 0)) {
             throw StateError('COUNTER receipt became partially visible');
@@ -321,6 +333,7 @@ Future<void> main(List<String> args) async {
         await b.command({'command': 'work'});
         final recovered = await inspect(delivery);
         if (recovered['state'] != 'accepted' ||
+            recovered['instance'] != instanceCounter ||
             jsonEncode(recovered['attempts']) !=
                 jsonEncode(['uncertain', 'accepted'])) {
           throw StateError(
@@ -344,6 +357,7 @@ Future<void> main(List<String> args) async {
             )) {
           throw StateError('COUNTER decline recovery changed immutable bytes');
         }
+        if (instanceCounter && !acceptsInstance) continue;
         final second = (await b.command({
           ...intake,
           'key': Uuid().v4(),
@@ -372,13 +386,57 @@ Future<void> main(List<String> args) async {
             'COUNTER acceptance did not recover its committed REQUEST',
           );
         }
-        await drainPublication(b, {
+        final publication = {
           ...fixture,
           'publicationId': accepted['publicationId'],
+        };
+        if (!acceptsInstance) {
+          await drainPublication(b, publication);
+          continue;
+        }
+        final inspectPublication = {'command': 'inspect', ...publication};
+        await lose('request-transport', {'command': 'work'}, () async {
+          await b.command({'command': 'work'});
+          final state = (await b.command(inspectPublication)) as Map;
+          if (state['state'] != 'claimed' ||
+              (state['attempts'] as List).length != 1) {
+            throw StateError(
+              'Competing host bypassed the detached REQUEST lease',
+            );
+          }
         });
+        await Future<void>.delayed(const Duration(seconds: 7));
+        await drainPublication(b, publication);
+        final recoveredRequest = (await b.command(inspectPublication)) as Map;
+        final requestEvidence = [
+          for (final line in await File(
+            '$root/.local/scheduling-worker-acceptance.jsonl',
+          ).readAsLines())
+            if ((jsonDecode(line) as Map)['publication'] ==
+                accepted['publicationId'])
+              jsonDecode(line) as Map,
+        ];
+        if (jsonEncode(recoveredRequest['attempts']) !=
+                jsonEncode(['uncertain', 'accepted']) ||
+            requestEvidence.length != (after ? 2 : 1) ||
+            requestEvidence.any(
+              (row) =>
+                  row['key'] != recoveredRequest['key'] ||
+                  row['digest'] != row['decodedDigest'] ||
+                  row['digest'] != requestEvidence.first['digest'] ||
+                  row['mimeDigest'] != requestEvidence.first['mimeDigest'],
+            )) {
+          throw StateError(
+            'Detached REQUEST recovery changed immutable bytes or identity',
+          );
+        }
       }
       stdout.writeln(
-        'PASS: two-host COUNTER intake and decision races, actual commit and transport loss, atomic accepted REQUEST and exact single-recipient decline recovery.',
+        acceptsInstance
+            ? 'PASS: two-host occurrence COUNTER intake, decline and acceptance recover across actual commit and detached REQUEST transport loss.'
+            : instanceCounter
+            ? 'PASS: two-host single-occurrence COUNTER intake and decline recover across actual commit and transport loss.'
+            : 'PASS: two-host COUNTER intake and decision races, actual commit and transport loss, atomic accepted REQUEST and exact single-recipient decline recovery.',
       );
       return;
     }
@@ -501,12 +559,17 @@ Future<void> main(List<String> args) async {
     if (refresh) {
       final fixture = (await b.command({
         'command': 'seed',
-        'method': recurringRefresh ? 'REQUEST' : 'REPLY',
+        'method': recurringRefresh || instanceRefresh ? 'REQUEST' : 'REPLY',
         'plainRecurring': recurringRefresh,
       })) as Map<String, dynamic>;
       fixtures.add(fixture);
       await drainPublication(b, fixture);
-      final intake = {'command': 'refresh', ...fixture, 'key': Uuid().v4()};
+      final intake = {
+        'command': 'refresh',
+        ...fixture,
+        'key': Uuid().v4(),
+        if (instanceRefresh) 'original': '20261103T090000Z',
+      };
       final raced = (await Future.wait([a.command(intake), b.command(intake)]))
           .cast<Map>();
       if (raced.first['id'] != raced.last['id'] ||
@@ -557,6 +620,7 @@ Future<void> main(List<String> args) async {
         await b.command({'command': 'work'});
         final recovered = (await b.command(inspect)) as Map;
         if (recovered['state'] != 'accepted' ||
+            recovered['instance'] != instanceRefresh ||
             jsonEncode(recovered['attempts']) !=
                 jsonEncode(['uncertain', 'accepted'])) {
           throw StateError(
