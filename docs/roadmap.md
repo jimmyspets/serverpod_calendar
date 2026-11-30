@@ -71,6 +71,11 @@ passed.
 [ADR 0199 detached timing REQUEST projection](adr/0199-detached-counter-timing-projection.md)
 implements the [pure projection](detached-counter-timing-projection.md)
 required for a later durable acceptance action.
+[ADR 0200 durable occurrence COUNTER acceptance](adr/0200-accept-occurrence-counterproposal.md)
+implements an [atomic timing change and detached invitation](occurrence-counter-acceptance.md)
+for the published roster.
+[Proposed ADR 0201](adr/0201-bounded-occurrence-reply-projection.md)
+defines a pure REPLY projection for a proved finite recurring suffix.
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -1235,4 +1240,24 @@ projection for an existing ordinary published original.
 
 - [x] Obtain explicit agreement on eligible source, timing and supplied version validation, and complete projection evidence.
 - [x] Implement and validate the pure bounded projection on VM and Chrome. See the [validation record](detached-counter-timing-projection.md#validation).
-- [ ] Design durable organizer acceptance and exact-host publication separately.
+- [x] Draft the separate [durable organizer acceptance design](adr/0200-accept-occurrence-counterproposal.md).
+
+## Accept one occurrence timing counterproposal and notify
+
+[Accepted ADR 0200](adr/0200-accept-occurrence-counterproposal.md) covers
+an explicit native timing change, detached REQUEST for the fixed roster,
+and subsequent explicit full REQUEST absorption.
+
+- [x] Obtain explicit agreement on scope, new checkpoint, exact host authorization and absorption.
+- [x] Implement atomic proposal acceptance, native change and durable delivery.
+- [x] Validate [synthetic loopback with explicit recipient Apply, recovery, and full REQUEST absorption](occurrence-counter-acceptance.md#validation).
+
+## Pure recurring occurrence REPLY batch
+
+[Proposed ADR 0201](adr/0201-bounded-occurrence-reply-projection.md)
+covers an explicitly bounded finite suffix and a single REPLY with one
+component for each exact original and its controlling invitation version.
+
+- [ ] Obtain explicit agreement on the finite-suffix proof and component profile.
+- [ ] Implement and validate the pure projection on VM and Chrome.
+- [ ] Review authorized durable intake, delivery and per-original state separately.
