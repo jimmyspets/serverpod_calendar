@@ -9,6 +9,7 @@ import 'icalendar_component_support.dart';
 import 'icalendar_syntax.dart';
 import 'icalendar_temporal_values.dart';
 import 'icalendar_time_zone.dart';
+import 'icalendar_time_zone_output.dart';
 import 'icalendar_event_recurrence.dart';
 
 part 'icalendar_event_series.dart';
@@ -26,6 +27,7 @@ part 'icalendar_availability_metadata.dart';
 part 'icalendar_scheduling_message.dart';
 part 'icalendar_scheduling_projection.dart';
 part 'icalendar_detached_timing_projection.dart';
+part 'icalendar_occurrence_reply_batch.dart';
 part 'icalendar_scheduling_payload.dart';
 part 'icalendar_free_busy_message.dart';
 

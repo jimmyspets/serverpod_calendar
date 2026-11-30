@@ -11,6 +11,11 @@ recurring-master extension preserves the exact published recurrence.
 [Single-occurrence REFRESH implementation](single-occurrence-refresh.md)
 [RFC 5546 plan](rfc/rfc-5546.md)
 
+[ADR 0201](adr/0201-bounded-occurrence-reply-projection.md) adds a
+[pure finite-suffix VEVENT REPLY projection](bounded-occurrence-reply-projection.md).
+Each selected original carries its controlling invitation version.
+Authorized grouped intake and sending remain open under FR-20.
+
 Single-occurrence timing proposals and correlated declines for a retained
 published detached REQUEST extend the synthetic FR-20 evidence.
 [Single-occurrence counterproposals](single-occurrence-counterproposals.md)
