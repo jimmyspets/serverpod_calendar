@@ -66,5 +66,6 @@ live provider transport require separate profiles.
 - Hosted commit `5aba53f` passed inspection and failed in the
   complete Flutter suite when the older instance invitation journey
   could not locate a response action outside the visible card list.
-  Hosted verification is deferred while the checks workflow is paused.
+  The repaired fixture passed the focused connected rerun. Hosted
+  verification remains deferred during the checks pause.
   [Hosted run 46298998888](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46298998888)
