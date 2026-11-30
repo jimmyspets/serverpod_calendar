@@ -1,6 +1,10 @@
 # ADR 0201: Project a bounded recurring occurrence REPLY batch
 
-Status: **Proposed. Explicit maintainer agreement is required before implementation.**
+Status: **Accepted by explicit maintainer agreement on 2026-11-30.**
+
+The maintainer approved the design in the merge request covering
+[PR #236](https://github.com/jimmyspets/serverpod_calendar/pull/236).
+See the [implementation and validation guide](../bounded-occurrence-reply-projection.md).
 
 ## Context
 
@@ -19,7 +23,7 @@ explicit rule for one scalar RANGE REPLY's effect on distinct invitation
 versions later in a series. Model an explicitly enumerated finite suffix
 as individual REPLY components for this first slice.
 
-## Proposed pure contract
+## Pure contract
 
 Given a validated complete REQUEST, its supported linked source notices,
 an exact first original and its inclusive last original, prove every
