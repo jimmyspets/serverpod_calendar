@@ -1274,4 +1274,10 @@ every exact target in one valid bounded batch.
 
 - [x] Obtain explicit agreement on target proof, receipt storage and retention.
 - [x] Implement and [validate the grouped organizer intake](atomic-finite-suffix-reply-intake.md#validation).
-- [ ] Review authorized attendee sending separately.
+- [x] Draft the separate [authorized attendee sending design](adr/0204-send-finite-suffix-attendee-reply.md).
+
+## Explicit attendee sending for a finite-suffix REPLY
+
+- [ ] Obtain maintainer approval for [ADR 0204](adr/0204-send-finite-suffix-attendee-reply.md).
+- [ ] Implement and validate exact authorized preview, atomic personal responses and durable dispatch.
+- [ ] Verify serialized scalar and grouped writes, two-host recovery, Flutter confirmation and synthetic MIME loopback into ADR 0202.

@@ -236,6 +236,7 @@ The retained ADRs distinguish confirmed scope from proposed implementation detai
 | [0201](0201-bounded-occurrence-reply-projection.md) | Project a bounded recurring occurrence REPLY batch | Accepted by explicit maintainer agreement. Prove a finite suffix and emit one minimal REPLY component for each exact original and its controlling version. |
 | [0202](0202-atomic-finite-suffix-reply-intake.md) | Receive one verified finite-suffix REPLY atomically | Accepted by explicit maintainer agreement. Implement verification of every exact target and one atomic, replay-safe receipt. |
 | [0203](0203-native-task-future-cancellation.md) | Native recurring task future cancellation and restoration | Accepted by explicit maintainer agreement. Implement one saved cutoff independent of progress across previews, reminders and interchange guards. |
+| [0204](0204-send-finite-suffix-attendee-reply.md) | Send one explicit finite-suffix attendee REPLY | Proposed. Review exact source proof, shared response state and atomic grouped delivery. |
 
 The maintainer authorized consolidating superseded uncommitted drafts and renumbering the remaining records consecutively before the first commit. Relevant guidance is retained in the availability and metadata records and the current RFC tables. Filenames, titles, index entries and references follow the current numbering.
 
