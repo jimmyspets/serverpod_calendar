@@ -1,0 +1,10 @@
+class: CalendarAttendeeCounterView
+fields:
+  proposalId: UuidValue
+  timing: CalendarEventTiming
+  sourceRevision: int
+  sourceSequence: int?
+  createdAt: DateTime
+  expiresAt: DateTime
+  state: CalendarInvitationResponseDeliveryState
+  declinedAt: DateTime?

@@ -7,6 +7,11 @@ export 'src/alarm_runtime.dart';
 export 'src/native_calendar_name.dart' show validateCalendarOpaqueText;
 
 export 'src/scheduling_runtime.dart';
+export 'src/event_counter_runtime.dart';
+export 'src/refresh_runtime.dart';
+export 'src/attendee_refresh_runtime.dart';
+export 'src/attendee_counter_runtime.dart';
+export 'src/invitation_add_runtime.dart';
 
 export 'src/inbound_reply_runtime.dart';
 
@@ -16,7 +21,8 @@ export 'src/invitation_response_runtime.dart';
 export 'src/invitation_occurrence_values.dart';
 export 'src/published_range_cancellation_values.dart';
 export 'src/published_range_restoration_validation.dart';
-export 'src/published_finite_suffix_projection.dart';
+export 'src/published_finite_suffix_projection.dart'
+    show PublishedFiniteSuffixProjection, projectPublishedFiniteSuffix;
 export 'src/invitation_bundle_values.dart';
 export 'src/invitation_bundle_response_values.dart';
 export 'src/invitation_bundle_update_values.dart';

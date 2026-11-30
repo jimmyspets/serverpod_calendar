@@ -475,7 +475,11 @@ extension CalendarInvitationApplicationOperations on CalendarService {
       occurrenceRow,
       occurrenceState,
     );
-    final dirty = _invLocalChanges(event, occurrenceState: occurrenceState);
+    final addWork = RecurrenceWorkBudget(maxWork: eventMaxCandidateWork);
+    final additions = await _invAddEffective(link, recipient, tx, addWork);
+    final dirty = additions == null
+        ? _invLocalChanges(event, occurrenceState: occurrenceState)
+        : !_invAddClean(additions.basis, additions.content);
     var compositionBlocked = _occHasRangeCancellation(occurrenceState);
     CalendarInvitationSourceRecord? source;
     IcalendarSchedulingMessage? message;
@@ -493,6 +497,28 @@ extension CalendarInvitationApplicationOperations on CalendarService {
       }
     } else {
       (source, message) = await _invAcceptedBody(accepted, link, recipient, tx);
+    }
+    if (additions != null) {
+      await _invAddAuthorizeAbsorption(
+        additions,
+        recipient,
+        actor,
+        tx,
+        CalendarAuthorizationPhase.read,
+        addWork,
+      );
+      try {
+        _invAddCheckAbsorption(
+          additions,
+          message,
+          incoming,
+          recipient,
+          addWork,
+        );
+      } on CalendarException catch (error) {
+        if (error.code == CalendarFailureCode.unavailable) rethrow;
+        compositionBlocked = true;
+      }
     }
     if (occurrenceState != null &&
         message != null &&
@@ -959,7 +985,11 @@ extension CalendarInvitationApplicationOperations on CalendarService {
         occurrenceRow,
         occurrenceState,
       );
-      final dirty = _invLocalChanges(event, occurrenceState: occurrenceState);
+      final addWork = RecurrenceWorkBudget(maxWork: eventMaxCandidateWork);
+      final additions = await _invAddEffective(link, recipient, tx, addWork);
+      final dirty = additions == null
+          ? _invLocalChanges(event, occurrenceState: occurrenceState)
+          : !_invAddClean(additions.basis, additions.content);
       final occurrence = _occSnapshot(occurrenceRow);
       if (checkpoint != null && checkpoint.requestDigest == requestDigest) {
         if (checkpoint.kind != kind) {
@@ -1075,6 +1105,15 @@ extension CalendarInvitationApplicationOperations on CalendarService {
           masterMember.protocolState,
         ),
       );
+      if (additions != null) {
+        _invAddCheckAbsorption(
+          additions,
+          message,
+          masterMember,
+          recipient,
+          addWork,
+        );
+      }
       final composed = occurrenceState == null
           ? masterMember
           : _invCompose(masterMember, event, occurrenceState);
@@ -1240,6 +1279,17 @@ extension CalendarInvitationApplicationOperations on CalendarService {
         appliedAt: now,
         latestResult: receipt,
       );
+      if (additions != null) {
+        await _invAddAuthorizeAbsorption(
+          additions,
+          recipient,
+          actor,
+          tx,
+          CalendarAuthorizationPhase.preliminaryWrite,
+          addWork,
+          proposed: proposed,
+        );
+      }
       await _invApplicationHost(
         actor,
         recipient,
@@ -1327,6 +1377,25 @@ extension CalendarInvitationApplicationOperations on CalendarService {
           _session,
           nextOccurrenceRow,
           transaction: tx,
+        );
+      }
+      if (additions != null) {
+        for (final layer in additions.layers) {
+          layer.applied.absorbedAt = now;
+          await CalendarInvitationAddedOriginalRecord.db.updateRow(
+            _session,
+            layer.applied,
+            transaction: tx,
+          );
+        }
+        await _invAddAuthorizeAbsorption(
+          additions,
+          recipient,
+          actor,
+          tx,
+          CalendarAuthorizationPhase.finalWrite,
+          addWork,
+          proposed: proposed,
         );
       }
       entry.revision = next.invitationRevision;

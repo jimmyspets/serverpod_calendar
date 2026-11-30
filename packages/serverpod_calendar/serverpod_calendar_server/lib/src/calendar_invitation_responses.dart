@@ -344,9 +344,6 @@ extension CalendarInvitationResponseOperations on CalendarService {
     if (stamp.year < 1970 || stamp.year >= 2100) {
       throw _failure(CalendarFailureCode.unavailable);
     }
-    String two(int n) => n.toString().padLeft(2, '0');
-    final date =
-        '${stamp.year.toString().padLeft(4, '0')}${two(stamp.month)}${two(stamp.day)}T${two(stamp.hour)}${two(stamp.minute)}${two(stamp.second)}Z';
     final event = _invHead(source);
     final original = responseOriginal ?? _replyOriginal(event);
     if (responseOriginal != null && componentVersion == null) {
@@ -355,6 +352,7 @@ extension CalendarInvitationResponseOperations on CalendarService {
     final sequence = componentVersion == null
         ? event.sequence
         : componentVersion.sequence;
+    final timing = original == null ? null : validateEventTiming(original);
     final bytes = serializeIcalendarSyntax(
       IcalendarSyntaxDocument([
         IcalendarSyntaxComponent('VCALENDAR', [
@@ -366,24 +364,15 @@ extension CalendarInvitationResponseOperations on CalendarService {
           IcalendarSyntaxProperty('METHOD', 'REPLY'),
           if (original?.zoneId != null)
             createIcalendarTimeZone(original!.zoneId!),
-          IcalendarSyntaxComponent('VEVENT', [
-            IcalendarSyntaxProperty('UID', encodeIcalendarText(event.uid)),
-            IcalendarSyntaxProperty('DTSTAMP', date),
-            if (original != null)
-              EventComponentWriter().time('RECURRENCE-ID', original),
-            if (sequence != null)
-              IcalendarSyntaxProperty('SEQUENCE', '$sequence'),
-            IcalendarSyntaxProperty('ORGANIZER', authority.organizer.address),
-            IcalendarSyntaxProperty(
-              'ATTENDEE',
-              authority.attendeeAddress,
-              parameters: [
-                IcalendarSyntaxParameter('PARTSTAT', [
-                  choice.name.toUpperCase(),
-                ]),
-              ],
-            ),
-          ]),
+          createIcalendarMinimalReplyEvent(
+            uid: event.uid,
+            organizer: authority.organizer.address,
+            attendee: authority.attendeeAddress,
+            choice: IcalendarOccurrenceReplyChoice.values.byName(choice.name),
+            stamp: stamp,
+            originalStart: timing?.$1?.start ?? timing?.$2?.start,
+            sequence: sequence,
+          ),
         ]),
       ]),
     );
@@ -1138,6 +1127,9 @@ extension CalendarInvitationResponseOperations on CalendarService {
           work: work,
         );
         return existing.receipt;
+      }
+      if (responseOriginal != null || entry.originalStart != null) {
+        await _invAddGuard(entry, recipient, tx);
       }
       if (recurring != null && !_rrOptions.enabled) {
         throw _failure(CalendarFailureCode.unavailable);

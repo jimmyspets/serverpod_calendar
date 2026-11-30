@@ -173,6 +173,9 @@ final class _InvitationResponseWorker {
             tx,
             targetKey: row.targetKey,
           );
+      if (row.responseOriginalStart != null || entry.originalStart != null) {
+        await s._invAddGuard(entry, recipient, tx);
+      }
       if (state == null) throw _failure(CalendarFailureCode.unavailable);
       if (state.latestResponseId != row.id ||
           state.revision != row.generation ||

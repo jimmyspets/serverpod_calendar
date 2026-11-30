@@ -982,3 +982,66 @@ Accepted ADR 0184 extends outgoing information publication with supported single
 
 
 [Proposed ADR 0185](adr/0185-incoming-information-publication-bundles.md) groups incoming complete PUBLISH review/Add, component-aware updates and whole lifecycle. Two permanent profile columns, protected vector DTOs/APIs, complete-set ordering and independent authority are review material, not implemented support or an approved model. Existing incoming master-only guards and synthetic transport remain until explicit agreement.
+
+## Organizer REFRESH review and resend
+
+[Accepted ADR 0190](adr/0190-authenticated-event-refresh.md) adds the private
+`CalendarRefreshRequestRecord`, `CalendarRefreshResendRecord` and
+`CalendarRefreshAttemptRecord` tables. Independent receipt and command keys
+preserve retries. A resend pins the original publication by reference and
+uses its own delivery identity and fenced attempts. Review pages use the
+existing private cursor table with an operation-bound fingerprint. The
+generated review, resend command and receipt DTOs expose only protected
+review and delivery fields. See the [organizer guide](native-organizer-scheduling.md#invitation-refresh-requests).
+
+## Attendee REFRESH delivery
+
+[Accepted ADR 0191](adr/0191-attendee-event-refresh.md) adds private
+`CalendarAttendeeRefreshRecord` and `CalendarAttendeeRefreshAttemptRecord`
+tables with generated calendar and example host migrations. A delivery
+pins its invitation and exact source and owns its stable command, route,
+payload and lease. Attempts belong to one delivery and attempt number.
+The generated `CalendarAttendeeRefreshCommand` and
+`CalendarAttendeeRefreshView` carry reviewed command criteria and delivery
+status. See the [attendee guide](private-attendee-responses.md#requesting-a-current-invitation).
+
+## Known-series ADD review and accepted originals
+
+[Accepted ADR 0192](adr/0192-known-series-event-add.md) authorizes the
+server-only `CalendarInvitationAddRecord`, `CalendarInvitationAddIngressRecord`
+and `CalendarInvitationAddedOriginalRecord` tables. Source and receipt
+identity are distinct from the immutable Apply result. The active ledger
+anchors exact originals and their effective native digest to the accepted
+REQUEST without replacing that source. The review, ingress receipt,
+Apply command and Apply receipt DTOs expose protected fields only.
+See the [incoming ADD guide](incoming-invitation-additions.md).
+
+## Organizer event counterproposals
+
+[Accepted ADR 0193](adr/0193-organizer-event-counter.md) authorizes
+four server-only records for the private proposal and decision,
+ingress receipt, decline delivery and attempt. The proposal preserves
+its exact REQUEST and pins a resulting publication while the
+acceptance result remains retained. The generated view, decision and
+receipt DTOs expose only the fields required for private review and
+explicit resolution. See the [organizer guide](organizer-event-counterproposals.md).
+
+## Attendee event counterproposals
+
+[Accepted ADR 0194](adr/0194-attendee-event-counter.md) adds the
+server-only `CalendarAttendeeCounterRecord`,
+`CalendarAttendeeCounterAttemptRecord` and
+`CalendarAttendeeCounterDeclineRecord` tables. The proposal pins one
+exact REQUEST and owns the command, verified route and stable delivery
+identity. A fenced attempt records submission eligibility, and the
+decline receipt binds separately verified organizer correlation to the
+proposal. See the [attendee guide](attendee-event-counterproposals.md).
+
+## Organizer event additions
+
+[Accepted ADR 0195](adr/0195-organizer-event-add.md) adds the server-only
+`CalendarOrganizerAddRecord`, `CalendarOrganizerAddDeliveryRecord` and
+`CalendarOrganizerAddAttemptRecord` tables. The partial publication
+pins the original full REQUEST and its eventual absorbing REQUEST. One
+delivery per fixed recipient has its own stable identity and fenced
+attempts. See the [organizer guide](organizer-event-additions.md).

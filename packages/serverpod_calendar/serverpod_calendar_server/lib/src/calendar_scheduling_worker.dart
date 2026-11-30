@@ -137,7 +137,33 @@ final class _SchedulingWorker {
         _schedulingDigest(p.payload) != p.payloadDigest) {
       throw _failure(CalendarFailureCode.accessDenied);
     }
-    final checkpoint = _schedulingReadCheckpoint(p);
+    final work = _schedulingIsCutoffLifecycle(p)
+        ? RecurrenceWorkBudget(maxWork: eventMaxCandidateWork)
+        : null;
+    final checkpoint = _schedulingReadCheckpoint(p, sharedWorkBudget: work);
+    if (checkpoint.kind == _occurrenceTimingKind) {
+      final proposal = await CalendarCounterProposalRecord.db.findById(
+        s._session,
+        checkpoint.counterProposalId!,
+        transaction: tx,
+      );
+      if (proposal == null ||
+          proposal.scopeKey != p.scopeKey ||
+          proposal.meetingId != p.meetingId ||
+          proposal.resultPublicationId != p.id ||
+          proposal.resultEventRevision != p.eventRevision ||
+          proposal.publicationId != checkpoint.basisRecord?.id ||
+          proposal.generation != p.generation - 1 ||
+          proposal.disposition != CalendarEventCounterDisposition.accepted ||
+          proposal.commandId != p.commandId ||
+          proposal.commandDigest != p.requestDigest ||
+          proposal.actorId != p.actorId ||
+          proposal.sourceDigest != checkpoint.counterProposalDigest ||
+          _schedulingDigest(proposal.source) != proposal.sourceDigest ||
+          !_replySamePoint(proposal.originalStart, checkpoint.target)) {
+        throw _failure(CalendarFailureCode.accessDenied);
+      }
+    }
     final published = checkpoint.outgoing;
     if (_schedulingRecurring(published.content) !=
             _schedulingRecurring(e.data.content) ||
@@ -147,10 +173,17 @@ final class _SchedulingWorker {
       throw _failure(CalendarFailureCode.unavailable);
     }
     // Revalidate immutable bytes too; corrupt state cannot become transport input.
-    final parsed = parseIcalendarSchedulingMessage(
-      utf8.encode(p.payload),
-      syntaxLimits: IcalendarSyntaxLimits(maxBytes: options.maxPayloadBytes),
-    );
+    if (utf8.encode(p.payload).length > options.maxPayloadBytes) {
+      throw _failure(CalendarFailureCode.limitExceeded);
+    }
+    final parsed = checkpoint.cutoffPredecessor != null
+        ? checkpoint.message
+        : parseIcalendarSchedulingMessage(
+            utf8.encode(p.payload),
+            syntaxLimits: IcalendarSyntaxLimits(
+              maxBytes: options.maxPayloadBytes,
+            ),
+          );
     if (parsed.method !=
             (p.method == 'CANCEL'
                 ? IcalendarSchedulingMethod.cancel
@@ -203,12 +236,24 @@ final class _SchedulingWorker {
       proposedEvent: e.snapshot,
       publicationEvent: checkpoint.canonical,
       publicationExclusions: checkpoint.publicationExclusions ?? const [],
-      publishedRequest: checkpoint.basisRecord == null
+      publishedRequest:
+          checkpoint.cutoffRequest ??
+          (checkpoint.basisRecord == null
+              ? null
+              : _schedulingReadCheckpoint(checkpoint.basisRecord!).outgoing),
+      suffixMask: checkpoint.suffixExclusions == null
           ? null
-          : _schedulingReadCheckpoint(checkpoint.basisRecord!).outgoing,
+          : CalendarSchedulingSuffixMask(
+              checkpoint.rangeControl!.anchor,
+              checkpoint.suffixExclusions!,
+            ),
       exactNativeMatch: checkpoint.target == null
           ? null
-          : eventSchedulingMember(e.data.content, checkpoint.target!),
+          : eventSchedulingMember(
+              e.data.content,
+              checkpoint.target!,
+              sharedWorkBudget: work,
+            ),
       outgoingMessage: parsed,
       payloadDigest: p.payloadDigest,
       authority: authority,
@@ -535,7 +580,14 @@ final class _SchedulingWorker {
   Future<void> _cleanup() async {
     final candidates = await s._session.db.unsafeQuery(
       'SELECT p.id FROM serverpod_calendar_scheduling_publication p WHERE "completedAt" IS NOT NULL '
-      'AND "completedAt"<clock_timestamp()-(@seconds * interval \'1 second\') AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_scheduling_meeting m WHERE m."latestPublicationId"=p.id) ORDER BY "completedAt" LIMIT @limit',
+      'AND "completedAt"<clock_timestamp()-(@seconds * interval \'1 second\') '
+      'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_scheduling_meeting m WHERE m."latestPublicationId"=p.id) '
+      'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_refresh_resend r WHERE r."publicationId"=p.id) '
+      'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_counter_proposal c '
+      'WHERE c."scopeKey"=p."scopeKey" AND (c."publicationId"=p.id OR c."resultPublicationId"=p.id)) '
+      'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_organizer_add a '
+      'WHERE a."basisId"=p.id OR a."absorbedId"=p.id) '
+      'ORDER BY "completedAt" LIMIT @limit',
       parameters: QueryParameters.named({
         'seconds': options.retention.inSeconds,
         'limit': options.batchSize,
@@ -562,7 +614,32 @@ final class _SchedulingWorker {
         if (current?.completedAt == null ||
             meeting == null ||
             meeting.latestPublicationId == p.id ||
-            !current!.completedAt!.isBefore(now.subtract(options.retention))) {
+            !current!.completedAt!.isBefore(now.subtract(options.retention)) ||
+            await CalendarRefreshResendRecord.db.count(
+                  s._session,
+                  where: (row) => row.publicationId.equals(p.id!),
+                  transaction: tx,
+                  limit: 1,
+                ) !=
+                0 ||
+            await CalendarCounterProposalRecord.db.count(
+                  s._session,
+                  where: (row) =>
+                      row.scopeKey.equals(p.scopeKey) &
+                      (row.publicationId.equals(p.id!) |
+                          row.resultPublicationId.equals(p.id!)),
+                  transaction: tx,
+                  limit: 1,
+                ) !=
+                0 ||
+            await CalendarOrganizerAddRecord.db.count(
+                  s._session,
+                  where: (row) =>
+                      row.basisId.equals(p.id!) | row.absorbedId.equals(p.id!),
+                  transaction: tx,
+                  limit: 1,
+                ) !=
+                0) {
           return;
         }
         final deliveries = await CalendarSchedulingDeliveryRecord.db.find(

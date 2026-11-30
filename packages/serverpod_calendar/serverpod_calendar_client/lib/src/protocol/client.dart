@@ -31,6 +31,18 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_alarm_update_req
     as _iqdswnia;
 import 'package:serverpod_calendar_client/src/protocol/calendar_alarm_view.dart'
     as _i39h9w7l;
+import 'package:serverpod_calendar_client/src/protocol/calendar_attendee_counter_command.dart'
+    as _i1owwn97;
+import 'package:serverpod_calendar_client/src/protocol/calendar_attendee_counter_review.dart'
+    as _ixcmd8iu;
+import 'package:serverpod_calendar_client/src/protocol/calendar_attendee_counter_source.dart'
+    as _i7fssh3m;
+import 'package:serverpod_calendar_client/src/protocol/calendar_attendee_counter_view.dart'
+    as _iplqmgi0;
+import 'package:serverpod_calendar_client/src/protocol/calendar_attendee_refresh_command.dart'
+    as _iisx3do1;
+import 'package:serverpod_calendar_client/src/protocol/calendar_attendee_refresh_view.dart'
+    as _in6v90vb;
 import 'package:serverpod_calendar_client/src/protocol/calendar_availability_create_request.dart'
     as _i2zcamh9;
 import 'package:serverpod_calendar_client/src/protocol/calendar_availability_export_request.dart'
@@ -63,6 +75,12 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_category_filter.
     as _in004d9w;
 import 'package:serverpod_calendar_client/src/protocol/calendar_create_request.dart'
     as _i3j5a5bv;
+import 'package:serverpod_calendar_client/src/protocol/calendar_event_counter_decision.dart'
+    as _i3bnutvs;
+import 'package:serverpod_calendar_client/src/protocol/calendar_event_counter_receipt.dart'
+    as _ishi0y41;
+import 'package:serverpod_calendar_client/src/protocol/calendar_event_counter_view.dart'
+    as _iun1f108;
 import 'package:serverpod_calendar_client/src/protocol/calendar_event_create_request.dart'
     as _iwlxheag;
 import 'package:serverpod_calendar_client/src/protocol/calendar_event_descriptive_request.dart'
@@ -145,6 +163,12 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_incoming_publica
     as _iu5fywjl;
 import 'package:serverpod_calendar_client/src/protocol/calendar_incoming_publication_view.dart'
     as _ie8ofih3;
+import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_add_apply_receipt.dart'
+    as _iwio19zp;
+import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_add_command.dart'
+    as _i7dfx3i6;
+import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_add_view.dart'
+    as _i1z0rztl;
 import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_adoption_receipt.dart'
     as _il1wwrqd;
 import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_adoption_request.dart'
@@ -189,12 +213,24 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_metadata_update_
     as _imfz6psz;
 import 'package:serverpod_calendar_client/src/protocol/calendar_mutation_receipt.dart'
     as _ibyc2v98;
+import 'package:serverpod_calendar_client/src/protocol/calendar_organizer_add_command.dart'
+    as _it0j86wh;
+import 'package:serverpod_calendar_client/src/protocol/calendar_organizer_add_receipt.dart'
+    as _iqgmwo07;
+import 'package:serverpod_calendar_client/src/protocol/calendar_organizer_add_status.dart'
+    as _i9whhpci;
 import 'package:serverpod_calendar_client/src/protocol/calendar_page.dart'
     as _iq8vfd61;
 import 'package:serverpod_calendar_client/src/protocol/calendar_presentation_update_request.dart'
     as _iju8myao;
 import 'package:serverpod_calendar_client/src/protocol/calendar_protocol_metadata_update_request.dart'
     as _i3063onq;
+import 'package:serverpod_calendar_client/src/protocol/calendar_refresh_page.dart'
+    as _i8xezs8e;
+import 'package:serverpod_calendar_client/src/protocol/calendar_refresh_resend_command.dart'
+    as _i60ynkvv;
+import 'package:serverpod_calendar_client/src/protocol/calendar_refresh_resend_receipt.dart'
+    as _ixb7doaw;
 import 'package:serverpod_calendar_client/src/protocol/calendar_scheduling_cancel_request.dart'
     as _i9pzc99x;
 import 'package:serverpod_calendar_client/src/protocol/calendar_scheduling_future_cancel_request.dart'
@@ -674,6 +710,56 @@ class EndpointCalendarEvent extends _isc.EndpointRef {
   @override
   String get name => 'serverpod_calendar.calendarEvent';
 
+  _ida.Future<_i9whhpci.CalendarOrganizerAddStatus> organizerAddStatus(
+    _isc.UuidValue eventId,
+  ) => caller.callServerEndpoint<_i9whhpci.CalendarOrganizerAddStatus>(
+    'serverpod_calendar.calendarEvent',
+    'organizerAddStatus',
+    {'eventId': eventId},
+  );
+
+  _ida.Future<_iqgmwo07.CalendarOrganizerAddReceipt> addOccurrenceAndNotify(
+    _it0j86wh.CalendarOrganizerAddCommand command,
+  ) => caller.callServerEndpoint<_iqgmwo07.CalendarOrganizerAddReceipt>(
+    'serverpod_calendar.calendarEvent',
+    'addOccurrenceAndNotify',
+    {'command': command},
+  );
+
+  _ida.Future<_i8xezs8e.CalendarRefreshPage> listEventRefresh(
+    _isc.UuidValue eventId,
+    int pageSize,
+    String? cursor,
+  ) => caller.callServerEndpoint<_i8xezs8e.CalendarRefreshPage>(
+    'serverpod_calendar.calendarEvent',
+    'listEventRefresh',
+    {
+      'eventId': eventId,
+      'pageSize': pageSize,
+      'cursor': cursor,
+    },
+  );
+
+  _ida.Future<void> dismissEventRefresh(
+    _isc.UuidValue eventId,
+    _isc.UuidValue requestId,
+  ) => caller.callServerEndpoint<void>(
+    'serverpod_calendar.calendarEvent',
+    'dismissEventRefresh',
+    {
+      'eventId': eventId,
+      'requestId': requestId,
+    },
+  );
+
+  _ida.Future<_ixb7doaw.CalendarRefreshResendReceipt> resendEventRefresh(
+    _i60ynkvv.CalendarRefreshResendCommand command,
+  ) => caller.callServerEndpoint<_ixb7doaw.CalendarRefreshResendReceipt>(
+    'serverpod_calendar.calendarEvent',
+    'resendEventRefresh',
+    {'command': command},
+  );
+
   _ida.Future<_ilw191qa.CalendarEventOccurrencePage> listOccurrences(
     _i8mlm4xn.CalendarEventOccurrenceListQuery query,
   ) => caller.callServerEndpoint<_ilw191qa.CalendarEventOccurrencePage>(
@@ -778,6 +864,46 @@ class EndpointCalendarEvent extends _isc.EndpointRef {
     'serverpod_calendar.calendarEvent',
     'restoreFutureAndNotify',
     {'request': request},
+  );
+
+  _ida.Future<List<_iun1f108.CalendarEventCounterView>> listEventCounters(
+    _isc.UuidValue eventId,
+  ) => caller.callServerEndpoint<List<_iun1f108.CalendarEventCounterView>>(
+    'serverpod_calendar.calendarEvent',
+    'listEventCounters',
+    {'eventId': eventId},
+  );
+
+  _ida.Future<void> dismissEventCounter(
+    _isc.UuidValue eventId,
+    _isc.UuidValue proposalId,
+  ) => caller.callServerEndpoint<void>(
+    'serverpod_calendar.calendarEvent',
+    'dismissEventCounter',
+    {
+      'eventId': eventId,
+      'proposalId': proposalId,
+    },
+  );
+
+  _ida.Future<String> eventCounterSource(
+    _isc.UuidValue eventId,
+    _isc.UuidValue proposalId,
+  ) => caller.callServerEndpoint<String>(
+    'serverpod_calendar.calendarEvent',
+    'eventCounterSource',
+    {
+      'eventId': eventId,
+      'proposalId': proposalId,
+    },
+  );
+
+  _ida.Future<_ishi0y41.CalendarEventCounterReceipt> decideEventCounter(
+    _i3bnutvs.CalendarEventCounterDecision decision,
+  ) => caller.callServerEndpoint<_ishi0y41.CalendarEventCounterReceipt>(
+    'serverpod_calendar.calendarEvent',
+    'decideEventCounter',
+    {'decision': decision},
   );
 
   _ida.Future<_ip6y7si3.CalendarSchedulingReceipt> saveAndPublishInformation(
@@ -1187,6 +1313,73 @@ class EndpointCalendarInvitation extends _isc.EndpointRef {
 
   @override
   String get name => 'serverpod_calendar.calendarInvitation';
+
+  _ida.Future<_ixcmd8iu.CalendarAttendeeCounterReview> attendeeCounters(
+    _isc.UuidValue id,
+  ) => caller.callServerEndpoint<_ixcmd8iu.CalendarAttendeeCounterReview>(
+    'serverpod_calendar.calendarInvitation',
+    'attendeeCounters',
+    {'id': id},
+  );
+
+  _ida.Future<_iplqmgi0.CalendarAttendeeCounterView> proposeAttendeeCounter(
+    _i1owwn97.CalendarAttendeeCounterCommand command,
+  ) => caller.callServerEndpoint<_iplqmgi0.CalendarAttendeeCounterView>(
+    'serverpod_calendar.calendarInvitation',
+    'proposeAttendeeCounter',
+    {'command': command},
+  );
+
+  _ida.Future<_i7fssh3m.CalendarAttendeeCounterSource> attendeeCounterSource(
+    _isc.UuidValue id,
+    _isc.UuidValue proposalId,
+  ) => caller.callServerEndpoint<_i7fssh3m.CalendarAttendeeCounterSource>(
+    'serverpod_calendar.calendarInvitation',
+    'attendeeCounterSource',
+    {
+      'id': id,
+      'proposalId': proposalId,
+    },
+  );
+
+  _ida.Future<List<_i1z0rztl.CalendarInvitationAddView>> additions(
+    _isc.UuidValue? id,
+  ) => caller.callServerEndpoint<List<_i1z0rztl.CalendarInvitationAddView>>(
+    'serverpod_calendar.calendarInvitation',
+    'additions',
+    {'id': id},
+  );
+
+  _ida.Future<void> dismissAddition(_isc.UuidValue noticeId) =>
+      caller.callServerEndpoint<void>(
+        'serverpod_calendar.calendarInvitation',
+        'dismissAddition',
+        {'noticeId': noticeId},
+      );
+
+  _ida.Future<_iwio19zp.CalendarInvitationAddApplyReceipt> applyAddition(
+    _i7dfx3i6.CalendarInvitationAddCommand command,
+  ) => caller.callServerEndpoint<_iwio19zp.CalendarInvitationAddApplyReceipt>(
+    'serverpod_calendar.calendarInvitation',
+    'applyAddition',
+    {'command': command},
+  );
+
+  _ida.Future<_in6v90vb.CalendarAttendeeRefreshView> attendeeRefresh(
+    _isc.UuidValue id,
+  ) => caller.callServerEndpoint<_in6v90vb.CalendarAttendeeRefreshView>(
+    'serverpod_calendar.calendarInvitation',
+    'attendeeRefresh',
+    {'id': id},
+  );
+
+  _ida.Future<_in6v90vb.CalendarAttendeeRefreshView> requestAttendeeRefresh(
+    _iisx3do1.CalendarAttendeeRefreshCommand command,
+  ) => caller.callServerEndpoint<_in6v90vb.CalendarAttendeeRefreshView>(
+    'serverpod_calendar.calendarInvitation',
+    'requestAttendeeRefresh',
+    {'command': command},
+  );
 
   _ida.Future<List<_igeeqe4z.CalendarInvitationView>> list() =>
       caller.callServerEndpoint<List<_igeeqe4z.CalendarInvitationView>>(

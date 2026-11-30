@@ -1,0 +1,31 @@
+class: CalendarCounterDeclineRecord
+serverOnly: true
+table: serverpod_calendar_counter_decline
+fields:
+  id: UuidValue?, defaultPersist=random
+  scopeKey: String
+  proposalId: UuidValue, relation(parent=serverpod_calendar_counter_proposal)
+  publicationId: UuidValue, relation(parent=serverpod_calendar_scheduling_publication)
+  generation: int
+  organizerAddress: String
+  organizerAuthorityRef: String
+  attendeeAddress: String
+  routeRef: String
+  payload: String
+  payloadDigest: String
+  stamp: DateTime
+  state: CalendarSchedulingDeliveryState, default=pending
+  createdAt: DateTime
+  expiresAt: DateTime
+  nextAttemptAt: DateTime
+  attemptCount: int, default=0
+  leaseToken: UuidValue?
+  leaseUntil: DateTime?
+  terminalAt: DateTime?
+  resultCode: String?
+indexes:
+  calendar_counter_decline_proposal_unique:
+    fields: proposalId
+    unique: true
+  calendar_counter_decline_due_idx:
+    fields: terminalAt, nextAttemptAt, leaseUntil

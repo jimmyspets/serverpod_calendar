@@ -40,6 +40,11 @@ calendar:
   - changeSubject:
   - delete:
 calendarEvent:
+  - organizerAddStatus:
+  - addOccurrenceAndNotify:
+  - listEventRefresh:
+  - dismissEventRefresh:
+  - resendEventRefresh:
   - listOccurrences:
   - updateTextMetadata:
   - updateDescriptiveMetadata:
@@ -52,6 +57,10 @@ calendarEvent:
   - cancelOccurrenceAndNotify:
   - cancelFutureAndNotify:
   - restoreFutureAndNotify:
+  - listEventCounters:
+  - dismissEventCounter:
+  - eventCounterSource:
+  - decideEventCounter:
   - saveAndPublishInformation:
   - cancelPublishedInformation:
   - reopenPublishedInformation:
@@ -96,6 +105,14 @@ calendarIncomingPublication:
   - addBundleToCalendar:
   - applyBundleSource:
 calendarInvitation:
+  - attendeeCounters:
+  - proposeAttendeeCounter:
+  - attendeeCounterSource:
+  - additions:
+  - dismissAddition:
+  - applyAddition:
+  - attendeeRefresh:
+  - requestAttendeeRefresh:
   - list:
   - getInvitation:
   - sources:

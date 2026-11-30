@@ -77,7 +77,7 @@ try {
   try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/calendar_test.dart', 'test/integration/incoming_publications_test.dart', 'test/integration/incoming_publication_bundles_test.dart', 'test/integration/notification_test.dart', 'test/integration/feed_test.dart', 'test/integration/scheduling_test.dart', 'test/integration/scheduling_replies_test.dart', 'test/integration/recurring_scheduling_replies_test.dart', 'test/integration/item_text_metadata_test.dart', 'test/integration/item_category_search_test.dart', 'test/integration/invitation_test.dart', 'test/integration/invitation_adoption_test.dart', 'test/integration/invitation_application_test.dart', 'test/integration/invitation_cancellation_test.dart', 'test/integration/invitation_cancellation_application_test.dart', 'test/integration/imip_ingress_test.dart') }
   finally { Pop-Location }
   Push-Location $ExampleServer
-  try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/invitation_responses_test.dart') }
+  try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/invitation_responses_test.dart', 'test/integration/event_refresh_test.dart', 'test/integration/attendee_event_refresh_test.dart', 'test/integration/known_series_event_add_test.dart', 'test/integration/event_counter_test.dart', 'test/integration/attendee_event_counter_test.dart', 'test/integration/organizer_event_add_test.dart') }
   finally { Pop-Location }
   Push-Location $ExampleServer
   try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/occurrence_queries_test.dart', 'test/integration/event_future_cancellation_test.dart') }
@@ -86,6 +86,14 @@ try {
   try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/recurring_invitations_test.dart', 'test/integration/instance_invitations_test.dart', 'test/integration/instance_invitation_application_test.dart', 'test/integration/instance_invitation_responses_test.dart', 'test/integration/range_invitations_test.dart', 'test/integration/range_invitation_application_test.dart', 'test/integration/range_cancellation_application_test.dart', 'test/integration/range_cancellation_composition_test.dart', 'test/integration/range_cancellation_lifecycle_test.dart', 'test/integration/range_restoration_application_test.dart', 'test/integration/restoration_master_composition_test.dart', 'test/integration/restoration_master_lifecycle_test.dart', 'test/integration/restoration_single_application_test.dart', 'test/integration/restoration_range_application_test.dart') }
   finally { Pop-Location }
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--incoming-fresh-only')
+  Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--refresh-upgrade-only')
+  Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--attendee-refresh-upgrade-only')
+  Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--known-add-upgrade-only')
+  Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--organizer-counter-upgrade-only')
+  Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--attendee-counter-upgrade-only')
+  Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--organizer-add-upgrade-only')
+  Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--instance-refresh-upgrade-only')
+  Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--instance-counter-upgrade-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py')
   Push-Location $ExampleServer
   try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/invitation_bundles_test.dart', 'test/integration/bundled_invitation_updates_test.dart', 'test/integration/bundled_invitation_lifecycle_test.dart', 'test/integration/bundled_invitation_responses_test.dart', 'test/integration/bundled_occurrence_responses_test.dart', 'test/integration/recurring_response_selection_test.dart', 'test/integration/free_busy_exchanges_test.dart', 'test/integration/subject_free_busy_export_test.dart', 'test/integration/information_publication_test.dart', 'test/integration/information_occurrence_publication_test.dart') }
@@ -94,6 +102,12 @@ try {
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--bundle-responses')
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--bundle-occurrence-responses')
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--recurring-responses')
+  Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--attendee-refresh')
+  Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--recurring-refresh')
+  Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--instance-refresh')
+  Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--attendee-counter')
+  Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--instance-counter')
+  Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--known-add')
   Invoke-Checked dart @('run', 'tool/freebusy_work_smoke.dart')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--information')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--information-occurrences')
@@ -120,6 +134,13 @@ try {
   Invoke-Checked dart @('run', 'tool/notification_work_smoke.dart')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--exceptional-range')
+  Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--cutoff-lifecycle')
+  Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--refresh')
+  Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--recurring-refresh')
+  Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--instance-refresh')
+  Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--counter')
+  Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--accept-instance-counter')
+  Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--organizer-add')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--replies')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--replies', '--recurring')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--replies', '--instances')

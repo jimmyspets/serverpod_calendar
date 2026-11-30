@@ -2,6 +2,9 @@ import 'package:calendar_example_client/calendar_example_client.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'attendee_replies_screen.dart';
+import 'event_counter_screen.dart';
+import 'event_refresh_screen.dart';
+import 'organizer_add_screen.dart';
 
 import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
     as cal;
@@ -411,6 +414,10 @@ class _EventSchedulingScreenState extends State<EventSchedulingScreen> {
   @override
   Widget build(BuildContext context) {
     final eligible = _status?.origin == cal.CalendarEventOrigin.native;
+    final hasCutoff = _status?.hasPublishedRangeCancellation == true;
+    final wholeSeriesCancelled =
+        _status?.publicationKind ==
+        cal.CalendarSchedulingPublicationKind.seriesCancel;
     final hasExceptions =
         (_event.timingOverrides?.singles.isNotEmpty ?? false) ||
         (_event.timingOverrides?.future.isNotEmpty ?? false);
@@ -428,6 +435,39 @@ class _EventSchedulingScreenState extends State<EventSchedulingScreen> {
       appBar: AppBar(
         title: const Text('Meeting invitations'),
         actions: [
+          if (eligible && _status?.publicationId != null)
+            TextButton(
+              key: const Key('scheduling-counter-proposals'),
+              onPressed: locked
+                  ? null
+                  : () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => EventCounterScreen(
+                            client: widget.client,
+                            eventId: _event.id,
+                          ),
+                        ),
+                      );
+                      if (mounted) await _reload();
+                    },
+              child: const Text('Timing proposals'),
+            ),
+          if (eligible && _status?.publicationId != null)
+            TextButton(
+              key: const Key('scheduling-refresh-requests'),
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => EventRefreshScreen(
+                          client: widget.client,
+                          eventId: _event.id,
+                        ),
+                      ),
+                    ),
+              child: const Text('Refresh requests'),
+            ),
           if (_status?.publicationId != null)
             TextButton(
               key: const Key('scheduling-replies'),
@@ -442,6 +482,27 @@ class _EventSchedulingScreenState extends State<EventSchedulingScreen> {
                       ),
                     ),
               child: const Text('Attendee replies'),
+            ),
+          if (eligible &&
+              _status?.publicationId != null &&
+              (_event.recurrence != null ||
+                  (_event.periods?.isNotEmpty ?? false)))
+            TextButton(
+              key: const Key('scheduling-organizer-add'),
+              onPressed: locked
+                  ? null
+                  : () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => OrganizerAddScreen(
+                            client: widget.client,
+                            event: _event,
+                          ),
+                        ),
+                      );
+                      if (mounted) await _reload();
+                    },
+              child: const Text('Add occurrence'),
             ),
           TextButton(
             key: const Key('scheduling-reload'),
@@ -466,7 +527,7 @@ class _EventSchedulingScreenState extends State<EventSchedulingScreen> {
             'This workflow supports native events and representable recurring exceptions with fixed recipients. Cancel and notify uses the last published version and keeps saved local fields. It does not save unsaved form edits; reloading discards those edits.',
           ),
           const Text(
-            'Range controls use retained published values. Only ordinary or future-timing anchors without a published single override or individual cancellation are supported. Restore the published suffix before another publication control.',
+            'Range controls use retained published values. A finite published suffix can stay cancelled through whole-series cancellation and reopening. Wait for earlier deliveries before each action.',
           ),
           Text(
             _status?.hasPublishedRangeCancellation == true
@@ -561,15 +622,14 @@ class _EventSchedulingScreenState extends State<EventSchedulingScreen> {
                   : 'Save and notify',
             ),
           ),
-          if (_status?.hasOccurrenceCancellations ?? false) ...[
+          if (hasCutoff || (_status?.hasOccurrenceCancellations ?? false)) ...[
             const Text(
-              'Reopen the last published series while keeping individual cancellations. Newer saved drafts are not published by this action.',
+              'Reopen the last published series and retain any published suffix or individual cancellations. Newer drafts stay local.',
             ),
             FilledButton(
               key: const Key('scheduling-reopen-published'),
               onPressed:
                   _busy ||
-                      _status?.hasPublishedRangeCancellation == true ||
                       _pendingFutureCancel != null ||
                       _pendingFutureRestore != null ||
                       !eligible ||
@@ -577,8 +637,7 @@ class _EventSchedulingScreenState extends State<EventSchedulingScreen> {
                       _pendingCancel != null ||
                       _pendingOccurrenceCancel != null ||
                       _pendingOccurrenceRestore != null ||
-                      _status?.publicationKind !=
-                          cal.CalendarSchedulingPublicationKind.seriesCancel
+                      !wholeSeriesCancelled
                   ? null
                   : _reopenPublished,
               child: Text(
@@ -597,7 +656,6 @@ class _EventSchedulingScreenState extends State<EventSchedulingScreen> {
               key: const Key('scheduling-cancel'),
               onPressed:
                   _busy ||
-                      _status?.hasPublishedRangeCancellation == true ||
                       _pendingFutureCancel != null ||
                       _pendingFutureRestore != null ||
                       !eligible ||
@@ -693,6 +751,7 @@ class _EventSchedulingScreenState extends State<EventSchedulingScreen> {
                   _busy ||
                       !eligible ||
                       _status?.hasPublishedRangeCancellation != true ||
+                      wholeSeriesCancelled ||
                       _pendingFutureCancel != null ||
                       _pending != null ||
                       _pendingCancel != null ||

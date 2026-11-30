@@ -1,0 +1,25 @@
+class: CalendarInvitationAddedOriginalRecord
+serverOnly: true
+table: serverpod_calendar_invitation_added_original
+fields:
+  id: UuidValue?, defaultPersist=random
+  scopeKey: String
+  recipientKey: String
+  linkId: UuidValue, relation(parent=serverpod_calendar_invitation_link)
+  noticeId: UuidValue, relation(parent=serverpod_calendar_invitation_add)
+  commandId: UuidValue
+  actorId: String
+  criteriaDigest: String
+  effectiveDigest: String
+  eventRevision: int
+  appliedAt: DateTime
+  absorbedAt: DateTime?
+indexes:
+  calendar_invitation_added_original_notice_unique:
+    fields: noticeId
+    unique: true
+  calendar_invitation_added_original_command_unique:
+    fields: scopeKey, recipientKey, commandId
+    unique: true
+  calendar_invitation_added_original_link_idx:
+    fields: linkId, absorbedAt

@@ -21,6 +21,10 @@ import 'package:serverpod_calendar_server/src/generated/calendar_alarm_parent.da
     as _i3f0y8iu;
 import 'package:serverpod_calendar_server/src/generated/calendar_alarm_update_request.dart'
     as _ihgcomoc;
+import 'package:serverpod_calendar_server/src/generated/calendar_attendee_counter_command.dart'
+    as _it8cgguc;
+import 'package:serverpod_calendar_server/src/generated/calendar_attendee_refresh_command.dart'
+    as _ivkavtfp;
 import 'package:serverpod_calendar_server/src/generated/calendar_availability_create_request.dart'
     as _iys46g3v;
 import 'package:serverpod_calendar_server/src/generated/calendar_availability_export_request.dart'
@@ -41,6 +45,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_category_filter
     as _ith8xeb5;
 import 'package:serverpod_calendar_server/src/generated/calendar_create_request.dart'
     as _i287wpc6;
+import 'package:serverpod_calendar_server/src/generated/calendar_event_counter_decision.dart'
+    as _ilru1419;
 import 'package:serverpod_calendar_server/src/generated/calendar_event_create_request.dart'
     as _ixcfd9h0;
 import 'package:serverpod_calendar_server/src/generated/calendar_event_descriptive_request.dart'
@@ -83,6 +89,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_incoming_public
     as _inbibr77;
 import 'package:serverpod_calendar_server/src/generated/calendar_incoming_publication_query.dart'
     as _ixepoeah;
+import 'package:serverpod_calendar_server/src/generated/calendar_invitation_add_command.dart'
+    as _ijuemlkq;
 import 'package:serverpod_calendar_server/src/generated/calendar_invitation_adoption_request.dart'
     as _ia1wppub;
 import 'package:serverpod_calendar_server/src/generated/calendar_invitation_apply_request.dart'
@@ -97,10 +105,14 @@ import 'package:serverpod_calendar_server/src/generated/calendar_invitation_resp
     as _iemmwj8c;
 import 'package:serverpod_calendar_server/src/generated/calendar_metadata_update_request.dart'
     as _io29vhgw;
+import 'package:serverpod_calendar_server/src/generated/calendar_organizer_add_command.dart'
+    as _ih2pnkxw;
 import 'package:serverpod_calendar_server/src/generated/calendar_presentation_update_request.dart'
     as _i1sjay6c;
 import 'package:serverpod_calendar_server/src/generated/calendar_protocol_metadata_update_request.dart'
     as _i53ouodu;
+import 'package:serverpod_calendar_server/src/generated/calendar_refresh_resend_command.dart'
+    as _idrwihi2;
 import 'package:serverpod_calendar_server/src/generated/calendar_scheduling_cancel_request.dart'
     as _ih6si8n9;
 import 'package:serverpod_calendar_server/src/generated/calendar_scheduling_future_cancel_request.dart'
@@ -1119,6 +1131,129 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'calendarEvent',
       endpoint: endpoints['calendarEvent']!,
       methodConnectors: {
+        'organizerAddStatus': _is.MethodConnector(
+          name: 'organizerAddStatus',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .organizerAddStatus(
+                        session,
+                        params['eventId'],
+                      ),
+        ),
+        'addOccurrenceAndNotify': _is.MethodConnector(
+          name: 'addOccurrenceAndNotify',
+          params: {
+            'command': _is.ParameterDescription(
+              name: 'command',
+              type: _is.getType<_ih2pnkxw.CalendarOrganizerAddCommand>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .addOccurrenceAndNotify(
+                        session,
+                        params['command'],
+                      ),
+        ),
+        'listEventRefresh': _is.MethodConnector(
+          name: 'listEventRefresh',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'pageSize': _is.ParameterDescription(
+              name: 'pageSize',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'cursor': _is.ParameterDescription(
+              name: 'cursor',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .listEventRefresh(
+                        session,
+                        params['eventId'],
+                        params['pageSize'],
+                        params['cursor'],
+                      ),
+        ),
+        'dismissEventRefresh': _is.MethodConnector(
+          name: 'dismissEventRefresh',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'requestId': _is.ParameterDescription(
+              name: 'requestId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .dismissEventRefresh(
+                        session,
+                        params['eventId'],
+                        params['requestId'],
+                      ),
+        ),
+        'resendEventRefresh': _is.MethodConnector(
+          name: 'resendEventRefresh',
+          params: {
+            'command': _is.ParameterDescription(
+              name: 'command',
+              type: _is.getType<_idrwihi2.CalendarRefreshResendCommand>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .resendEventRefresh(
+                        session,
+                        params['command'],
+                      ),
+        ),
         'listOccurrences': _is.MethodConnector(
           name: 'listOccurrences',
           params: {
@@ -1389,6 +1524,102 @@ class Endpoints extends _is.EndpointDispatch {
                       .restoreFutureAndNotify(
                         session,
                         params['request'],
+                      ),
+        ),
+        'listEventCounters': _is.MethodConnector(
+          name: 'listEventCounters',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .listEventCounters(
+                        session,
+                        params['eventId'],
+                      ),
+        ),
+        'dismissEventCounter': _is.MethodConnector(
+          name: 'dismissEventCounter',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'proposalId': _is.ParameterDescription(
+              name: 'proposalId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .dismissEventCounter(
+                        session,
+                        params['eventId'],
+                        params['proposalId'],
+                      ),
+        ),
+        'eventCounterSource': _is.MethodConnector(
+          name: 'eventCounterSource',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'proposalId': _is.ParameterDescription(
+              name: 'proposalId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .eventCounterSource(
+                        session,
+                        params['eventId'],
+                        params['proposalId'],
+                      ),
+        ),
+        'decideEventCounter': _is.MethodConnector(
+          name: 'decideEventCounter',
+          params: {
+            'decision': _is.ParameterDescription(
+              name: 'decision',
+              type: _is.getType<_ilru1419.CalendarEventCounterDecision>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarEvent']
+                          as _ibwv0suj.CalendarEventEndpoint)
+                      .decideEventCounter(
+                        session,
+                        params['decision'],
                       ),
         ),
         'saveAndPublishInformation': _is.MethodConnector(
@@ -2353,6 +2584,180 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'calendarInvitation',
       endpoint: endpoints['calendarInvitation']!,
       methodConnectors: {
+        'attendeeCounters': _is.MethodConnector(
+          name: 'attendeeCounters',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .attendeeCounters(
+                        session,
+                        params['id'],
+                      ),
+        ),
+        'proposeAttendeeCounter': _is.MethodConnector(
+          name: 'proposeAttendeeCounter',
+          params: {
+            'command': _is.ParameterDescription(
+              name: 'command',
+              type: _is.getType<_it8cgguc.CalendarAttendeeCounterCommand>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .proposeAttendeeCounter(
+                        session,
+                        params['command'],
+                      ),
+        ),
+        'attendeeCounterSource': _is.MethodConnector(
+          name: 'attendeeCounterSource',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'proposalId': _is.ParameterDescription(
+              name: 'proposalId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .attendeeCounterSource(
+                        session,
+                        params['id'],
+                        params['proposalId'],
+                      ),
+        ),
+        'additions': _is.MethodConnector(
+          name: 'additions',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<_is.UuidValue?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .additions(
+                        session,
+                        params['id'],
+                      ),
+        ),
+        'dismissAddition': _is.MethodConnector(
+          name: 'dismissAddition',
+          params: {
+            'noticeId': _is.ParameterDescription(
+              name: 'noticeId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .dismissAddition(
+                        session,
+                        params['noticeId'],
+                      ),
+        ),
+        'applyAddition': _is.MethodConnector(
+          name: 'applyAddition',
+          params: {
+            'command': _is.ParameterDescription(
+              name: 'command',
+              type: _is.getType<_ijuemlkq.CalendarInvitationAddCommand>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .applyAddition(
+                        session,
+                        params['command'],
+                      ),
+        ),
+        'attendeeRefresh': _is.MethodConnector(
+          name: 'attendeeRefresh',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .attendeeRefresh(
+                        session,
+                        params['id'],
+                      ),
+        ),
+        'requestAttendeeRefresh': _is.MethodConnector(
+          name: 'requestAttendeeRefresh',
+          params: {
+            'command': _is.ParameterDescription(
+              name: 'command',
+              type: _is.getType<_ivkavtfp.CalendarAttendeeRefreshCommand>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .requestAttendeeRefresh(
+                        session,
+                        params['command'],
+                      ),
+        ),
         'list': _is.MethodConnector(
           name: 'list',
           params: {},

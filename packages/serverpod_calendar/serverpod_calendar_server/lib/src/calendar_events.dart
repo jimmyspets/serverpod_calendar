@@ -818,6 +818,7 @@ extension CalendarEventOperations on CalendarService {
         tx,
       );
       await _deleteOccurrenceAcceptance(id, tx);
+      await _invAddEventDeleted(e, tx);
       await _incomingEventDeleted(e, tx);
       await _scrubFreeBusyReports(c.scopeKey, tx, eventId: id);
       await CalendarEventDataRecord.db.deleteRow(

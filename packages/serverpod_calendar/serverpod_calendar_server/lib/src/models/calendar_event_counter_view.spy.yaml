@@ -1,0 +1,21 @@
+class: CalendarEventCounterView
+immutable: true
+fields:
+  proposalId: UuidValue
+  eventId: UuidValue
+  publicationId: UuidValue
+  publicationGeneration: int
+  eventRevision: int
+  publishedSequence: int
+  sourceSequence: int?
+  sourceStamp: DateTime
+  sourceDigest: String
+  attendee: String
+  originalStart: CalendarEventTiming?
+  timing: CalendarEventTiming
+  comments: List<String>
+  disposition: CalendarEventCounterDisposition
+  declineState: CalendarSchedulingDeliveryState?
+  canAccept: bool
+  canDecline: bool
+  receivedAt: DateTime

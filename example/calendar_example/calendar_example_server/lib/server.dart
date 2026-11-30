@@ -18,6 +18,7 @@ import 'src/local_demo.dart';
 import 'src/calendar_policy.dart';
 import 'src/invitation_runtime.dart';
 import 'src/invitation_response_runtime.dart';
+import 'src/attendee_counter_runtime.dart';
 import 'src/alarm_runtime.dart';
 import 'src/scheduling_runtime.dart';
 import 'src/feed_policy.dart';
@@ -83,6 +84,15 @@ Future<void> run(List<String> args) async {
     ),
     invitations: CalendarInvitationRuntime(
       host: DemoInvitationHost(),
+      addHost: DemoInvitationAddHost(),
+      attendeeCounter: CalendarAttendeeCounterRuntime(
+        host: DemoAttendeeCounterHost(),
+        transport: DemoInvitationResponseTransport(counter: true),
+      ),
+      attendeeRefresh: CalendarAttendeeRefreshRuntime(
+        host: DemoAttendeeRefreshHost(),
+        transport: DemoInvitationResponseTransport(refresh: true),
+      ),
       responses: CalendarInvitationResponseRuntime(
         options: CalendarInvitationResponseOptions(
           recurringOccurrences: CalendarRecurringResponseOptions(enabled: true),
@@ -94,7 +104,13 @@ Future<void> run(List<String> args) async {
     scheduling: CalendarSchedulingRuntime(
       host: DemoSchedulingHost(),
       transport: DemoSchedulingTransport(),
+      addTransport: DemoSchedulingTransport(organizerAdd: true),
       replies: CalendarSchedulingReplyRuntime(host: DemoSchedulingReplyHost()),
+      refresh: DemoRefreshHost(),
+      counters: CalendarEventCounterRuntime(
+        host: DemoCounterHost(),
+        transport: DemoSchedulingTransport(declineCounter: true),
+      ),
     ),
     alarms: CalendarAlarmRuntime(
       policy: DemoAlarmBackgroundPolicy(),

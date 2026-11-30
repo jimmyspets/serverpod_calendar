@@ -1,8 +1,9 @@
-# Durable exceptional-range controls: validation in progress
+# Durable exceptional-range controls validation
 
-ADR 0187 is approved and its scoped implementation is available for draft
-review. The batch is not release-ready: the full 4.1.2 check reaches an
-independent feed 304 failure, and exact-head hosted validation remains open.
+ADR 0187 is approved and its scoped implementation is merged. The initial
+4.1.2 run failed at the feed 304 assertion. The later merged baseline
+passed both hosted jobs with the approved exception. Strict feed and
+release compatibility checks remain open.
 
 Focused checks performed on synthetic data:
 
@@ -69,7 +70,11 @@ Focused checks performed on synthetic data:
 
 The complete repository check passed its database and two-host recovery stages
 on 4.1.2 but failed at the independent feed 304 assertion before the full
-browser journey. Exact-head hosted CI and release compatibility remain open.
+browser journey. The later merged baseline `f6c2994` includes the durable
+exceptional range implementation and passed inspection and runtime with
+the approved feed exception. Strict feed validation and release
+compatibility remain open.
+[Merged baseline run 46131904608](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46131904608)
 No external-client or real-mail claim follows from the focused checks. A separate hosted check for the preceding
 pure projection failed in the free/busy Flutter journey when a delivery was
 still queued after the withdrawal interaction. A focused 4.1.2 retry first

@@ -13,6 +13,7 @@ freeBusyDemo:
   - simulate:
   - simulateReply:
 invitationDemo:
+  - simulateAddition:
   - simulateOccurrence:
   - simulateRange:
   - simulate:
@@ -25,6 +26,13 @@ notificationStream:
 publicationDemo:
   - simulate:
 schedulingDemo:
+  - processSchedulingForDemo:
+  - receivePublishedInvitationForDemo:
+  - receiveAttendeeRefreshForDemo:
+  - receiveAttendeeCounterForDemo:
+  - receiveCorrelatedDeclineForDemo:
+  - simulateCounter:
+  - simulateRefresh:
   - simulateReply:
 smoke:
   - whoAmI:

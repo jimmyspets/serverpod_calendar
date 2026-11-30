@@ -15,10 +15,14 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_alarm_view.dart'
     as _i39h9w7l;
 import 'package:serverpod_calendar_client/src/protocol/calendar_availability_view.dart'
     as _imwdhk62;
+import 'package:serverpod_calendar_client/src/protocol/calendar_event_counter_view.dart'
+    as _iun1f108;
 import 'package:serverpod_calendar_client/src/protocol/calendar_event_field_group.dart'
     as _icxx5h8a;
 import 'package:serverpod_calendar_client/src/protocol/calendar_field_group.dart'
     as _ioi1smgh;
+import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_add_view.dart'
+    as _i1z0rztl;
 import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_response_activity_view.dart'
     as _ihlye3x3;
 import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_source_view.dart'
@@ -53,6 +57,12 @@ import 'calendar_alarm_plan_status.dart' as _irtomk7p;
 import 'calendar_alarm_source_timings.dart' as _ig76ry9v;
 import 'calendar_alarm_update_request.dart' as _im2lo7e9;
 import 'calendar_alarm_view.dart' as _ie7u1nxa;
+import 'calendar_attendee_counter_command.dart' as _ivx59syk;
+import 'calendar_attendee_counter_review.dart' as _i7dxvddy;
+import 'calendar_attendee_counter_source.dart' as _ietlp4q9;
+import 'calendar_attendee_counter_view.dart' as _ig0y3sua;
+import 'calendar_attendee_refresh_command.dart' as _id6m67f7;
+import 'calendar_attendee_refresh_view.dart' as _iyptnwhe;
 import 'calendar_availability_category_group.dart' as _iywbqexh;
 import 'calendar_availability_class.dart' as _iucw7bzg;
 import 'calendar_availability_content.dart' as _ifxxil5c;
@@ -93,6 +103,10 @@ import 'calendar_event_civil.dart' as _i1bb5k1r;
 import 'calendar_event_content.dart' as _id4cvk34;
 import 'calendar_event_content_action.dart' as _ing6pwn6;
 import 'calendar_event_content_field.dart' as _ipyf9yt3;
+import 'calendar_event_counter_decision.dart' as _i35m1yx0;
+import 'calendar_event_counter_disposition.dart' as _imuicpsh;
+import 'calendar_event_counter_receipt.dart' as _i4ekuuhl;
+import 'calendar_event_counter_view.dart' as _i49wseus;
 import 'calendar_event_create_request.dart' as _i0orp171;
 import 'calendar_event_descriptive_metadata.dart' as _i0bvx67a;
 import 'calendar_event_descriptive_request.dart' as _ibq0xtgn;
@@ -171,6 +185,10 @@ import 'calendar_incoming_publication_page.dart' as _ipev9cub;
 import 'calendar_incoming_publication_query.dart' as _img1js07;
 import 'calendar_incoming_publication_source_view.dart' as _ikrc1px6;
 import 'calendar_incoming_publication_view.dart' as _i2n6sv2t;
+import 'calendar_invitation_add_apply_receipt.dart' as _ie5yqb7g;
+import 'calendar_invitation_add_command.dart' as _ithhp3sm;
+import 'calendar_invitation_add_ingress_receipt.dart' as _i9qreb95;
+import 'calendar_invitation_add_view.dart' as _ioif1psv;
 import 'calendar_invitation_adoption_receipt.dart' as _ib1s0vrr;
 import 'calendar_invitation_adoption_request.dart' as _imimov8l;
 import 'calendar_invitation_application_view.dart' as _i8svxjh1;
@@ -207,12 +225,19 @@ import 'calendar_item_text_metadata_patch.dart' as _ikwi9ryb;
 import 'calendar_metadata_update_request.dart' as _i759fw3a;
 import 'calendar_mutation_receipt.dart' as _iq0eskk0;
 import 'calendar_no_rule_fallback.dart' as _itts4qyp;
+import 'calendar_organizer_add_command.dart' as _icp3yxak;
+import 'calendar_organizer_add_receipt.dart' as _im1gkwhx;
+import 'calendar_organizer_add_status.dart' as _im0hjcv7;
 import 'calendar_page.dart' as _i0jfcg0j;
 import 'calendar_presentation_update_request.dart' as _i9m9yk5s;
 import 'calendar_protocol_identity.dart' as _iyrimg3m;
 import 'calendar_protocol_metadata.dart' as _itchuj1l;
 import 'calendar_protocol_metadata_update_request.dart' as _iyawor89;
 import 'calendar_refresh_hint.dart' as _ifsfk5xq;
+import 'calendar_refresh_page.dart' as _ij9vpzf6;
+import 'calendar_refresh_resend_command.dart' as _ikhx3d3p;
+import 'calendar_refresh_resend_receipt.dart' as _ibfxx8fm;
+import 'calendar_refresh_view.dart' as _i34hhk2q;
 import 'calendar_scheduling_attendee_response_view.dart' as _itopoldj;
 import 'calendar_scheduling_binding_purpose.dart' as _igxtgzw0;
 import 'calendar_scheduling_cancel_request.dart' as _i4uu6f5m;
@@ -300,6 +325,12 @@ export 'calendar_alarm_plan_status.dart';
 export 'calendar_alarm_source_timings.dart';
 export 'calendar_alarm_update_request.dart';
 export 'calendar_alarm_view.dart';
+export 'calendar_attendee_counter_command.dart';
+export 'calendar_attendee_counter_review.dart';
+export 'calendar_attendee_counter_source.dart';
+export 'calendar_attendee_counter_view.dart';
+export 'calendar_attendee_refresh_command.dart';
+export 'calendar_attendee_refresh_view.dart';
 export 'calendar_availability_category_group.dart';
 export 'calendar_availability_class.dart';
 export 'calendar_availability_content.dart';
@@ -340,6 +371,10 @@ export 'calendar_event_civil.dart';
 export 'calendar_event_content.dart';
 export 'calendar_event_content_action.dart';
 export 'calendar_event_content_field.dart';
+export 'calendar_event_counter_decision.dart';
+export 'calendar_event_counter_disposition.dart';
+export 'calendar_event_counter_receipt.dart';
+export 'calendar_event_counter_view.dart';
 export 'calendar_event_create_request.dart';
 export 'calendar_event_descriptive_metadata.dart';
 export 'calendar_event_descriptive_request.dart';
@@ -418,6 +453,10 @@ export 'calendar_incoming_publication_page.dart';
 export 'calendar_incoming_publication_query.dart';
 export 'calendar_incoming_publication_source_view.dart';
 export 'calendar_incoming_publication_view.dart';
+export 'calendar_invitation_add_apply_receipt.dart';
+export 'calendar_invitation_add_command.dart';
+export 'calendar_invitation_add_ingress_receipt.dart';
+export 'calendar_invitation_add_view.dart';
 export 'calendar_invitation_adoption_receipt.dart';
 export 'calendar_invitation_adoption_request.dart';
 export 'calendar_invitation_application_view.dart';
@@ -451,12 +490,19 @@ export 'calendar_item_text_metadata_patch.dart';
 export 'calendar_metadata_update_request.dart';
 export 'calendar_mutation_receipt.dart';
 export 'calendar_no_rule_fallback.dart';
+export 'calendar_organizer_add_command.dart';
+export 'calendar_organizer_add_receipt.dart';
+export 'calendar_organizer_add_status.dart';
 export 'calendar_page.dart';
 export 'calendar_presentation_update_request.dart';
 export 'calendar_protocol_identity.dart';
 export 'calendar_protocol_metadata.dart';
 export 'calendar_protocol_metadata_update_request.dart';
 export 'calendar_refresh_hint.dart';
+export 'calendar_refresh_page.dart';
+export 'calendar_refresh_resend_command.dart';
+export 'calendar_refresh_resend_receipt.dart';
+export 'calendar_refresh_view.dart';
 export 'calendar_scheduling_attendee_response_view.dart';
 export 'calendar_scheduling_binding_purpose.dart';
 export 'calendar_scheduling_cancel_request.dart';
@@ -561,6 +607,12 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_ig76ry9v.CalendarAlarmSourceTimings>,
       _isc.getType<_im2lo7e9.CalendarAlarmUpdateRequest>,
       _isc.getType<_ie7u1nxa.CalendarAlarmView>,
+      _isc.getType<_ivx59syk.CalendarAttendeeCounterCommand>,
+      _isc.getType<_i7dxvddy.CalendarAttendeeCounterReview>,
+      _isc.getType<_ietlp4q9.CalendarAttendeeCounterSource>,
+      _isc.getType<_ig0y3sua.CalendarAttendeeCounterView>,
+      _isc.getType<_id6m67f7.CalendarAttendeeRefreshCommand>,
+      _isc.getType<_iyptnwhe.CalendarAttendeeRefreshView>,
       _isc.getType<_iywbqexh.CalendarAvailabilityCategoryGroup>,
       _isc.getType<_iucw7bzg.CalendarAvailabilityClass>,
       _isc.getType<_ifxxil5c.CalendarAvailabilityContent>,
@@ -601,6 +653,10 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_id4cvk34.CalendarEventContent>,
       _isc.getType<_ing6pwn6.CalendarEventContentAction>,
       _isc.getType<_ipyf9yt3.CalendarEventContentField>,
+      _isc.getType<_i35m1yx0.CalendarEventCounterDecision>,
+      _isc.getType<_imuicpsh.CalendarEventCounterDisposition>,
+      _isc.getType<_i4ekuuhl.CalendarEventCounterReceipt>,
+      _isc.getType<_i49wseus.CalendarEventCounterView>,
       _isc.getType<_i0orp171.CalendarEventCreateRequest>,
       _isc.getType<_i0bvx67a.CalendarEventDescriptiveMetadata>,
       _isc.getType<_ibq0xtgn.CalendarEventDescriptiveRequest>,
@@ -679,6 +735,10 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_img1js07.CalendarIncomingPublicationQuery>,
       _isc.getType<_ikrc1px6.CalendarIncomingPublicationSourceView>,
       _isc.getType<_i2n6sv2t.CalendarIncomingPublicationView>,
+      _isc.getType<_ie5yqb7g.CalendarInvitationAddApplyReceipt>,
+      _isc.getType<_ithhp3sm.CalendarInvitationAddCommand>,
+      _isc.getType<_i9qreb95.CalendarInvitationAddIngressReceipt>,
+      _isc.getType<_ioif1psv.CalendarInvitationAddView>,
       _isc.getType<_ib1s0vrr.CalendarInvitationAdoptionReceipt>,
       _isc.getType<_imimov8l.CalendarInvitationAdoptionRequest>,
       _isc.getType<_i8svxjh1.CalendarInvitationApplicationView>,
@@ -714,12 +774,19 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_i759fw3a.CalendarMetadataUpdateRequest>,
       _isc.getType<_iq0eskk0.CalendarMutationReceipt>,
       _isc.getType<_itts4qyp.CalendarNoRuleFallback>,
+      _isc.getType<_icp3yxak.CalendarOrganizerAddCommand>,
+      _isc.getType<_im1gkwhx.CalendarOrganizerAddReceipt>,
+      _isc.getType<_im0hjcv7.CalendarOrganizerAddStatus>,
       _isc.getType<_i0jfcg0j.CalendarPage>,
       _isc.getType<_i9m9yk5s.CalendarPresentationUpdateRequest>,
       _isc.getType<_iyrimg3m.CalendarProtocolIdentity>,
       _isc.getType<_itchuj1l.CalendarProtocolMetadata>,
       _isc.getType<_iyawor89.CalendarProtocolMetadataUpdateRequest>,
       _isc.getType<_ifsfk5xq.CalendarRefreshHint>,
+      _isc.getType<_ij9vpzf6.CalendarRefreshPage>,
+      _isc.getType<_ikhx3d3p.CalendarRefreshResendCommand>,
+      _isc.getType<_ibfxx8fm.CalendarRefreshResendReceipt>,
+      _isc.getType<_i34hhk2q.CalendarRefreshView>,
       _isc.getType<_itopoldj.CalendarSchedulingAttendeeResponseView>,
       _isc.getType<_igxtgzw0.CalendarSchedulingBindingPurpose>,
       _isc.getType<_i4uu6f5m.CalendarSchedulingCancelRequest>,
@@ -807,6 +874,12 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_ig76ry9v.CalendarAlarmSourceTimings?>,
       _isc.getType<_im2lo7e9.CalendarAlarmUpdateRequest?>,
       _isc.getType<_ie7u1nxa.CalendarAlarmView?>,
+      _isc.getType<_ivx59syk.CalendarAttendeeCounterCommand?>,
+      _isc.getType<_i7dxvddy.CalendarAttendeeCounterReview?>,
+      _isc.getType<_ietlp4q9.CalendarAttendeeCounterSource?>,
+      _isc.getType<_ig0y3sua.CalendarAttendeeCounterView?>,
+      _isc.getType<_id6m67f7.CalendarAttendeeRefreshCommand?>,
+      _isc.getType<_iyptnwhe.CalendarAttendeeRefreshView?>,
       _isc.getType<_iywbqexh.CalendarAvailabilityCategoryGroup?>,
       _isc.getType<_iucw7bzg.CalendarAvailabilityClass?>,
       _isc.getType<_ifxxil5c.CalendarAvailabilityContent?>,
@@ -847,6 +920,10 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_id4cvk34.CalendarEventContent?>,
       _isc.getType<_ing6pwn6.CalendarEventContentAction?>,
       _isc.getType<_ipyf9yt3.CalendarEventContentField?>,
+      _isc.getType<_i35m1yx0.CalendarEventCounterDecision?>,
+      _isc.getType<_imuicpsh.CalendarEventCounterDisposition?>,
+      _isc.getType<_i4ekuuhl.CalendarEventCounterReceipt?>,
+      _isc.getType<_i49wseus.CalendarEventCounterView?>,
       _isc.getType<_i0orp171.CalendarEventCreateRequest?>,
       _isc.getType<_i0bvx67a.CalendarEventDescriptiveMetadata?>,
       _isc.getType<_ibq0xtgn.CalendarEventDescriptiveRequest?>,
@@ -925,6 +1002,10 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_img1js07.CalendarIncomingPublicationQuery?>,
       _isc.getType<_ikrc1px6.CalendarIncomingPublicationSourceView?>,
       _isc.getType<_i2n6sv2t.CalendarIncomingPublicationView?>,
+      _isc.getType<_ie5yqb7g.CalendarInvitationAddApplyReceipt?>,
+      _isc.getType<_ithhp3sm.CalendarInvitationAddCommand?>,
+      _isc.getType<_i9qreb95.CalendarInvitationAddIngressReceipt?>,
+      _isc.getType<_ioif1psv.CalendarInvitationAddView?>,
       _isc.getType<_ib1s0vrr.CalendarInvitationAdoptionReceipt?>,
       _isc.getType<_imimov8l.CalendarInvitationAdoptionRequest?>,
       _isc.getType<_i8svxjh1.CalendarInvitationApplicationView?>,
@@ -964,12 +1045,19 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_i759fw3a.CalendarMetadataUpdateRequest?>,
       _isc.getType<_iq0eskk0.CalendarMutationReceipt?>,
       _isc.getType<_itts4qyp.CalendarNoRuleFallback?>,
+      _isc.getType<_icp3yxak.CalendarOrganizerAddCommand?>,
+      _isc.getType<_im1gkwhx.CalendarOrganizerAddReceipt?>,
+      _isc.getType<_im0hjcv7.CalendarOrganizerAddStatus?>,
       _isc.getType<_i0jfcg0j.CalendarPage?>,
       _isc.getType<_i9m9yk5s.CalendarPresentationUpdateRequest?>,
       _isc.getType<_iyrimg3m.CalendarProtocolIdentity?>,
       _isc.getType<_itchuj1l.CalendarProtocolMetadata?>,
       _isc.getType<_iyawor89.CalendarProtocolMetadataUpdateRequest?>,
       _isc.getType<_ifsfk5xq.CalendarRefreshHint?>,
+      _isc.getType<_ij9vpzf6.CalendarRefreshPage?>,
+      _isc.getType<_ikhx3d3p.CalendarRefreshResendCommand?>,
+      _isc.getType<_ibfxx8fm.CalendarRefreshResendReceipt?>,
+      _isc.getType<_i34hhk2q.CalendarRefreshView?>,
       _isc.getType<_itopoldj.CalendarSchedulingAttendeeResponseView?>,
       _isc.getType<_igxtgzw0.CalendarSchedulingBindingPurpose?>,
       _isc.getType<_i4uu6f5m.CalendarSchedulingCancelRequest?>,
@@ -1042,6 +1130,7 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<List<_i7xuciin.CalendarAlarmFiringView>>,
       _isc.getType<List<_ixqjnkie.CalendarAlarmActionView>>,
       _isc.getType<List<_irif99jb.CalendarAlarmDefinition>>,
+      _isc.getType<List<_ig0y3sua.CalendarAttendeeCounterView>>,
       _isc.getType<List<String>>,
       _isc.getType<List<_i8tf9h36.CalendarAvailabilityOpening>>,
       _isc.getType<List<String>?>,
@@ -1100,10 +1189,11 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<List<_iu3tvjvj.CalendarInvitationBundleComponentVersion>>,
       _isc.getType<List<_iu3tvjvj.CalendarInvitationBundleComponentVersion>?>,
       _isc.getType<List<_i12tuyl5.CalendarItemTextMetadataField>>,
+      _isc.getType<List<_i63ky642.CalendarSchedulingDeliveryView>>,
       _isc.getType<List<_ivspd2q7.CalendarView>>,
       _isc.getType<List<_itcy22f3.CalendarTextVariant>>,
+      _isc.getType<List<_i34hhk2q.CalendarRefreshView>>,
       _isc.getType<List<_itopoldj.CalendarSchedulingAttendeeResponseView>>,
-      _isc.getType<List<_i63ky642.CalendarSchedulingDeliveryView>>,
       _isc.getType<List<_icnza73c.CalendarCategory>>,
       _isc.getType<List<_igf45b52.CalendarImageLink>>,
       _isc.getType<List<_ih5e3u6u.CalendarTaskAssignee>>,
@@ -1123,7 +1213,9 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<List<_ioi1smgh.CalendarFieldGroup>>,
       _isc.getType<List<_iad1u4rm.CalendarSubjectView>>,
       _isc.getType<List<_ibmpwk5c.CalendarSchedulingReplySourceView>>,
+      _isc.getType<List<_iun1f108.CalendarEventCounterView>>,
       _isc.getType<List<_icxx5h8a.CalendarEventFieldGroup>>,
+      _isc.getType<List<_i1z0rztl.CalendarInvitationAddView>>,
       _isc.getType<List<_igeeqe4z.CalendarInvitationView>>,
       _isc.getType<List<_i7zq6sue.CalendarInvitationSourceView>>,
       _isc.getType<List<_ihlye3x3.CalendarInvitationResponseActivityView>>,
@@ -1149,6 +1241,12 @@ class Protocol extends _isc.SerializationManager
       'CalendarAlarmSourceTimings',
       'CalendarAlarmUpdateRequest',
       'CalendarAlarmView',
+      'CalendarAttendeeCounterCommand',
+      'CalendarAttendeeCounterReview',
+      'CalendarAttendeeCounterSource',
+      'CalendarAttendeeCounterView',
+      'CalendarAttendeeRefreshCommand',
+      'CalendarAttendeeRefreshView',
       'CalendarAvailabilityCategoryGroup',
       'CalendarAvailabilityClass',
       'CalendarAvailabilityContent',
@@ -1189,6 +1287,10 @@ class Protocol extends _isc.SerializationManager
       'CalendarEventContent',
       'CalendarEventContentAction',
       'CalendarEventContentField',
+      'CalendarEventCounterDecision',
+      'CalendarEventCounterDisposition',
+      'CalendarEventCounterReceipt',
+      'CalendarEventCounterView',
       'CalendarEventCreateRequest',
       'CalendarEventDescriptiveMetadata',
       'CalendarEventDescriptiveRequest',
@@ -1267,6 +1369,10 @@ class Protocol extends _isc.SerializationManager
       'CalendarIncomingPublicationQuery',
       'CalendarIncomingPublicationSourceView',
       'CalendarIncomingPublicationView',
+      'CalendarInvitationAddApplyReceipt',
+      'CalendarInvitationAddCommand',
+      'CalendarInvitationAddIngressReceipt',
+      'CalendarInvitationAddView',
       'CalendarInvitationAdoptionReceipt',
       'CalendarInvitationAdoptionRequest',
       'CalendarInvitationApplicationView',
@@ -1300,12 +1406,19 @@ class Protocol extends _isc.SerializationManager
       'CalendarMetadataUpdateRequest',
       'CalendarMutationReceipt',
       'CalendarNoRuleFallback',
+      'CalendarOrganizerAddCommand',
+      'CalendarOrganizerAddReceipt',
+      'CalendarOrganizerAddStatus',
       'CalendarPage',
       'CalendarPresentationUpdateRequest',
       'CalendarProtocolIdentity',
       'CalendarProtocolMetadata',
       'CalendarProtocolMetadataUpdateRequest',
       'CalendarRefreshHint',
+      'CalendarRefreshPage',
+      'CalendarRefreshResendCommand',
+      'CalendarRefreshResendReceipt',
+      'CalendarRefreshView',
       'CalendarSchedulingAttendeeResponseView',
       'CalendarSchedulingBindingPurpose',
       'CalendarSchedulingCancelRequest',
@@ -1470,6 +1583,24 @@ class Protocol extends _isc.SerializationManager
     if (t == _ie7u1nxa.CalendarAlarmView) {
       return _ie7u1nxa.CalendarAlarmView.fromJson(data) as T;
     }
+    if (t == _ivx59syk.CalendarAttendeeCounterCommand) {
+      return _ivx59syk.CalendarAttendeeCounterCommand.fromJson(data) as T;
+    }
+    if (t == _i7dxvddy.CalendarAttendeeCounterReview) {
+      return _i7dxvddy.CalendarAttendeeCounterReview.fromJson(data) as T;
+    }
+    if (t == _ietlp4q9.CalendarAttendeeCounterSource) {
+      return _ietlp4q9.CalendarAttendeeCounterSource.fromJson(data) as T;
+    }
+    if (t == _ig0y3sua.CalendarAttendeeCounterView) {
+      return _ig0y3sua.CalendarAttendeeCounterView.fromJson(data) as T;
+    }
+    if (t == _id6m67f7.CalendarAttendeeRefreshCommand) {
+      return _id6m67f7.CalendarAttendeeRefreshCommand.fromJson(data) as T;
+    }
+    if (t == _iyptnwhe.CalendarAttendeeRefreshView) {
+      return _iyptnwhe.CalendarAttendeeRefreshView.fromJson(data) as T;
+    }
     if (t == _iywbqexh.CalendarAvailabilityCategoryGroup) {
       return _iywbqexh.CalendarAvailabilityCategoryGroup.fromJson(data) as T;
     }
@@ -1592,6 +1723,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ipyf9yt3.CalendarEventContentField) {
       return _ipyf9yt3.CalendarEventContentField.fromJson(data) as T;
+    }
+    if (t == _i35m1yx0.CalendarEventCounterDecision) {
+      return _i35m1yx0.CalendarEventCounterDecision.fromJson(data) as T;
+    }
+    if (t == _imuicpsh.CalendarEventCounterDisposition) {
+      return _imuicpsh.CalendarEventCounterDisposition.fromJson(data) as T;
+    }
+    if (t == _i4ekuuhl.CalendarEventCounterReceipt) {
+      return _i4ekuuhl.CalendarEventCounterReceipt.fromJson(data) as T;
+    }
+    if (t == _i49wseus.CalendarEventCounterView) {
+      return _i49wseus.CalendarEventCounterView.fromJson(data) as T;
     }
     if (t == _i0orp171.CalendarEventCreateRequest) {
       return _i0orp171.CalendarEventCreateRequest.fromJson(data) as T;
@@ -1839,6 +1982,18 @@ class Protocol extends _isc.SerializationManager
     if (t == _i2n6sv2t.CalendarIncomingPublicationView) {
       return _i2n6sv2t.CalendarIncomingPublicationView.fromJson(data) as T;
     }
+    if (t == _ie5yqb7g.CalendarInvitationAddApplyReceipt) {
+      return _ie5yqb7g.CalendarInvitationAddApplyReceipt.fromJson(data) as T;
+    }
+    if (t == _ithhp3sm.CalendarInvitationAddCommand) {
+      return _ithhp3sm.CalendarInvitationAddCommand.fromJson(data) as T;
+    }
+    if (t == _i9qreb95.CalendarInvitationAddIngressReceipt) {
+      return _i9qreb95.CalendarInvitationAddIngressReceipt.fromJson(data) as T;
+    }
+    if (t == _ioif1psv.CalendarInvitationAddView) {
+      return _ioif1psv.CalendarInvitationAddView.fromJson(data) as T;
+    }
     if (t == _ib1s0vrr.CalendarInvitationAdoptionReceipt) {
       return _ib1s0vrr.CalendarInvitationAdoptionReceipt.fromJson(data) as T;
     }
@@ -1956,6 +2111,15 @@ class Protocol extends _isc.SerializationManager
     if (t == _itts4qyp.CalendarNoRuleFallback) {
       return _itts4qyp.CalendarNoRuleFallback.fromJson(data) as T;
     }
+    if (t == _icp3yxak.CalendarOrganizerAddCommand) {
+      return _icp3yxak.CalendarOrganizerAddCommand.fromJson(data) as T;
+    }
+    if (t == _im1gkwhx.CalendarOrganizerAddReceipt) {
+      return _im1gkwhx.CalendarOrganizerAddReceipt.fromJson(data) as T;
+    }
+    if (t == _im0hjcv7.CalendarOrganizerAddStatus) {
+      return _im0hjcv7.CalendarOrganizerAddStatus.fromJson(data) as T;
+    }
     if (t == _i0jfcg0j.CalendarPage) {
       return _i0jfcg0j.CalendarPage.fromJson(data) as T;
     }
@@ -1974,6 +2138,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ifsfk5xq.CalendarRefreshHint) {
       return _ifsfk5xq.CalendarRefreshHint.fromJson(data) as T;
+    }
+    if (t == _ij9vpzf6.CalendarRefreshPage) {
+      return _ij9vpzf6.CalendarRefreshPage.fromJson(data) as T;
+    }
+    if (t == _ikhx3d3p.CalendarRefreshResendCommand) {
+      return _ikhx3d3p.CalendarRefreshResendCommand.fromJson(data) as T;
+    }
+    if (t == _ibfxx8fm.CalendarRefreshResendReceipt) {
+      return _ibfxx8fm.CalendarRefreshResendReceipt.fromJson(data) as T;
+    }
+    if (t == _i34hhk2q.CalendarRefreshView) {
+      return _i34hhk2q.CalendarRefreshView.fromJson(data) as T;
     }
     if (t == _itopoldj.CalendarSchedulingAttendeeResponseView) {
       return _itopoldj.CalendarSchedulingAttendeeResponseView.fromJson(data)
@@ -2296,6 +2472,42 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _ie7u1nxa.CalendarAlarmView.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_ivx59syk.CalendarAttendeeCounterCommand?>()) {
+      return (data != null
+              ? _ivx59syk.CalendarAttendeeCounterCommand.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_i7dxvddy.CalendarAttendeeCounterReview?>()) {
+      return (data != null
+              ? _i7dxvddy.CalendarAttendeeCounterReview.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_ietlp4q9.CalendarAttendeeCounterSource?>()) {
+      return (data != null
+              ? _ietlp4q9.CalendarAttendeeCounterSource.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_ig0y3sua.CalendarAttendeeCounterView?>()) {
+      return (data != null
+              ? _ig0y3sua.CalendarAttendeeCounterView.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_id6m67f7.CalendarAttendeeRefreshCommand?>()) {
+      return (data != null
+              ? _id6m67f7.CalendarAttendeeRefreshCommand.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_iyptnwhe.CalendarAttendeeRefreshView?>()) {
+      return (data != null
+              ? _iyptnwhe.CalendarAttendeeRefreshView.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _isc.getType<_iywbqexh.CalendarAvailabilityCategoryGroup?>()) {
       return (data != null
               ? _iywbqexh.CalendarAvailabilityCategoryGroup.fromJson(data)
@@ -2533,6 +2745,30 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_ipyf9yt3.CalendarEventContentField?>()) {
       return (data != null
               ? _ipyf9yt3.CalendarEventContentField.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_i35m1yx0.CalendarEventCounterDecision?>()) {
+      return (data != null
+              ? _i35m1yx0.CalendarEventCounterDecision.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_imuicpsh.CalendarEventCounterDisposition?>()) {
+      return (data != null
+              ? _imuicpsh.CalendarEventCounterDisposition.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_i4ekuuhl.CalendarEventCounterReceipt?>()) {
+      return (data != null
+              ? _i4ekuuhl.CalendarEventCounterReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_i49wseus.CalendarEventCounterView?>()) {
+      return (data != null
+              ? _i49wseus.CalendarEventCounterView.fromJson(data)
               : null)
           as T;
     }
@@ -3015,6 +3251,30 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == _isc.getType<_ie5yqb7g.CalendarInvitationAddApplyReceipt?>()) {
+      return (data != null
+              ? _ie5yqb7g.CalendarInvitationAddApplyReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_ithhp3sm.CalendarInvitationAddCommand?>()) {
+      return (data != null
+              ? _ithhp3sm.CalendarInvitationAddCommand.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_i9qreb95.CalendarInvitationAddIngressReceipt?>()) {
+      return (data != null
+              ? _i9qreb95.CalendarInvitationAddIngressReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_ioif1psv.CalendarInvitationAddView?>()) {
+      return (data != null
+              ? _ioif1psv.CalendarInvitationAddView.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _isc.getType<_ib1s0vrr.CalendarInvitationAdoptionReceipt?>()) {
       return (data != null
               ? _ib1s0vrr.CalendarInvitationAdoptionReceipt.fromJson(data)
@@ -3259,6 +3519,24 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == _isc.getType<_icp3yxak.CalendarOrganizerAddCommand?>()) {
+      return (data != null
+              ? _icp3yxak.CalendarOrganizerAddCommand.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_im1gkwhx.CalendarOrganizerAddReceipt?>()) {
+      return (data != null
+              ? _im1gkwhx.CalendarOrganizerAddReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_im0hjcv7.CalendarOrganizerAddStatus?>()) {
+      return (data != null
+              ? _im0hjcv7.CalendarOrganizerAddStatus.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _isc.getType<_i0jfcg0j.CalendarPage?>()) {
       return (data != null ? _i0jfcg0j.CalendarPage.fromJson(data) : null) as T;
     }
@@ -3289,6 +3567,30 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_ifsfk5xq.CalendarRefreshHint?>()) {
       return (data != null
               ? _ifsfk5xq.CalendarRefreshHint.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_ij9vpzf6.CalendarRefreshPage?>()) {
+      return (data != null
+              ? _ij9vpzf6.CalendarRefreshPage.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_ikhx3d3p.CalendarRefreshResendCommand?>()) {
+      return (data != null
+              ? _ikhx3d3p.CalendarRefreshResendCommand.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_ibfxx8fm.CalendarRefreshResendReceipt?>()) {
+      return (data != null
+              ? _ibfxx8fm.CalendarRefreshResendReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_i34hhk2q.CalendarRefreshView?>()) {
+      return (data != null
+              ? _i34hhk2q.CalendarRefreshView.fromJson(data)
               : null)
           as T;
     }
@@ -3722,6 +4024,12 @@ class Protocol extends _isc.SerializationManager
     if (t == List<_irif99jb.CalendarAlarmDefinition>) {
       return (data as List)
               .map((e) => deserialize<_irif99jb.CalendarAlarmDefinition>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ig0y3sua.CalendarAttendeeCounterView>) {
+      return (data as List)
+              .map((e) => deserialize<_ig0y3sua.CalendarAttendeeCounterView>(e))
               .toList()
           as T;
     }
@@ -4208,6 +4516,14 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i63ky642.CalendarSchedulingDeliveryView>) {
+      return (data as List)
+              .map(
+                (e) => deserialize<_i63ky642.CalendarSchedulingDeliveryView>(e),
+              )
+              .toList()
+          as T;
+    }
     if (t == List<_ivspd2q7.CalendarView>) {
       return (data as List)
               .map((e) => deserialize<_ivspd2q7.CalendarView>(e))
@@ -4220,6 +4536,12 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i34hhk2q.CalendarRefreshView>) {
+      return (data as List)
+              .map((e) => deserialize<_i34hhk2q.CalendarRefreshView>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_itopoldj.CalendarSchedulingAttendeeResponseView>) {
       return (data as List)
               .map(
@@ -4227,14 +4549,6 @@ class Protocol extends _isc.SerializationManager
                     deserialize<
                       _itopoldj.CalendarSchedulingAttendeeResponseView
                     >(e),
-              )
-              .toList()
-          as T;
-    }
-    if (t == List<_i63ky642.CalendarSchedulingDeliveryView>) {
-      return (data as List)
-              .map(
-                (e) => deserialize<_i63ky642.CalendarSchedulingDeliveryView>(e),
               )
               .toList()
           as T;
@@ -4367,9 +4681,21 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_iun1f108.CalendarEventCounterView>) {
+      return (data as List)
+              .map((e) => deserialize<_iun1f108.CalendarEventCounterView>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_icxx5h8a.CalendarEventFieldGroup>) {
       return (data as List)
               .map((e) => deserialize<_icxx5h8a.CalendarEventFieldGroup>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i1z0rztl.CalendarInvitationAddView>) {
+      return (data as List)
+              .map((e) => deserialize<_i1z0rztl.CalendarInvitationAddView>(e))
               .toList()
           as T;
     }
@@ -4437,6 +4763,16 @@ class Protocol extends _isc.SerializationManager
       _ig76ry9v.CalendarAlarmSourceTimings => 'CalendarAlarmSourceTimings',
       _im2lo7e9.CalendarAlarmUpdateRequest => 'CalendarAlarmUpdateRequest',
       _ie7u1nxa.CalendarAlarmView => 'CalendarAlarmView',
+      _ivx59syk.CalendarAttendeeCounterCommand =>
+        'CalendarAttendeeCounterCommand',
+      _i7dxvddy.CalendarAttendeeCounterReview =>
+        'CalendarAttendeeCounterReview',
+      _ietlp4q9.CalendarAttendeeCounterSource =>
+        'CalendarAttendeeCounterSource',
+      _ig0y3sua.CalendarAttendeeCounterView => 'CalendarAttendeeCounterView',
+      _id6m67f7.CalendarAttendeeRefreshCommand =>
+        'CalendarAttendeeRefreshCommand',
+      _iyptnwhe.CalendarAttendeeRefreshView => 'CalendarAttendeeRefreshView',
       _iywbqexh.CalendarAvailabilityCategoryGroup =>
         'CalendarAvailabilityCategoryGroup',
       _iucw7bzg.CalendarAvailabilityClass => 'CalendarAvailabilityClass',
@@ -4501,6 +4837,11 @@ class Protocol extends _isc.SerializationManager
       _id4cvk34.CalendarEventContent => 'CalendarEventContent',
       _ing6pwn6.CalendarEventContentAction => 'CalendarEventContentAction',
       _ipyf9yt3.CalendarEventContentField => 'CalendarEventContentField',
+      _i35m1yx0.CalendarEventCounterDecision => 'CalendarEventCounterDecision',
+      _imuicpsh.CalendarEventCounterDisposition =>
+        'CalendarEventCounterDisposition',
+      _i4ekuuhl.CalendarEventCounterReceipt => 'CalendarEventCounterReceipt',
+      _i49wseus.CalendarEventCounterView => 'CalendarEventCounterView',
       _i0orp171.CalendarEventCreateRequest => 'CalendarEventCreateRequest',
       _i0bvx67a.CalendarEventDescriptiveMetadata =>
         'CalendarEventDescriptiveMetadata',
@@ -4609,6 +4950,12 @@ class Protocol extends _isc.SerializationManager
         'CalendarIncomingPublicationSourceView',
       _i2n6sv2t.CalendarIncomingPublicationView =>
         'CalendarIncomingPublicationView',
+      _ie5yqb7g.CalendarInvitationAddApplyReceipt =>
+        'CalendarInvitationAddApplyReceipt',
+      _ithhp3sm.CalendarInvitationAddCommand => 'CalendarInvitationAddCommand',
+      _i9qreb95.CalendarInvitationAddIngressReceipt =>
+        'CalendarInvitationAddIngressReceipt',
+      _ioif1psv.CalendarInvitationAddView => 'CalendarInvitationAddView',
       _ib1s0vrr.CalendarInvitationAdoptionReceipt =>
         'CalendarInvitationAdoptionReceipt',
       _imimov8l.CalendarInvitationAdoptionRequest =>
@@ -4665,6 +5012,9 @@ class Protocol extends _isc.SerializationManager
         'CalendarMetadataUpdateRequest',
       _iq0eskk0.CalendarMutationReceipt => 'CalendarMutationReceipt',
       _itts4qyp.CalendarNoRuleFallback => 'CalendarNoRuleFallback',
+      _icp3yxak.CalendarOrganizerAddCommand => 'CalendarOrganizerAddCommand',
+      _im1gkwhx.CalendarOrganizerAddReceipt => 'CalendarOrganizerAddReceipt',
+      _im0hjcv7.CalendarOrganizerAddStatus => 'CalendarOrganizerAddStatus',
       _i0jfcg0j.CalendarPage => 'CalendarPage',
       _i9m9yk5s.CalendarPresentationUpdateRequest =>
         'CalendarPresentationUpdateRequest',
@@ -4673,6 +5023,10 @@ class Protocol extends _isc.SerializationManager
       _iyawor89.CalendarProtocolMetadataUpdateRequest =>
         'CalendarProtocolMetadataUpdateRequest',
       _ifsfk5xq.CalendarRefreshHint => 'CalendarRefreshHint',
+      _ij9vpzf6.CalendarRefreshPage => 'CalendarRefreshPage',
+      _ikhx3d3p.CalendarRefreshResendCommand => 'CalendarRefreshResendCommand',
+      _ibfxx8fm.CalendarRefreshResendReceipt => 'CalendarRefreshResendReceipt',
+      _i34hhk2q.CalendarRefreshView => 'CalendarRefreshView',
       _itopoldj.CalendarSchedulingAttendeeResponseView =>
         'CalendarSchedulingAttendeeResponseView',
       _igxtgzw0.CalendarSchedulingBindingPurpose =>
@@ -4825,6 +5179,18 @@ class Protocol extends _isc.SerializationManager
         return 'CalendarAlarmUpdateRequest';
       case _ie7u1nxa.CalendarAlarmView():
         return 'CalendarAlarmView';
+      case _ivx59syk.CalendarAttendeeCounterCommand():
+        return 'CalendarAttendeeCounterCommand';
+      case _i7dxvddy.CalendarAttendeeCounterReview():
+        return 'CalendarAttendeeCounterReview';
+      case _ietlp4q9.CalendarAttendeeCounterSource():
+        return 'CalendarAttendeeCounterSource';
+      case _ig0y3sua.CalendarAttendeeCounterView():
+        return 'CalendarAttendeeCounterView';
+      case _id6m67f7.CalendarAttendeeRefreshCommand():
+        return 'CalendarAttendeeRefreshCommand';
+      case _iyptnwhe.CalendarAttendeeRefreshView():
+        return 'CalendarAttendeeRefreshView';
       case _iywbqexh.CalendarAvailabilityCategoryGroup():
         return 'CalendarAvailabilityCategoryGroup';
       case _iucw7bzg.CalendarAvailabilityClass():
@@ -4905,6 +5271,14 @@ class Protocol extends _isc.SerializationManager
         return 'CalendarEventContentAction';
       case _ipyf9yt3.CalendarEventContentField():
         return 'CalendarEventContentField';
+      case _i35m1yx0.CalendarEventCounterDecision():
+        return 'CalendarEventCounterDecision';
+      case _imuicpsh.CalendarEventCounterDisposition():
+        return 'CalendarEventCounterDisposition';
+      case _i4ekuuhl.CalendarEventCounterReceipt():
+        return 'CalendarEventCounterReceipt';
+      case _i49wseus.CalendarEventCounterView():
+        return 'CalendarEventCounterView';
       case _i0orp171.CalendarEventCreateRequest():
         return 'CalendarEventCreateRequest';
       case _i0bvx67a.CalendarEventDescriptiveMetadata():
@@ -5061,6 +5435,14 @@ class Protocol extends _isc.SerializationManager
         return 'CalendarIncomingPublicationSourceView';
       case _i2n6sv2t.CalendarIncomingPublicationView():
         return 'CalendarIncomingPublicationView';
+      case _ie5yqb7g.CalendarInvitationAddApplyReceipt():
+        return 'CalendarInvitationAddApplyReceipt';
+      case _ithhp3sm.CalendarInvitationAddCommand():
+        return 'CalendarInvitationAddCommand';
+      case _i9qreb95.CalendarInvitationAddIngressReceipt():
+        return 'CalendarInvitationAddIngressReceipt';
+      case _ioif1psv.CalendarInvitationAddView():
+        return 'CalendarInvitationAddView';
       case _ib1s0vrr.CalendarInvitationAdoptionReceipt():
         return 'CalendarInvitationAdoptionReceipt';
       case _imimov8l.CalendarInvitationAdoptionRequest():
@@ -5127,6 +5509,12 @@ class Protocol extends _isc.SerializationManager
         return 'CalendarMutationReceipt';
       case _itts4qyp.CalendarNoRuleFallback():
         return 'CalendarNoRuleFallback';
+      case _icp3yxak.CalendarOrganizerAddCommand():
+        return 'CalendarOrganizerAddCommand';
+      case _im1gkwhx.CalendarOrganizerAddReceipt():
+        return 'CalendarOrganizerAddReceipt';
+      case _im0hjcv7.CalendarOrganizerAddStatus():
+        return 'CalendarOrganizerAddStatus';
       case _i0jfcg0j.CalendarPage():
         return 'CalendarPage';
       case _i9m9yk5s.CalendarPresentationUpdateRequest():
@@ -5139,6 +5527,14 @@ class Protocol extends _isc.SerializationManager
         return 'CalendarProtocolMetadataUpdateRequest';
       case _ifsfk5xq.CalendarRefreshHint():
         return 'CalendarRefreshHint';
+      case _ij9vpzf6.CalendarRefreshPage():
+        return 'CalendarRefreshPage';
+      case _ikhx3d3p.CalendarRefreshResendCommand():
+        return 'CalendarRefreshResendCommand';
+      case _ibfxx8fm.CalendarRefreshResendReceipt():
+        return 'CalendarRefreshResendReceipt';
+      case _i34hhk2q.CalendarRefreshView():
+        return 'CalendarRefreshView';
       case _itopoldj.CalendarSchedulingAttendeeResponseView():
         return 'CalendarSchedulingAttendeeResponseView';
       case _igxtgzw0.CalendarSchedulingBindingPurpose():
@@ -5341,6 +5737,28 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'CalendarAlarmView') {
       return deserialize<_ie7u1nxa.CalendarAlarmView>(data['data']);
     }
+    if (dataClassName == 'CalendarAttendeeCounterCommand') {
+      return deserialize<_ivx59syk.CalendarAttendeeCounterCommand>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarAttendeeCounterReview') {
+      return deserialize<_i7dxvddy.CalendarAttendeeCounterReview>(data['data']);
+    }
+    if (dataClassName == 'CalendarAttendeeCounterSource') {
+      return deserialize<_ietlp4q9.CalendarAttendeeCounterSource>(data['data']);
+    }
+    if (dataClassName == 'CalendarAttendeeCounterView') {
+      return deserialize<_ig0y3sua.CalendarAttendeeCounterView>(data['data']);
+    }
+    if (dataClassName == 'CalendarAttendeeRefreshCommand') {
+      return deserialize<_id6m67f7.CalendarAttendeeRefreshCommand>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarAttendeeRefreshView') {
+      return deserialize<_iyptnwhe.CalendarAttendeeRefreshView>(data['data']);
+    }
     if (dataClassName == 'CalendarAvailabilityCategoryGroup') {
       return deserialize<_iywbqexh.CalendarAvailabilityCategoryGroup>(
         data['data'],
@@ -5504,6 +5922,20 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CalendarEventContentField') {
       return deserialize<_ipyf9yt3.CalendarEventContentField>(data['data']);
+    }
+    if (dataClassName == 'CalendarEventCounterDecision') {
+      return deserialize<_i35m1yx0.CalendarEventCounterDecision>(data['data']);
+    }
+    if (dataClassName == 'CalendarEventCounterDisposition') {
+      return deserialize<_imuicpsh.CalendarEventCounterDisposition>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarEventCounterReceipt') {
+      return deserialize<_i4ekuuhl.CalendarEventCounterReceipt>(data['data']);
+    }
+    if (dataClassName == 'CalendarEventCounterView') {
+      return deserialize<_i49wseus.CalendarEventCounterView>(data['data']);
     }
     if (dataClassName == 'CalendarEventCreateRequest') {
       return deserialize<_i0orp171.CalendarEventCreateRequest>(data['data']);
@@ -5795,6 +6227,22 @@ class Protocol extends _isc.SerializationManager
         data['data'],
       );
     }
+    if (dataClassName == 'CalendarInvitationAddApplyReceipt') {
+      return deserialize<_ie5yqb7g.CalendarInvitationAddApplyReceipt>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarInvitationAddCommand') {
+      return deserialize<_ithhp3sm.CalendarInvitationAddCommand>(data['data']);
+    }
+    if (dataClassName == 'CalendarInvitationAddIngressReceipt') {
+      return deserialize<_i9qreb95.CalendarInvitationAddIngressReceipt>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarInvitationAddView') {
+      return deserialize<_ioif1psv.CalendarInvitationAddView>(data['data']);
+    }
     if (dataClassName == 'CalendarInvitationAdoptionReceipt') {
       return deserialize<_ib1s0vrr.CalendarInvitationAdoptionReceipt>(
         data['data'],
@@ -5935,6 +6383,15 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'CalendarNoRuleFallback') {
       return deserialize<_itts4qyp.CalendarNoRuleFallback>(data['data']);
     }
+    if (dataClassName == 'CalendarOrganizerAddCommand') {
+      return deserialize<_icp3yxak.CalendarOrganizerAddCommand>(data['data']);
+    }
+    if (dataClassName == 'CalendarOrganizerAddReceipt') {
+      return deserialize<_im1gkwhx.CalendarOrganizerAddReceipt>(data['data']);
+    }
+    if (dataClassName == 'CalendarOrganizerAddStatus') {
+      return deserialize<_im0hjcv7.CalendarOrganizerAddStatus>(data['data']);
+    }
     if (dataClassName == 'CalendarPage') {
       return deserialize<_i0jfcg0j.CalendarPage>(data['data']);
     }
@@ -5956,6 +6413,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CalendarRefreshHint') {
       return deserialize<_ifsfk5xq.CalendarRefreshHint>(data['data']);
+    }
+    if (dataClassName == 'CalendarRefreshPage') {
+      return deserialize<_ij9vpzf6.CalendarRefreshPage>(data['data']);
+    }
+    if (dataClassName == 'CalendarRefreshResendCommand') {
+      return deserialize<_ikhx3d3p.CalendarRefreshResendCommand>(data['data']);
+    }
+    if (dataClassName == 'CalendarRefreshResendReceipt') {
+      return deserialize<_ibfxx8fm.CalendarRefreshResendReceipt>(data['data']);
+    }
+    if (dataClassName == 'CalendarRefreshView') {
+      return deserialize<_i34hhk2q.CalendarRefreshView>(data['data']);
     }
     if (dataClassName == 'CalendarSchedulingAttendeeResponseView') {
       return deserialize<_itopoldj.CalendarSchedulingAttendeeResponseView>(

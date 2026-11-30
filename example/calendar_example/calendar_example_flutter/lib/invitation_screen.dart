@@ -1,6 +1,9 @@
 import 'invitation_adoption_screen.dart';
 import 'invitation_occurrence_application_screen.dart';
 import 'invitation_bundle_occurrence_response_screen.dart';
+import 'attendee_refresh_screen.dart';
+import 'attendee_counter_screen.dart';
+import 'invitation_additions_screen.dart';
 import 'invitation_response_screen.dart';
 
 import 'package:calendar_example_client/calendar_example_client.dart';
@@ -177,6 +180,19 @@ class _InvitationScreenState extends State<InvitationScreen> {
       title: const Text('Invitation review'),
       actions: [
         IconButton(
+          key: const Key('invitation-additions'),
+          tooltip: 'Review proposed occurrences',
+          onPressed: _busy
+              ? null
+              : () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        InvitationAdditionsScreen(client: widget.client),
+                  ),
+                ),
+          icon: const Icon(Icons.event_available),
+        ),
+        IconButton(
           key: const Key('invitations-refresh'),
           onPressed: _busy ? null : _load,
           icon: const Icon(Icons.refresh),
@@ -325,6 +341,50 @@ class _InvitationScreenState extends State<InvitationScreen> {
                     ),
                   Wrap(
                     children: [
+                      if (!entry.isThisAndFuture &&
+                          {
+                            cal.CalendarInvitationSourceKind.request,
+                            cal
+                                .CalendarInvitationSourceKind
+                                .instanceCancellation,
+                            cal
+                                .CalendarInvitationSourceKind
+                                .meetingCancellation,
+                          }.contains(entry.kind))
+                        TextButton(
+                          key: ValueKey('invitation-refresh-${entry.id}'),
+                          onPressed: _busy
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) => AttendeeRefreshScreen(
+                                      client: widget.client,
+                                      id: entry.id,
+                                    ),
+                                  ),
+                                ),
+                          child: Text(
+                            entry.originalStart == null
+                                ? 'Request current invitation'
+                                : 'Request current occurrence invitation',
+                          ),
+                        ),
+                      if (!entry.recurring ||
+                          entry.originalStart != null && !entry.isThisAndFuture)
+                        TextButton(
+                          key: ValueKey('invitation-counter-${entry.id}'),
+                          onPressed: _busy
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) => AttendeeCounterScreen(
+                                      client: widget.client,
+                                      id: entry.id,
+                                    ),
+                                  ),
+                                ),
+                          child: const Text('Invitation counterproposals'),
+                        ),
                       if (entry.isThisAndFuture)
                         TextButton(
                           key: ValueKey(

@@ -1,0 +1,10 @@
+class: CalendarEventCounterReceipt
+immutable: true
+fields:
+  id: UuidValue
+  proposalId: UuidValue
+  decision: CalendarEventCounterDisposition
+  eventRevision: int
+  publicationId: UuidValue?
+  declineDeliveryId: UuidValue?
+  unchanged: bool

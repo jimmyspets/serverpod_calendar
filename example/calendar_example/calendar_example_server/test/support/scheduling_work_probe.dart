@@ -44,12 +44,14 @@ final class _Host implements CalendarSchedulingHost {
   ) async {
     if (pause == 'before' &&
         phase == CalendarAuthorizationPhase.finalWrite &&
-        {
-          CalendarSchedulingPublicationKind.rangeCancel,
-          CalendarSchedulingPublicationKind.rangeRestore,
-          CalendarSchedulingPublicationKind.informationCancel,
-          CalendarSchedulingPublicationKind.informationReopen,
-        }.contains(c.intent.publicationKind)) {
+        (c.suffixMask != null ||
+            {
+              CalendarSchedulingPublicationKind.rangeCancel,
+              CalendarSchedulingPublicationKind.rangeRestore,
+              CalendarSchedulingPublicationKind.informationCancel,
+              CalendarSchedulingPublicationKind.informationReopen,
+              CalendarSchedulingPublicationKind.occurrenceAdd,
+            }.contains(c.intent.publicationKind))) {
       stdout.writeln('SCHEDULING_SUBMITTED');
       await Completer<void>().future;
     }
@@ -100,13 +102,21 @@ final class _Policy implements CalendarHostPolicy {
 }
 
 final class _Transport implements CalendarSchedulingTransport {
+  _Transport({this.counter = false, this.organizerAdd = false});
+  final bool counter;
+  final bool organizerAdd;
   String pause = '';
   @override
   Future<CalendarSchedulingTransportResult> submit(
     Session s,
     CalendarSchedulingSubmission v,
   ) async {
-    final mime = composeSyntheticSchedulingMime(v, requireProtection: false);
+    final mime = composeSyntheticSchedulingMime(
+      v,
+      requireProtection: false,
+      declineCounter: counter,
+      organizerAdd: organizerAdd,
+    );
     final decoded = parseHostImipMime(
       ascii.encode(mime),
       outerProtection: ImipProtection.none,
@@ -119,7 +129,13 @@ final class _Transport implements CalendarSchedulingTransport {
       stdout.writeln('SCHEDULING_SUBMITTED');
       await Completer<void>().future;
     }
-    final file = File('../../../.local/scheduling-worker-acceptance.jsonl');
+    final file = File(
+      '../../../.local/scheduling-worker-${organizerAdd
+          ? 'organizer-add-'
+          : counter
+          ? 'counter-'
+          : ''}acceptance.jsonl',
+    );
     await file.writeAsString(
       '${jsonEncode({'key': v.deliveryKey.toString(), 'publication': v.publicationId.toString(), 'digest': payloadDigest, 'mimeDigest': sha256.convert(ascii.encode(mime)).toString(), 'decodedDigest': sha256.convert(decoded).toString()})}\n',
       mode: FileMode.append,
@@ -132,6 +148,50 @@ final class _Transport implements CalendarSchedulingTransport {
     return const CalendarSchedulingTransportResult(
       CalendarSchedulingTransportOutcome.accepted,
     );
+  }
+}
+
+final class _CounterProbeHost implements CalendarEventCounterHost {
+  String pause = '';
+  @override
+  CalendarAuthorizationGuarantee get guarantee =>
+      CalendarAuthorizationGuarantee.freshCheck;
+
+  @override
+  Future<String> resolveAttendee(
+    Session s,
+    CalendarEventCounterDelivery delivery,
+    IcalendarSchedulingMessage proposal,
+  ) async {
+    if (!delivery.scopeKey.startsWith('scheduling-work-probe:') ||
+        delivery.originReference != 'synthetic-verified-bob') {
+      throw StateError('Foreign counter fixture');
+    }
+    return 'mailto:bob@example.invalid';
+  }
+
+  @override
+  Future<CalendarAuthorizationVerdict> authorize(
+    Session s,
+    CalendarEventCounterContext context,
+    Transaction tx,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    if (phase == CalendarAuthorizationPhase.finalWrite &&
+        pause == 'before' &&
+        {
+          CalendarEventCounterOperation.receive,
+          CalendarEventCounterOperation.accept,
+          CalendarEventCounterOperation.decline,
+        }.contains(context.operation)) {
+      stdout.writeln('SCHEDULING_SUBMITTED');
+      await Completer<void>().future;
+    }
+    return context.scopeKey.startsWith('scheduling-work-probe:') &&
+            context.originReference == 'synthetic-verified-bob' &&
+            context.attendeeAddress == 'mailto:bob@example.invalid'
+        ? CalendarAuthorizationVerdict.allow
+        : CalendarAuthorizationVerdict.deny;
   }
 }
 
@@ -158,6 +218,61 @@ final class _ReplyHost implements CalendarSchedulingReplyHost {
   }
 }
 
+final class _RefreshProbeHost implements CalendarRefreshHost {
+  String pause = '';
+
+  @override
+  CalendarAuthorizationGuarantee get guarantee =>
+      CalendarAuthorizationGuarantee.freshCheck;
+
+  Future<CalendarAuthorizationVerdict> _authorize(
+    String scope,
+    String origin,
+    String attendee,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    if (!scope.startsWith('scheduling-work-probe:') ||
+        origin != 'verified:$attendee' ||
+        attendee != 'mailto:bob@example.invalid') {
+      return CalendarAuthorizationVerdict.deny;
+    }
+    if (pause == 'before' && phase == CalendarAuthorizationPhase.finalWrite) {
+      stdout.writeln('SCHEDULING_SUBMITTED');
+      await Completer<void>().future;
+    }
+    return CalendarAuthorizationVerdict.allow;
+  }
+
+  @override
+  Future<CalendarAuthorizationVerdict> authorizeReceipt(
+    Session session,
+    CalendarRefreshDelivery delivery,
+    CalendarEventPolicySnapshot event,
+    String attendeeAddress,
+    Transaction transaction,
+    CalendarAuthorizationPhase phase,
+  ) => _authorize(
+    delivery.scopeKey,
+    delivery.originReference,
+    attendeeAddress,
+    phase,
+  );
+
+  @override
+  Future<CalendarAuthorizationVerdict> authorizeResend(
+    Session session,
+    CalendarSchedulingPolicyContext context,
+    String originReference,
+    Transaction transaction,
+    CalendarAuthorizationPhase phase,
+  ) => _authorize(
+    context.scopeKey,
+    originReference,
+    context.recipient!.address,
+    phase,
+  );
+}
+
 /// Internal isolated-storage process fixture. No endpoint or real mail transport.
 Future<void> main(List<String> args) async {
   final pod = generated.Serverpod([
@@ -166,12 +281,22 @@ Future<void> main(List<String> args) async {
     '--apply-migrations',
   ]);
   final s = await pod.createSession(enableLogging: false);
-  if ((await s.db.unsafeQuery('SELECT current_database()')).single.single !=
-      'calendar_example_test') {
+  final database = (await s.db.unsafeQuery('SELECT current_database()'))
+      .single
+      .single;
+  if (database != 'calendar_example_test' &&
+      !(Platform.environment['CALENDAR_SCHEDULING_COUNTER_PROBE'] == 'true' &&
+          database == Platform.environment['SERVERPOD_DATABASE_NAME'] &&
+          RegExp(r'^calendar_example_test_[a-z0-9_]+$')
+              .hasMatch(database.toString()))) {
     throw StateError('Synthetic test storage required');
   }
   final transport = _Transport();
   final replies = _ReplyHost();
+  final refresh = _RefreshProbeHost();
+  final counters = _CounterProbeHost();
+  final declineTransport = _Transport(counter: true);
+  final addTransport = _Transport(organizerAdd: true);
   final host = _Host();
   CalendarModule.install(
     pod,
@@ -183,7 +308,13 @@ Future<void> main(List<String> args) async {
     scheduling: CalendarSchedulingRuntime(
       host: host,
       transport: transport,
+      addTransport: addTransport,
       replies: CalendarSchedulingReplyRuntime(host: replies),
+      refresh: refresh,
+      counters: CalendarEventCounterRuntime(
+        host: counters,
+        transport: declineTransport,
+      ),
       options: CalendarSchedulingOptions(
         lease: const Duration(seconds: 6),
         transportTimeout: const Duration(seconds: 5),
@@ -199,6 +330,333 @@ Future<void> main(List<String> args) async {
       final input = jsonDecode(line) as Map<String, dynamic>;
       Object? result;
       switch (input['command']) {
+        case 'organizer-add':
+          final eventId = UuidValue.fromString(input['eventId'] as String);
+          final meeting = await CalendarSchedulingMeetingRecord.db.findFirstRow(
+            s,
+            where: (row) => row.eventId.equals(eventId),
+          );
+          if (meeting == null ||
+              !meeting.scopeKey.startsWith('scheduling-work-probe:')) {
+            throw StateError('Foreign organizer ADD fixture');
+          }
+          host.scope = meeting.scopeKey;
+          host.pause = input['pause'] as String? ?? '';
+          s.updateAuthenticated(
+            AuthenticationInfo('synthetic', {}, authId: 'organizer-add-probe'),
+          );
+          try {
+            final service = CalendarModule.service(s);
+            result = (await service.addOccurrenceAndNotify(
+              CalendarOrganizerAddCommand(
+                eventId: eventId,
+                expectedRevision: 2,
+                basisId: UuidValue.fromString(input['publicationId'] as String),
+                generation: 1,
+                commandId: UuidValue.fromString(input['key'] as String),
+                original: CalendarEventTiming(
+                  kind: CalendarEventTimeKind.utc,
+                  start: CalendarEventCivil(
+                    year: 2026,
+                    month: 11,
+                    day: 9,
+                    hour: 9,
+                  ),
+                ),
+              ),
+            )).toJson();
+            if (host.pause == 'after') {
+              stdout.writeln('SCHEDULING_SUBMITTED');
+              await Completer<void>().future;
+            }
+          } finally {
+            host.pause = '';
+            s.updateAuthenticated(null);
+          }
+        case 'inspect-organizer-add':
+          final eventId = UuidValue.fromString(input['eventId'] as String);
+          final meeting = await CalendarSchedulingMeetingRecord.db.findFirstRow(
+            s,
+            where: (row) => row.eventId.equals(eventId),
+          );
+          if (meeting == null ||
+              !meeting.scopeKey.startsWith('scheduling-work-probe:')) {
+            throw StateError('Foreign organizer ADD fixture');
+          }
+          final event = (await CalendarEventDataRecord.db.findFirstRow(
+            s,
+            where: (row) => row.eventId.equals(eventId),
+          ))!;
+          final addition = await CalendarOrganizerAddRecord.db.findFirstRow(
+            s,
+            where: (row) => row.meetingId.equals(meeting.id!),
+          );
+          final delivery = addition == null
+              ? null
+              : await CalendarOrganizerAddDeliveryRecord.db.findFirstRow(
+                  s,
+                  where: (row) => row.additionId.equals(addition.id!),
+                );
+          if (delivery != null && input['expireLease'] == true) {
+            await s.db.unsafeQuery(
+              'UPDATE serverpod_calendar_organizer_add_delivery '
+              'SET "leaseUntil"=clock_timestamp()-interval \'1 hour\', '
+              '"nextAttemptAt"=clock_timestamp()-interval \'1 hour\' WHERE id=CAST(@id AS uuid)',
+              parameters: QueryParameters.named({'id': delivery.id.toString()}),
+            );
+          }
+          result = {
+            'addition': addition?.id.toString(),
+            'key': delivery?.id.toString(),
+            'state': delivery?.state.name,
+            'attempts': delivery?.attemptCount,
+            'originals': event.content.recurrence!.inclusions.length,
+            'publication': meeting.latestPublicationId.toString(),
+          };
+        case 'counter':
+          final eventId = UuidValue.fromString(input['eventId'] as String);
+          final meeting = (await CalendarSchedulingMeetingRecord.db
+              .findFirstRow(
+                s,
+                where: (row) => row.eventId.equals(eventId),
+              ))!;
+          if (!meeting.scopeKey.startsWith('scheduling-work-probe:')) {
+            throw StateError('Foreign counter fixture');
+          }
+          final publication = (await CalendarSchedulingPublicationRecord.db
+              .findById(
+                s,
+                UuidValue.fromString(input['publicationId'] as String),
+              ))!;
+          host.scope = meeting.scopeKey;
+          counters.pause = input['pause'] as String? ?? '';
+          s.updateAuthenticated(
+            AuthenticationInfo('synthetic', {}, authId: 'counter-probe'),
+          );
+          try {
+            if (input['proposalId'] case final String proposalId) {
+              final id = UuidValue.fromString(proposalId);
+              final proposal = (await CalendarCounterProposalRecord.db.findById(
+                s,
+                id,
+              ))!;
+              final receipt = await CalendarModule.service(s)
+                  .decideEventCounter(
+                    CalendarEventCounterDecision(
+                      eventId: eventId,
+                      proposalId: id,
+                      publicationId: publication.id!,
+                      generation: publication.generation,
+                      expectedEventRevision: publication.eventRevision,
+                      sourceDigest: proposal.sourceDigest,
+                      commandId: UuidValue.fromString(input['key'] as String),
+                      accept: input['accept'] == true,
+                    ),
+                  );
+              result = receipt.toJson();
+            } else {
+              final original = input['original'] as String?;
+              final version = original == null
+                  ? publication.sequence
+                  : parseIcalendarSchedulingMessage(
+                              utf8.encode(publication.payload),
+                            ).events
+                            .singleWhere((event) => event.isOverride)
+                            .sequence ??
+                        0;
+              final source = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//Counter probe//EN',
+                'METHOD:COUNTER',
+                'BEGIN:VEVENT',
+                'UID:${publication.protocolUid}',
+                'DTSTAMP:20260102T000000Z',
+                'SEQUENCE:$version',
+                if (original != null) 'RECURRENCE-ID:$original',
+                'DTSTART:${input['point'] ?? '20261103T090000Z'}',
+                if (original != null) 'DURATION:PT1H',
+                'SUMMARY:Synthetic worker publication',
+                'ORGANIZER:mailto:organizer@example.invalid',
+                'END:VEVENT',
+                'END:VCALENDAR',
+                '',
+              ].join('\r\n');
+              final id = await receiveHostImipCounter(
+                s,
+                raw: composeSyntheticIngressMime(
+                  utf8.encode(source),
+                  method: IcalendarSchedulingMethod.counter,
+                ),
+                outerProtection: ImipProtection.none,
+                scopeKey: meeting.scopeKey,
+                eventId: eventId,
+                namespace: 'counter-process-loss',
+                deliveryKey: input['key'] as String,
+                originReference: 'synthetic-verified-bob',
+              );
+              result = {'id': id.toString()};
+            }
+            if (counters.pause == 'after') {
+              stdout.writeln('SCHEDULING_SUBMITTED');
+              await Completer<void>().future;
+            }
+          } finally {
+            s.updateAuthenticated(null);
+            counters.pause = '';
+          }
+        case 'inspect-counter':
+          final id = UuidValue.fromString(input['eventId'] as String);
+          final meeting = (await CalendarSchedulingMeetingRecord.db
+              .findFirstRow(
+                s,
+                where: (row) => row.eventId.equals(id),
+              ))!;
+          if (!meeting.scopeKey.startsWith('scheduling-work-probe:')) {
+            throw StateError('Foreign counter fixture');
+          }
+          final rows = await CalendarCounterProposalRecord.db.find(
+            s,
+            where: (row) => row.meetingId.equals(meeting.id!),
+          );
+          final key = input['declineId'] as String?;
+          final decline = key == null
+              ? null
+              : await CalendarCounterDeclineRecord.db.findById(
+                  s,
+                  UuidValue.fromString(key),
+                );
+          if (decline != null && decline.scopeKey != meeting.scopeKey) {
+            throw StateError('Foreign decline fixture');
+          }
+          final attempts = decline == null
+              ? <CalendarCounterAttemptRecord>[]
+              : await CalendarCounterAttemptRecord.db.find(
+                  s,
+                  where: (row) => row.declineId.equals(decline.id!),
+                  orderBy: (row) => row.attemptNumber,
+                );
+          if (decline != null && input['expireLease'] == true) {
+            decline.leaseUntil = DateTime.utc(2000);
+            await CalendarCounterDeclineRecord.db.updateRow(s, decline);
+          }
+          result = {
+            'proposals': rows.length,
+            'status': rows.map((row) => row.disposition.name).toList(),
+            'instance':
+                rows.singleOrNull?.originalStart != null &&
+                (decline?.payload.contains('RECURRENCE-ID:20261103T090000Z') ??
+                    false),
+            'publication': meeting.latestPublicationId.toString(),
+            'state': decline?.state.name,
+            'attempts': attempts.map((row) => row.outcome).toList(),
+          };
+        case 'refresh':
+          final eventId = UuidValue.fromString(input['eventId'] as String);
+          final meeting = (await CalendarSchedulingMeetingRecord.db
+              .findFirstRow(
+                s,
+                where: (row) => row.eventId.equals(eventId),
+              ))!;
+          if (!meeting.scopeKey.startsWith('scheduling-work-probe:')) {
+            throw StateError('Foreign refresh fixture');
+          }
+          final publication = (await CalendarSchedulingPublicationRecord.db
+              .findById(s, meeting.latestPublicationId!))!;
+          refresh.pause = input['pause'] as String? ?? '';
+          host.scope = meeting.scopeKey;
+          s.updateAuthenticated(
+            AuthenticationInfo('synthetic', {}, authId: 'refresh-probe'),
+          );
+          try {
+            if (input['requestId'] case final String requestId) {
+              final receipt = await CalendarModule.service(s)
+                  .resendEventRefresh(
+                    CalendarRefreshResendCommand(
+                      eventId: eventId,
+                      requestId: UuidValue.fromString(requestId),
+                      commandId: UuidValue.fromString(input['key'] as String),
+                      publicationId: publication.id!,
+                      generation: publication.generation,
+                    ),
+                  );
+              result = {
+                'id': receipt.resendId.toString(),
+                'unchanged': receipt.unchanged,
+              };
+            } else {
+              final source = utf8.encode(
+                [
+                  'BEGIN:VCALENDAR',
+                  'VERSION:2.0',
+                  'PRODID:-//Synthetic REFRESH//EN',
+                  'METHOD:REFRESH',
+                  'BEGIN:VEVENT',
+                  'UID:${encodeIcalendarText(publication.protocolUid)}',
+                  'DTSTAMP:20261128T100000Z',
+                  'ORGANIZER:${meeting.organizerAddress}',
+                  'ATTENDEE:mailto:bob@example.invalid',
+                  if (input['original'] case final String original)
+                    'RECURRENCE-ID:$original',
+                  'END:VEVENT',
+                  'END:VCALENDAR',
+                  '',
+                ].join('\r\n'),
+              );
+              final requestId = await receiveHostImipRefresh(
+                s,
+                raw: composeSyntheticIngressMime(
+                  source,
+                  method: IcalendarSchedulingMethod.refresh,
+                ),
+                outerProtection: ImipProtection.none,
+                scopeKey: meeting.scopeKey,
+                eventId: eventId,
+                namespace: 'refresh-probe',
+                deliveryKey: input['key'] as String,
+                originReference: 'verified:mailto:bob@example.invalid',
+              );
+              result = {
+                'id': requestId.toString(),
+                'count': await CalendarRefreshRequestRecord.db.count(
+                  s,
+                  where: (row) => row.meetingId.equals(meeting.id!),
+                ),
+              };
+            }
+            if (refresh.pause == 'after') {
+              stdout.writeln('SCHEDULING_SUBMITTED');
+              await Completer<void>().future;
+            }
+          } finally {
+            refresh.pause = '';
+            s.updateAuthenticated(null);
+          }
+        case 'inspect-refresh':
+          final id = UuidValue.fromString(input['resendId'] as String);
+          final row = (await CalendarRefreshResendRecord.db.findById(s, id))!;
+          if (!row.scopeKey.startsWith('scheduling-work-probe:')) {
+            throw StateError('Foreign refresh fixture');
+          }
+          if (input['expireLease'] == true) {
+            row.leaseUntil = DateTime.utc(2000);
+            await CalendarRefreshResendRecord.db.updateRow(s, row);
+          }
+          final attempts = await CalendarRefreshAttemptRecord.db.find(
+            s,
+            where: (entry) => entry.resendId.equals(id),
+            orderBy: (entry) => entry.attemptNumber,
+          );
+          result = {
+            'state': row.state.name,
+            'attempts': attempts.map((attempt) => attempt.outcome).toList(),
+            'instance':
+                row.instancePayload?.contains(
+                      'RECURRENCE-ID:20261103T090000Z',
+                    ) ==
+                    true &&
+                row.instancePayloadDigest != null,
+          };
         case 'information-command':
           final id = UuidValue.fromString(input['eventId'] as String);
           final meeting = (await CalendarSchedulingMeetingRecord.db
@@ -260,23 +718,42 @@ Future<void> main(List<String> args) async {
               start: CalendarEventCivil(year: 2026, month: 11, day: 4, hour: 9),
             );
             final service = CalendarModule.service(s);
-            final receipt = input['restore'] == true
-                ? await service.restoreFutureAndNotify(
-                    CalendarSchedulingFutureRestoreRequest(
-                      eventId: id,
-                      expectedRevision: input['revision'] as int,
-                      commandId: UuidValue.fromString(input['key'] as String),
-                      originalStart: point,
-                    ),
-                  )
-                : await service.cancelFutureAndNotify(
-                    CalendarSchedulingFutureCancelRequest(
-                      eventId: id,
-                      expectedRevision: input['revision'] as int,
-                      commandId: UuidValue.fromString(input['key'] as String),
-                      originalStart: point,
-                    ),
-                  );
+            final commandId = UuidValue.fromString(input['key'] as String);
+            final revision = input['revision'] as int;
+            final receipt = switch (input['wholeAction']) {
+              'cancel' => await service.cancelAndNotify(
+                CalendarSchedulingCancelRequest(
+                  eventId: id,
+                  expectedRevision: revision,
+                  commandId: commandId,
+                ),
+              ),
+              'reopen' => await service.reopenPublishedAndNotify(
+                CalendarSchedulingReopenRequest(
+                  eventId: id,
+                  expectedRevision: revision,
+                  commandId: commandId,
+                ),
+              ),
+              _ =>
+                input['restore'] == true
+                    ? await service.restoreFutureAndNotify(
+                        CalendarSchedulingFutureRestoreRequest(
+                          eventId: id,
+                          expectedRevision: revision,
+                          commandId: commandId,
+                          originalStart: point,
+                        ),
+                      )
+                    : await service.cancelFutureAndNotify(
+                        CalendarSchedulingFutureCancelRequest(
+                          eventId: id,
+                          expectedRevision: revision,
+                          commandId: commandId,
+                          originalStart: point,
+                        ),
+                      ),
+            };
             if (host.pause == 'after') {
               stdout.writeln('SCHEDULING_SUBMITTED');
               await Completer<void>().future;
@@ -373,9 +850,16 @@ Future<void> main(List<String> args) async {
                   s,
                   input['method'] as String? ?? 'REQUEST',
                   exceptionalRange: input['exceptionalRange'] == true,
+                  plainRecurring: input['plainRecurring'] == true,
+                  nativeInstanceCounter: input['nativeInstanceCounter'] == true,
                 );
         case 'work':
-          transport.pause = input['pause'] as String? ?? '';
+          final pause = input['pause'] as String? ?? '';
+          final counter = input['counter'] == true;
+          final add = input['organizerAdd'] == true;
+          transport.pause = counter || add ? '' : pause;
+          declineTransport.pause = counter ? pause : '';
+          addTransport.pause = add ? pause : '';
           await CalendarModule.runSchedulingMaintenance(s);
           result = true;
         case 'inspect':
@@ -406,6 +890,61 @@ Future<void> main(List<String> args) async {
               !meeting.scopeKey.startsWith('scheduling-work-probe:')) {
             throw StateError('Foreign fixture');
           }
+          for (final addition in await CalendarOrganizerAddRecord.db.find(
+            s,
+            where: (row) => row.meetingId.equals(meeting.id!),
+          )) {
+            for (final delivery
+                in await CalendarOrganizerAddDeliveryRecord.db.find(
+                  s,
+                  where: (row) => row.additionId.equals(addition.id!),
+                )) {
+              await CalendarOrganizerAddAttemptRecord.db.deleteWhere(
+                s,
+                where: (row) => row.deliveryId.equals(delivery.id!),
+              );
+              await CalendarOrganizerAddDeliveryRecord.db.deleteRow(
+                s,
+                delivery,
+              );
+            }
+            await CalendarOrganizerAddRecord.db.deleteRow(s, addition);
+          }
+          for (final proposal in await CalendarCounterProposalRecord.db.find(
+            s,
+            where: (row) => row.meetingId.equals(meeting.id!),
+          )) {
+            final declineId = proposal.declineId;
+            if (declineId != null) {
+              await CalendarCounterAttemptRecord.db.deleteWhere(
+                s,
+                where: (row) => row.declineId.equals(declineId),
+              );
+              await CalendarCounterDeclineRecord.db.deleteWhere(
+                s,
+                where: (row) => row.id.equals(declineId),
+              );
+            }
+            await CalendarCounterIngressRecord.db.deleteWhere(
+              s,
+              where: (row) => row.proposalId.equals(proposal.id!),
+            );
+            await CalendarCounterProposalRecord.db.deleteRow(s, proposal);
+          }
+          for (final resend in await CalendarRefreshResendRecord.db.find(
+            s,
+            where: (row) => row.meetingId.equals(meeting.id!),
+          )) {
+            await CalendarRefreshAttemptRecord.db.deleteWhere(
+              s,
+              where: (row) => row.resendId.equals(resend.id!),
+            );
+            await CalendarRefreshResendRecord.db.deleteRow(s, resend);
+          }
+          await CalendarRefreshRequestRecord.db.deleteWhere(
+            s,
+            where: (row) => row.meetingId.equals(meeting.id!),
+          );
           await CalendarSchedulingAttendeeResponseRecord.db.deleteWhere(
             s,
             where: (t) => t.meetingId.equals(meeting.id!),
@@ -471,6 +1010,8 @@ Future<Map<String, String>> _seed(
   Session s,
   String method, {
   bool exceptionalRange = false,
+  bool plainRecurring = false,
+  bool nativeInstanceCounter = false,
 }) => s.db.transaction((tx) async {
   final instanceReply = method == 'INSTANCE_REPLY';
   final recurringReply = method == 'RECURRING_REPLY' || instanceReply;
@@ -548,7 +1089,8 @@ Future<Map<String, String>> _seed(
   );
   final uid = Uuid().v4obj().toString(),
       recipient = 'mailto:bob@example.invalid';
-  final originals = method == 'REQUEST' && (!replyMode || recurringReply)
+  final originals =
+      !plainRecurring && method == 'REQUEST' && (!replyMode || recurringReply)
       ? [
           EventSchedulingOriginal(
             content.timing.copyWith(
@@ -577,26 +1119,42 @@ Future<Map<String, String>> _seed(
       ],
     ),
   );
-  final edits = method == 'REQUEST'
+  final edits = nativeInstanceCounter
+      ? changeEventOverrides(
+          content,
+          null,
+          CalendarEventOccurrenceChange(
+            eventId: event.id!,
+            expectedRevision: 2,
+            originalStart: originals.single.originalStart,
+            action: CalendarEventOccurrenceAction.replaceSingleTiming,
+            replacement: originals.single.originalStart.copyWith(
+              start: originals.single.originalStart.start.copyWith(hour: 10),
+            ),
+          ),
+        )
+      : method == 'REQUEST'
       ? eventSchedulingProjection(content, null, originals).$1
       : null;
-  final projectedState = state.copyWith(
-    overrides: [
-      for (final original in originals)
-        CalendarEventOverrideProtocolState(
-          originalStart: original.originalStart,
-          version: CalendarEventProtocolVersion(
-            sequence: 0,
-            stamp: state.version.stamp,
-          ),
-          summaryPresent: true,
-          descriptionPresent: true,
-          locationPresent: true,
-          statusPresent: true,
-          transparencyPresent: true,
-        ),
-    ],
-  );
+  final projectedState = nativeInstanceCounter
+      ? advanceEventProtocol(state, content, null, content, edits, now)
+      : state.copyWith(
+          overrides: [
+            for (final original in originals)
+              CalendarEventOverrideProtocolState(
+                originalStart: original.originalStart,
+                version: CalendarEventProtocolVersion(
+                  sequence: 0,
+                  stamp: state.version.stamp,
+                ),
+                summaryPresent: true,
+                descriptionPresent: true,
+                locationPresent: true,
+                statusPresent: true,
+                transparencyPresent: true,
+              ),
+          ],
+        );
   final snapshot = CalendarEventPolicySnapshot(
     event.id!,
     calendar.id!,
@@ -671,8 +1229,8 @@ Future<Map<String, String>> _seed(
     'protocolUid': uid,
     'updatedAt': now.toIso8601String(),
     'content': content.toJson(),
-    'state': state.toJson(),
-    'overrides': null,
+    'state': (nativeInstanceCounter ? projectedState : state).toJson(),
+    'overrides': nativeInstanceCounter ? edits?.toJson() : null,
   };
   await CalendarEventDataRecord.db.insertRow(
     s,
@@ -682,7 +1240,8 @@ Future<Map<String, String>> _seed(
       origin: CalendarEventOrigin.native,
       protocolUid: uid,
       uidDigest: eventUidDigest(uid),
-      protocolState: state,
+      protocolState: nativeInstanceCounter ? projectedState : state,
+      timingOverrides: nativeInstanceCounter ? edits : null,
       content: content,
       createdAt: now,
       updatedAt: now,
@@ -717,11 +1276,14 @@ Future<Map<String, String>> _seed(
       snapshot: method == 'REQUEST'
           ? jsonEncode({
               'version': 3,
-              if (instanceReply) 'instanceVersionProfile': 1,
+              if (instanceReply || nativeInstanceCounter)
+                'instanceVersionProfile': 1,
               'canonical': checkpoint,
               'outgoing': checkpoint,
               'ledger': components,
-              'projectionOriginals': originals.map((v) => v.toJson()).toList(),
+              'projectionOriginals': nativeInstanceCounter
+                  ? []
+                  : originals.map((v) => v.toJson()).toList(),
             })
           : jsonEncode({
               'eventId': event.id.toString(),

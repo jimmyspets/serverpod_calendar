@@ -2,6 +2,41 @@
 
 ADR 0117's [pure four-method message profile](itip-message-profile.md) is a scoped prerequisite for FR-20, not completion of scheduling. ADR 0119 extends it with bounded recurring masters and detached instances while preserving component omissions. ADR 0120 adds the remaining four selected event methods as pure source validation; ADR 0121 adds separate pure VFREEBUSY PUBLISH/REQUEST/REPLY codecs. The maintainer confirmed explicit atomic Save and notify and native-created organizer meetings first under [ADR 0122](adr/0122-explicit-native-organizer-publication.md); ordinary edits do not send, and imported meetings need later adoption. The approved [first runtime batch](native-organizer-scheduling.md) implements non-recurring REQUEST publication, independent host authority, durable fenced delivery and synthetic example transport. This is partial FR-20 evidence; it sends no real mail. Authority, prior-state/membership comparisons, authenticated VFREEBUSY scheduling, missing property/delegation profiles, durable reconciliation and mail remain required.
 
+The scoped VEVENT REFRESH workflow now has explicit attendee
+origination, organizer review and resend, and ordinary trusted REQUEST
+receipt. These FR-20 increments use synthetic transport. The per-method
+plan tracks the remaining reconciliation and mail scope. The ordinary
+recurring-master extension preserves the exact published recurrence.
+[Recurring REFRESH implementation](recurring-master-refresh.md)
+[Single-occurrence REFRESH implementation](single-occurrence-refresh.md)
+[RFC 5546 plan](rfc/rfc-5546.md)
+
+[ADR 0201](adr/0201-bounded-occurrence-reply-projection.md) adds a
+[pure finite-suffix VEVENT REPLY projection](bounded-occurrence-reply-projection.md).
+Each selected original carries its controlling invitation version.
+Authorized grouped intake and sending remain open under FR-20.
+
+Single-occurrence timing proposals and correlated declines for a retained
+published detached REQUEST extend the synthetic FR-20 evidence.
+[Single-occurrence counterproposals](single-occurrence-counterproposals.md)
+
+Trusted recipient-side VEVENT ADD supports one inherited extra occurrence
+on an adopted ordinary recurring invitation. Explicit Apply preserves the
+accepted REQUEST and records the addition separately.
+[ADR 0192 implementation](incoming-invitation-additions.md)
+
+An organizer can explicitly add one inherited occurrence to a published
+recurring meeting and notify its fixed recipients. A subsequent full
+REQUEST preserves the addition through explicit absorption on both ends.
+[ADR 0195 implementation](organizer-event-additions.md)
+
+Private non-recurring organizer and attendee counterproposal workflows
+support explicit timing proposals, organizer review and an authorized
+REQUEST or single-proposer decline. The attendee records a decline only
+with verified proposal correlation. The example uses synthetic transport.
+[Organizer counterproposals](organizer-event-counterproposals.md)
+[Attendee counterproposals](attendee-event-counterproposals.md)
+
 Status: **maintainer-stated scope; implementation pending**. On 2026-10-19 the maintainer specified subscription feeds, external subject associations, recurring events, named time zones, resource calendars, free/busy availability, RFC 7953 availability rules, iTIP scheduling, iMIP email exchange, RFC 7986 descriptions, native tasks, Flutter-facing services and list-based availability search. Alarm execution, a reusable notification module and a connected Flutter streaming example are first-release requirements under [ADR 0020](adr/0020-notification-delivery-scope.md). iOS/Android push providers are optional host integrations, with no direct platform delivery implementation required here. RFC 9074 has a selected scoped time-based personal alarm profile; RFCs 9073/9253 now have selected scoped metadata profiles; detailed constraints still need design, while proximity and arbitrary audio/email actions remain deferred. Detailed designs and ADRs remain proposed.
 
 The maintainer selected a separate optional Serverpod module for iCalendar HTTP subscription feeds under [ADR 0042](adr/0042-optional-http-feed-module.md). Feed delivery remains first-release scope; hosts using only native authenticated APIs may omit it.
@@ -333,6 +368,11 @@ The maintainer selected the timing/composition-first slice and positive opening 
 ## Task future timing, 2026-10-23
 
 [ADR 0102](adr/0102-task-future-timing.md) and [the future timing guide](task-future-timing.md) extend single timing with absolute civil shifts, replacement deadline forms and independent single edits. VTODO RANGE=THISANDFUTURE propagates timing only; independently optional source progress belongs only to the anchor. Preserve every original/progress/history record, reject orphaning edits and conflicting timing scopes, and keep source alarms unarmed. Nullable storage and canonical true-or-absent source flags preserve valid non-range v2 baselines. This supersedes earlier future-timing-pending/RANGE-rejection notes for this bounded profile; content/future cancellation, reconciliation, feeds/runtime and client evidence remain separate.
+
+Accepted [ADR 0203](adr/0203-native-task-future-cancellation.md)
+links native recurring task cancellation and restoration to FR-25 and
+reminder invalidation to FR-29. It preserves the original progress and
+history and requires explicit authorization for the saved cutoff.
 
 ## Selected task occurrence content, 2026-10-23
 

@@ -91,6 +91,16 @@ void require(bool value, String message) {
 }
 
 Future<void> main(List<String> args) async {
+  final knownAdd = args.contains('--known-add');
+  final recurringRefresh = args.contains('--recurring-refresh');
+  final instanceRefresh = args.contains('--instance-refresh');
+  final attendeeRefresh =
+      args.contains('--attendee-refresh') ||
+      recurringRefresh ||
+      instanceRefresh;
+  final instanceCounter = args.contains('--instance-counter');
+  final attendeeCounter =
+      args.contains('--attendee-counter') || instanceCounter;
   final recurringResponses = args.contains('--recurring-responses');
   _recurringResponseMode = recurringResponses;
   final bundles = args.contains('--bundles');
@@ -124,6 +134,10 @@ Future<void> main(List<String> args) async {
   final ranges = args.contains('--ranges');
   final instance = args.contains('--instances') || ranges;
   final recurring =
+      knownAdd ||
+      recurringRefresh ||
+      instanceRefresh ||
+      instanceCounter ||
       bundles ||
       recurringResponses ||
       bundleResponses ||
@@ -169,9 +183,429 @@ Future<void> main(List<String> args) async {
     return id;
   }
 
+  Future<Map> receiveProposalSource(
+    _Probe probe,
+    String id,
+    String key, {
+    required bool detached,
+  }) async {
+    if (detached) {
+      final master = await probe.command({
+        'command': 'receive',
+        'caseId': id,
+        'key': '$key-master',
+      }) as Map;
+      final parent = await probe.command({'command': 'calendar', 'caseId': id});
+      await probe.command({
+        'command': 'adopt',
+        'caseId': id,
+        'request': {
+          'invitationId': master['entryId'],
+          'sourceId': master['sourceId'],
+          'expectedRevision': master['entryRevision'],
+          'calendarId': parent,
+          'expectedCalendarRevision': 1,
+        },
+      });
+    }
+    return await probe.command({
+      'command': 'receive',
+      'caseId': id,
+      'key': key,
+      if (detached) ...{'instance': true, 'restore': true, 'sequence': 2},
+    }) as Map;
+  }
+
   try {
     var a = await start('a', 18780);
     final b = await start('b', 18880);
+    if (knownAdd) {
+      for (final pause in [
+        'add-receive-before',
+        'add-receive-after',
+        'add-apply-before',
+        'add-apply-after',
+      ]) {
+        final id = nextCase();
+        final initial = await b.command({
+          'command': 'receive',
+          'caseId': id,
+          'key': 'master',
+        }) as Map;
+        final parent = await b.command({'command': 'calendar', 'caseId': id});
+        final adopted = await b.command({
+          'command': 'adopt',
+          'caseId': id,
+          'request': {
+            'invitationId': initial['entryId'],
+            'sourceId': initial['sourceId'],
+            'expectedRevision': initial['entryRevision'],
+            'calendarId': parent,
+            'expectedCalendarRevision': 1,
+          },
+        }) as Map;
+        final receive = {
+          'command': 'add-receive',
+          'caseId': id,
+          'linkId': adopted['id'],
+        };
+        Future<Map> inspect() async =>
+            await b.command({'command': 'inspect', 'caseId': id}) as Map;
+        Future<Map> interrupt(
+          Map<String, Object?> packet,
+          bool applying,
+        ) async {
+          a.paused = Completer<Map<String, dynamic>>();
+          final lost = a
+              .command({...packet, 'pause': pause})
+              .then<void>((_) {}, onError: (Object _, StackTrace _) {});
+          final observed = await a.paused!.future.timeout(
+            const Duration(seconds: 40),
+          );
+          final written = pause.endsWith('-after');
+          final visible = await inspect();
+          require(
+            visible['addNotices'] == (applying || written ? 1 : 0) &&
+                visible['addReceipts'] == (applying || written ? 1 : 0) &&
+                visible['addedOriginals'] == (applying && written ? 1 : 0) &&
+                visible['addDay'] == (applying && written ? 1 : 0),
+            'ADD process loss exposed a partial write',
+          );
+          await a.stop();
+          await lost;
+          final recovered = await b.command(packet) as Map;
+          require(
+            recovered['id'] != null &&
+                (recovered['id'] == observed['id']) == written,
+            'ADD process loss changed commit receipt identity',
+          );
+          if (applying) {
+            require(
+              recovered['unchanged'] == written,
+              'ADD Apply incorrectly reexecuted a committed command',
+            );
+          }
+          a = await start('a-recovered-$pause', 18780);
+          return recovered;
+        }
+
+        final applying = pause.startsWith('add-apply');
+        final receipts = applying
+            ? await Future.wait([a.command(receive), b.command(receive)])
+            : [await interrupt(receive, false)];
+        final first = receipts.first as Map;
+        require(
+          first['id'] != null && first['id'] == (receipts.last as Map)['id'],
+          'ADD receipt race created duplicate delivery identities',
+        );
+        final review =
+            await b.command({'command': 'add-review', 'caseId': id}) as Map;
+        require(
+          review['noticeId'] == first['noticeId'] && review['canApply'] == true,
+          'Another host could not review the committed ADD',
+        );
+        final input = {
+          'command': 'add-apply',
+          'caseId': id,
+          'request': {
+            'noticeId': review['noticeId'],
+            'sourceDigest': review['sourceDigest'],
+            'expectedEventRevision': review['eventRevision'],
+            'expectedCalendarRevision': review['calendarRevision'],
+            'expectedInvitationRevision': review['invitationRevision'],
+            'expectedApplicationRevision': review['applicationRevision'],
+            'commandId': const cal.Uuid().v4obj().toString(),
+          },
+        };
+        final results = applying
+            ? [await interrupt(input, true)]
+            : await Future.wait([a.command(input), b.command(input)]);
+        final result = results.first as Map;
+        final after = await inspect();
+        require(
+          result['id'] != null &&
+              result['id'] == (results.last as Map)['id'] &&
+              after['addedOriginals'] == 1 &&
+              after['addDay'] == 1 &&
+              after['eventRevision'] == 2 &&
+              (after['responses'] as List).isEmpty,
+          'ADD did not atomically extend the original exactly once',
+        );
+      }
+      stdout.writeln(
+        'PASS: two independent adopted-series ADD hosts, competing delivery and Apply commands, process loss before and after both commits, stable receipts and exactly one added original.',
+      );
+      return;
+    }
+    if (attendeeCounter) {
+      for (final pause in [
+        'counter-commit-before',
+        'counter-commit-after',
+        'response-before',
+        'response-after',
+        'attendee-decline-before',
+        'attendee-decline-after',
+      ]) {
+        final id = nextCase();
+        Future<dynamic> run(_Probe process, String name) =>
+            process.command({'command': name, 'caseId': id});
+        final incoming = await receiveProposalSource(
+          b,
+          id,
+          'counter',
+          detached: instanceCounter,
+        );
+        final request = cal.CalendarAttendeeCounterCommand(
+          invitationId: cal.UuidValue.fromString(incoming['entryId'] as String),
+          expectedInvitationRevision: incoming['entryRevision'] as int,
+          commandId: const cal.Uuid().v4obj(),
+          timing: cal.CalendarEventTiming(
+            kind: cal.CalendarEventTimeKind.utc,
+            start: cal.CalendarEventCivil(
+              year: 2030,
+              month: 1,
+              day: 8,
+              hour: 10,
+            ),
+            duration: cal.CalendarEventDuration(hours: 1),
+          ),
+        );
+        final input = {
+          'command': 'attendee-counter',
+          'caseId': id,
+          'request': request.toJson(),
+        };
+        final duringCommit = pause.startsWith('counter-commit');
+        final duringDecline = pause.startsWith('attendee-decline');
+        Map? first;
+        if (!duringCommit) {
+          final race = await Future.wait([a.command(input), b.command(input)]);
+          first = race.first as Map;
+          require(
+            first['proposalId'] == (race.last as Map)['proposalId'],
+            'Competing commands created distinct attendee proposals',
+          );
+        }
+        if (duringDecline) await run(b, 'response-work');
+        final decline = {
+          'command': 'attendee-decline',
+          'caseId': id,
+          'proposalId': first?['proposalId'],
+          if (instanceCounter) 'instance': true,
+        };
+        final packet = duringCommit
+            ? input
+            : duringDecline
+            ? decline
+            : {'command': 'response-work', 'caseId': id};
+        a.paused = Completer<Map<String, dynamic>>();
+        final lost = a
+            .command({...packet, 'pause': pause})
+            .then<void>((_) {}, onError: (Object _, StackTrace _) {});
+        final marker = await a.paused!.future.timeout(
+          const Duration(seconds: 40),
+        );
+        final observed = await run(b, 'inspect') as Map;
+        final rows = observed['counterDeliveries'] as List;
+        require(
+          rows.length == (pause == 'counter-commit-before' ? 0 : 1),
+          'Attendee proposal was partially visible during commit',
+        );
+        if (duringDecline) {
+          require(
+            (rows.single as Map)['declined'] == pause.endsWith('-after'),
+            'Decline was partially visible during commit',
+          );
+        }
+        if (!duringCommit && !duringDecline) {
+          await run(b, 'response-work');
+          final competing = await run(b, 'inspect') as Map;
+          require(
+            ((competing['counterDeliveries'] as List).single
+                    as Map)['attempts'] ==
+                1,
+            'Competing worker acquired the active COUNTER lease',
+          );
+        }
+        await a.stop();
+        await lost;
+        final retry = await b.command(input) as Map;
+        final proposalId = retry['proposalId'];
+        require(
+          proposalId != null &&
+              (first == null || proposalId == first['proposalId']) &&
+              (pause != 'counter-commit-after' ||
+                  proposalId == marker['proposalId']),
+          'Recovery lost the attendee proposal receipt',
+        );
+        if (!duringCommit && !duringDecline) {
+          await run(b, 'counter-expire-lease');
+        }
+        await run(b, 'response-work');
+        final receipt = await b.command({...decline, 'proposalId': proposalId});
+        require(
+          receipt == proposalId,
+          'Exact correlated decline retry selected another proposal',
+        );
+        final state = await run(b, 'inspect') as Map;
+        final row = (state['counterDeliveries'] as List).single as Map;
+        require(
+          row['declined'] == true &&
+              row['state'] == 'accepted' &&
+              row['attempts'] == (duringCommit || duringDecline ? 1 : 2) &&
+              state['events'] == (instanceCounter ? 1 : 0) &&
+              state['links'] == (instanceCounter ? 1 : 0) &&
+              (state['responses'] as List).isEmpty,
+          'Recovery altered delivery, calendar or participation state',
+        );
+        final evidence = await File(
+          '$root/.local/invitation-response-probe-$id.jsonl',
+        ).readAsLines();
+        require(
+          evidence.length == (pause == 'response-after' ? 2 : 1),
+          'Unexpected synthetic COUNTER submissions',
+        );
+        for (final line in evidence) {
+          final transport = jsonDecode(line) as Map;
+          require(
+            transport['key'] == proposalId &&
+                transport['digest'] == row['digest'] &&
+                (duringCommit ||
+                    duringDecline ||
+                    transport['mimeDigest'] == marker['mimeDigest']),
+            'Retry changed the attendee proposal identity or immutable content',
+          );
+        }
+        a = await start('a-attendee-counter-recovered-$pause', 18780);
+      }
+      stdout.writeln(
+        'PASS: two hosts recovered attendee COUNTER and correlated decline commits and synthetic COUNTER submission without changing invitation participation.',
+      );
+      return;
+    }
+    if (attendeeRefresh) {
+      for (final pause in [
+        'refresh-commit-before',
+        'refresh-commit-after',
+        'response-before',
+        'response-after',
+      ]) {
+        final id = nextCase();
+        Future<dynamic> probe(_Probe probe, String command) =>
+            probe.command({'command': command, 'caseId': id});
+        final incoming = await receiveProposalSource(
+          b,
+          id,
+          'refresh',
+          detached: instanceRefresh,
+        );
+        final request = cal.CalendarAttendeeRefreshCommand(
+          invitationId: cal.UuidValue.fromString(incoming['entryId'] as String),
+          expectedInvitationRevision: incoming['entryRevision'] as int,
+          commandId: const cal.Uuid().v4obj(),
+        );
+        final input = {
+          'command': 'attendee-refresh',
+          'caseId': id,
+          'request': request.toJson(),
+        };
+        final aroundCommit = pause.startsWith('refresh-commit');
+        if (!aroundCommit) {
+          final results = await Future.wait([
+            a.command(input),
+            b.command(input),
+          ]);
+          final first = results.first as Map;
+          final second = results.last as Map;
+          require(
+            first['deliveryId'] != null &&
+                first['deliveryId'] == second['deliveryId'] &&
+                first['unchanged'] != second['unchanged'],
+            'Competing attendee REFRESH commands duplicated the delivery',
+          );
+        }
+        a.paused = Completer<Map<String, dynamic>>();
+        final lost = a
+            .command({
+              if (aroundCommit)
+                ...input
+              else ...{
+                'command': 'response-work',
+                'caseId': id,
+              },
+              'pause': pause,
+            })
+            .then<void>((_) {}, onError: (Object _, StackTrace _) {});
+        final paused = await a.paused!.future.timeout(
+          const Duration(seconds: 40),
+        );
+        final during = await probe(b, 'inspect') as Map;
+        final before = during['refreshDeliveries'] as List;
+        require(
+          before.length == (pause == 'refresh-commit-before' ? 0 : 1),
+          'Attendee REFRESH was partially visible across the commit boundary',
+        );
+        if (!aroundCommit) {
+          await probe(b, 'response-work');
+          require(
+            ((before.single as Map)['attempts'] == 1),
+            'Attendee REFRESH did not fence its first transport claim',
+          );
+          final competing = await probe(b, 'inspect') as Map;
+          require(
+            ((competing['refreshDeliveries'] as List).single
+                    as Map)['attempts'] ==
+                1,
+            'Competing host acquired the active attendee REFRESH lease',
+          );
+        }
+        await a.stop();
+        await lost;
+        final retry = await b.command(input) as Map;
+        require(
+          retry['deliveryId'] != null &&
+              retry['unchanged'] == (pause != 'refresh-commit-before') &&
+              (pause != 'refresh-commit-after' ||
+                  retry['deliveryId'] == paused['deliveryId']),
+          'Attendee REFRESH commit recovery lost its stable receipt',
+        );
+        if (!aroundCommit) await probe(b, 'refresh-expire-lease');
+        await probe(b, 'response-work');
+        final after = await probe(b, 'inspect') as Map;
+        final row = (after['refreshDeliveries'] as List).single as Map;
+        require(
+          row['state'] == 'accepted' &&
+              row['attempts'] == (aroundCommit ? 1 : 2) &&
+              after['events'] == (instanceRefresh ? 1 : 0) &&
+              after['links'] == (instanceRefresh ? 1 : 0) &&
+              (after['responses'] as List).isEmpty,
+          'Attendee REFRESH recovery changed calendar or participation state',
+        );
+        final evidence = await File(
+          '$root/.local/invitation-response-probe-$id.jsonl',
+        ).readAsLines();
+        require(
+          evidence.length == (pause == 'response-after' ? 2 : 1),
+          'Synthetic transport did not record the expected number of submissions',
+        );
+        for (final line in evidence) {
+          final submission = jsonDecode(line) as Map;
+          require(
+            submission['key'] == retry['deliveryId'] &&
+                submission['digest'] == row['digest'] &&
+                (aroundCommit ||
+                    submission['digest'] == paused['digest'] &&
+                        submission['mimeDigest'] == paused['mimeDigest']),
+            'Attendee REFRESH recovery changed transport identity or bytes',
+          );
+        }
+        a = await start('a-refresh-recovered-$pause', 18780);
+      }
+      stdout.writeln(
+        'PASS: two independent attendee REFRESH hosts, durable command retries, competing leases and actual process loss before and after commit and synthetic submission with stable payload and MIME.',
+      );
+      return;
+    }
     if (bundles) {
       Map<String, Object?> request(Map source, String parent) => {
         'invitationId': source['entryId'],
