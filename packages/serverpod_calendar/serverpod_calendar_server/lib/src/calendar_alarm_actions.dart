@@ -82,7 +82,10 @@ bool _alarmOriginalActive(
     }
     final task = parent.task;
     if (task == null) return true;
-    if (original != null) requireTaskOriginal(task.data.content, original);
+    if (original != null) {
+      if (_taskMasked(task.data.cancelledFrom, original)) return false;
+      requireTaskOriginal(task.data.content, original);
+    }
     final own = records
         .where((r) => taskOriginalKey(r.originalStart) == key)
         .firstOrNull;

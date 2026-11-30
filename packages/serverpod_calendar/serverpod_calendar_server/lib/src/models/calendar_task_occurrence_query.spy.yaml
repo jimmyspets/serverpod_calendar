@@ -8,3 +8,4 @@ fields:
   untilDate: CalendarEventCivil?
   fromUtc: DateTime?
   untilUtc: DateTime?
+  includeCancelled: bool, default=false

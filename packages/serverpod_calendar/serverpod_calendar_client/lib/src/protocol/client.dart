@@ -285,6 +285,8 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_task_import_resu
     as _i0rbroow;
 import 'package:serverpod_calendar_client/src/protocol/calendar_task_occurrence_content_request.dart'
     as _i3yuxhmq;
+import 'package:serverpod_calendar_client/src/protocol/calendar_task_occurrence_cutoff_request.dart'
+    as _i1gz8f3n;
 import 'package:serverpod_calendar_client/src/protocol/calendar_task_occurrence_preview.dart'
     as _i9hybq8z;
 import 'package:serverpod_calendar_client/src/protocol/calendar_task_occurrence_progress_request.dart'
@@ -1721,6 +1723,22 @@ class EndpointCalendarTask extends _isc.EndpointRef {
 
   @override
   String get name => 'serverpod_calendar.calendarTask';
+
+  _ida.Future<_igkgk3pi.CalendarTaskReceipt?> cancelFuture(
+    _i1gz8f3n.CalendarTaskOccurrenceCutoffRequest request,
+  ) => caller.callServerEndpoint<_igkgk3pi.CalendarTaskReceipt?>(
+    'serverpod_calendar.calendarTask',
+    'cancelFuture',
+    {'request': request},
+  );
+
+  _ida.Future<_igkgk3pi.CalendarTaskReceipt?> restoreFuture(
+    _i1gz8f3n.CalendarTaskOccurrenceCutoffRequest request,
+  ) => caller.callServerEndpoint<_igkgk3pi.CalendarTaskReceipt?>(
+    'serverpod_calendar.calendarTask',
+    'restoreFuture',
+    {'request': request},
+  );
 
   _ida.Future<_igkgk3pi.CalendarTaskReceipt?> updateTextMetadata(
     _iv697v9l.CalendarTaskTextMetadataRequest request,

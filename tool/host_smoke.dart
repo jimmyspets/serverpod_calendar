@@ -14,6 +14,7 @@ import 'notification_smoke.dart';
 /// by this harness and are stopped in finally, including on test failure.
 Future<void> main(List<String> args) async {
   final browserOnly = args.contains('--browser-only');
+  final taskFutureOnly = args.contains('--task-future-only');
   if (browserOnly && !args.contains('--flutter')) {
     throw ArgumentError('--browser-only requires --flutter');
   }
@@ -24,9 +25,10 @@ Future<void> main(List<String> args) async {
       apiPort > 65333 ||
       requestedPort != null &&
           !browserOnly &&
+          !taskFutureOnly &&
           !args.contains('--replies-only')) {
     throw ArgumentError(
-      'A custom API port requires focused browser or REPLY mode.',
+      'A custom API port requires focused browser, REPLY or task mode.',
     );
   }
   final root = Directory.current.absolute.path;
@@ -123,6 +125,7 @@ Future<void> main(List<String> args) async {
         if (args.contains('--invitations-only')) '--invitations-only',
         if (args.contains('--occurrences-only')) '--occurrences-only',
         if (args.contains('--native-future-only')) '--native-future-only',
+        if (taskFutureOnly) '--task-future-only',
         if (args.contains('--scheduling-only')) '--scheduling-only',
         'http://localhost:$apiPort/',
         'http://localhost:${apiPort + 100}/',
@@ -157,7 +160,9 @@ Future<void> main(List<String> args) async {
       await out.cancel();
       await err.cancel();
       if (code != 0) throw StateError('Real-client smoke failed ($code).');
-      if ((args.contains('--feeds') || args.contains('--feeds-only')) &&
+      if ((args.contains('--feeds') ||
+              args.contains('--feeds-only') ||
+              taskFutureOnly) &&
           !args.contains('--flutter')) {
         return;
       }
@@ -167,6 +172,7 @@ Future<void> main(List<String> args) async {
           !args.contains('--freebusy-only') &&
           !args.contains('--occurrences-only') &&
           !args.contains('--native-future-only') &&
+          !taskFutureOnly &&
           !args.contains('--feeds') &&
           !args.contains('--replies-only') &&
           !args.contains('--invitations-only') &&

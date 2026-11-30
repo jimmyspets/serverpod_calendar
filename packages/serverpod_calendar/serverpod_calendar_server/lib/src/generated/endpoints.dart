@@ -149,6 +149,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_task_import_req
     as _in2ug0m6;
 import 'package:serverpod_calendar_server/src/generated/calendar_task_occurrence_content_request.dart'
     as _ien69b9c;
+import 'package:serverpod_calendar_server/src/generated/calendar_task_occurrence_cutoff_request.dart'
+    as _i6ovmism;
 import 'package:serverpod_calendar_server/src/generated/calendar_task_occurrence_progress_request.dart'
     as _ingyryea;
 import 'package:serverpod_calendar_server/src/generated/calendar_task_occurrence_query.dart'
@@ -3526,6 +3528,48 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'calendarTask',
       endpoint: endpoints['calendarTask']!,
       methodConnectors: {
+        'cancelFuture': _is.MethodConnector(
+          name: 'cancelFuture',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is
+                  .getType<_i6ovmism.CalendarTaskOccurrenceCutoffRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarTask'] as _i4tukef9.CalendarTaskEndpoint)
+                      .cancelFuture(
+                        session,
+                        params['request'],
+                      ),
+        ),
+        'restoreFuture': _is.MethodConnector(
+          name: 'restoreFuture',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is
+                  .getType<_i6ovmism.CalendarTaskOccurrenceCutoffRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarTask'] as _i4tukef9.CalendarTaskEndpoint)
+                      .restoreFuture(
+                        session,
+                        params['request'],
+                      ),
+        ),
         'updateTextMetadata': _is.MethodConnector(
           name: 'updateTextMetadata',
           params: {

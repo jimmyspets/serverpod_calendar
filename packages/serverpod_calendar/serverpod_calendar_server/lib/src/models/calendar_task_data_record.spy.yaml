@@ -15,6 +15,7 @@ fields:
   hasRecordedProgress: bool?
   sourceState: CalendarTaskSourceState?
   importBaseline: CalendarTaskImportBaseline?
+  cancelledFrom: CalendarEventTiming?
 indexes:
   calendar_task_data_identity_unique:
     fields: taskId

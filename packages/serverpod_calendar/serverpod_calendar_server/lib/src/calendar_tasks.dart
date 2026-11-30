@@ -37,6 +37,15 @@ final class _Task {
       data.progress = validateTaskProgress(data.progress);
       data.assignees = validateTaskAssignees(data.assignees);
       validateTaskVersion(data.protocolVersion);
+      if (data.cancelledFrom case final cutoff?) {
+        taskOriginalKey(cutoff);
+        final start = taskAnchor(data.content.timing);
+        if (data.content.recurrence == null ||
+            start.kind != cutoff.kind ||
+            start.zoneId != cutoff.zoneId) {
+          throw ArgumentError('Invalid task cutoff profile');
+        }
+      }
       if (data.sourceState != null) {
         data.sourceState = validateTaskSourceState(
           data.protocolUid,
@@ -71,6 +80,7 @@ final class _Task {
     updatedAt: data.updatedAt,
     hasRecordedProgress: data.hasRecordedProgress,
     sourceState: data.sourceState,
+    cancelledFrom: data.cancelledFrom,
   );
 }
 
@@ -100,6 +110,8 @@ extension CalendarTaskOperations on CalendarService {
     CalendarTaskOccurrenceProgressRequest? occurrenceChange,
     CalendarTaskOccurrenceTimingRequest? timingChange,
     CalendarTaskOccurrenceContentRequest? contentChange,
+    CalendarTaskOccurrenceCutoffRequest? cutoffChange,
+    CalendarEventTiming? proposedCutoff,
     CalendarTaskHistoryQuery? historyQuery,
     CalendarTaskOccurrence? currentOccurrence,
     CalendarTaskOccurrence? proposedOccurrence,
@@ -125,6 +137,10 @@ extension CalendarTaskOperations on CalendarService {
     taskOccurrenceProgressChange: occurrenceChange,
     taskOccurrenceTimingChange: timingChange,
     taskOccurrenceContentChange: contentChange,
+    taskOccurrenceCutoffChange: cutoffChange,
+    proposedTaskCancelledFrom: cutoffChange == null
+        ? task?.data.cancelledFrom
+        : proposedCutoff,
     taskHistoryQuery: historyQuery,
     currentTaskOccurrence: currentOccurrence,
     proposedTaskOccurrence: proposedOccurrence,
@@ -432,6 +448,7 @@ extension CalendarTaskOperations on CalendarService {
         _taskValue(
           () => requireTaskOriginals(content, [
             for (final r in recorded) r.originalStart,
+            ?task.data.cancelledFrom,
           ]),
         );
       }

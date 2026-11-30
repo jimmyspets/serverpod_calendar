@@ -29,7 +29,8 @@ abstract class CalendarTaskOccurrenceQuery
     this.untilDate,
     this.fromUtc,
     this.untilUtc,
-  });
+    bool? includeCancelled,
+  }) : includeCancelled = includeCancelled ?? false;
 
   const factory CalendarTaskOccurrenceQuery({
     required _isc.UuidValue taskId,
@@ -39,6 +40,7 @@ abstract class CalendarTaskOccurrenceQuery
     _i1bb5k1r.CalendarEventCivil? untilDate,
     DateTime? fromUtc,
     DateTime? untilUtc,
+    bool? includeCancelled,
   }) = _CalendarTaskOccurrenceQueryImpl;
 
   factory CalendarTaskOccurrenceQuery.fromJson(
@@ -69,6 +71,11 @@ abstract class CalendarTaskOccurrenceQuery
       untilUtc: jsonSerialization['untilUtc'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['untilUtc']),
+      includeCancelled: jsonSerialization['includeCancelled'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(
+              jsonSerialization['includeCancelled'],
+            ),
     );
   }
 
@@ -86,6 +93,8 @@ abstract class CalendarTaskOccurrenceQuery
 
   final DateTime? untilUtc;
 
+  final bool includeCancelled;
+
   /// Returns a shallow copy of this [CalendarTaskOccurrenceQuery]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -100,6 +109,7 @@ abstract class CalendarTaskOccurrenceQuery
         const _UndefinedCalendarTaskOccurrenceQuery$fromDate(),
     DateTime? fromUtc = const _isc.$UndefinedDateTime(),
     DateTime? untilUtc = const _isc.$UndefinedDateTime(),
+    bool? includeCancelled,
   });
   @override
   bool operator ==(Object other) {
@@ -142,7 +152,12 @@ abstract class CalendarTaskOccurrenceQuery
                   other.untilUtc,
                   untilUtc,
                 ) ||
-                other.untilUtc == untilUtc);
+                other.untilUtc == untilUtc) &&
+            (identical(
+                  other.includeCancelled,
+                  includeCancelled,
+                ) ||
+                other.includeCancelled == includeCancelled);
   }
 
   @override
@@ -156,6 +171,7 @@ abstract class CalendarTaskOccurrenceQuery
       untilDate,
       fromUtc,
       untilUtc,
+      includeCancelled,
     );
   }
 
@@ -171,6 +187,7 @@ abstract class CalendarTaskOccurrenceQuery
       if (untilDate != null) 'untilDate': untilDate?.toJson(),
       if (fromUtc != null) 'fromUtc': fromUtc?.toJson(),
       if (untilUtc != null) 'untilUtc': untilUtc?.toJson(),
+      'includeCancelled': includeCancelled,
     };
   }
 
@@ -186,6 +203,7 @@ abstract class CalendarTaskOccurrenceQuery
       if (untilDate != null) 'untilDate': untilDate?.toJsonForProtocol(),
       if (fromUtc != null) 'fromUtc': fromUtc?.toJson(),
       if (untilUtc != null) 'untilUtc': untilUtc?.toJson(),
+      'includeCancelled': includeCancelled,
     };
   }
 
@@ -210,6 +228,7 @@ class _CalendarTaskOccurrenceQueryImpl extends CalendarTaskOccurrenceQuery {
     _i1bb5k1r.CalendarEventCivil? untilDate,
     DateTime? fromUtc,
     DateTime? untilUtc,
+    bool? includeCancelled,
   }) : super._(
          taskId: taskId,
          expectedRevision: expectedRevision,
@@ -218,6 +237,7 @@ class _CalendarTaskOccurrenceQueryImpl extends CalendarTaskOccurrenceQuery {
          untilDate: untilDate,
          fromUtc: fromUtc,
          untilUtc: untilUtc,
+         includeCancelled: includeCancelled,
        );
 
   /// Returns a shallow copy of this [CalendarTaskOccurrenceQuery]
@@ -235,6 +255,7 @@ class _CalendarTaskOccurrenceQueryImpl extends CalendarTaskOccurrenceQuery {
         const _UndefinedCalendarTaskOccurrenceQuery$fromDate(),
     DateTime? fromUtc = const _isc.$UndefinedDateTime(),
     DateTime? untilUtc = const _isc.$UndefinedDateTime(),
+    bool? includeCancelled,
   }) {
     return CalendarTaskOccurrenceQuery(
       taskId: taskId ?? this.taskId,
@@ -250,6 +271,7 @@ class _CalendarTaskOccurrenceQueryImpl extends CalendarTaskOccurrenceQuery {
           : untilDate,
       fromUtc: fromUtc is _isc.UndefinedSentinel ? this.fromUtc : fromUtc,
       untilUtc: untilUtc is _isc.UndefinedSentinel ? this.untilUtc : untilUtc,
+      includeCancelled: includeCancelled ?? this.includeCancelled,
     );
   }
 }

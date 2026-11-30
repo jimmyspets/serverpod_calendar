@@ -16,6 +16,7 @@ import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_calendar_server/src/generated/protocol.dart'
     as _ix00hwbf;
 
+import 'calendar_event_timing.dart' as _ieswiaty;
 import 'calendar_task_assignee.dart' as _ih5e3u6u;
 import 'calendar_task_content.dart' as _if7nbvl8;
 import 'calendar_task_import_baseline.dart' as _iqsm27bn;
@@ -40,6 +41,7 @@ abstract class CalendarTaskDataRecord
     this.hasRecordedProgress,
     this.sourceState,
     this.importBaseline,
+    this.cancelledFrom,
   });
 
   factory CalendarTaskDataRecord({
@@ -57,6 +59,7 @@ abstract class CalendarTaskDataRecord
     bool? hasRecordedProgress,
     _it1pm24a.CalendarTaskSourceState? sourceState,
     _iqsm27bn.CalendarTaskImportBaseline? importBaseline,
+    _ieswiaty.CalendarEventTiming? cancelledFrom,
   }) = _CalendarTaskDataRecordImpl;
 
   factory CalendarTaskDataRecord.fromJson(
@@ -107,6 +110,11 @@ abstract class CalendarTaskDataRecord
                 .deserialize<_iqsm27bn.CalendarTaskImportBaseline>(
                   jsonSerialization['importBaseline'],
                 ),
+      cancelledFrom: jsonSerialization['cancelledFrom'] == null
+          ? null
+          : _ix00hwbf.Protocol().deserialize<_ieswiaty.CalendarEventTiming>(
+              jsonSerialization['cancelledFrom'],
+            ),
     );
   }
 
@@ -143,6 +151,8 @@ abstract class CalendarTaskDataRecord
 
   _iqsm27bn.CalendarTaskImportBaseline? importBaseline;
 
+  _ieswiaty.CalendarEventTiming? cancelledFrom;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -166,6 +176,8 @@ abstract class CalendarTaskDataRecord
         const _UndefinedCalendarTaskDataRecord$sourceState(),
     _iqsm27bn.CalendarTaskImportBaseline? importBaseline =
         const _UndefinedCalendarTaskDataRecord$importBaseline(),
+    _ieswiaty.CalendarEventTiming? cancelledFrom =
+        const _UndefinedCalendarTaskDataRecord$cancelledFrom(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -186,6 +198,7 @@ abstract class CalendarTaskDataRecord
         'hasRecordedProgress': hasRecordedProgress,
       if (sourceState != null) 'sourceState': sourceState?.toJson(),
       if (importBaseline != null) 'importBaseline': importBaseline?.toJson(),
+      if (cancelledFrom != null) 'cancelledFrom': cancelledFrom?.toJson(),
     };
   }
 
@@ -235,6 +248,12 @@ class _UndefinedCalendarTaskDataRecord$importBaseline
   const _UndefinedCalendarTaskDataRecord$importBaseline();
 }
 
+class _UndefinedCalendarTaskDataRecord$cancelledFrom
+    extends _is.UndefinedSentinel
+    implements _ieswiaty.CalendarEventTiming {
+  const _UndefinedCalendarTaskDataRecord$cancelledFrom();
+}
+
 class _CalendarTaskDataRecordImpl extends CalendarTaskDataRecord {
   _CalendarTaskDataRecordImpl({
     int? id,
@@ -251,6 +270,7 @@ class _CalendarTaskDataRecordImpl extends CalendarTaskDataRecord {
     bool? hasRecordedProgress,
     _it1pm24a.CalendarTaskSourceState? sourceState,
     _iqsm27bn.CalendarTaskImportBaseline? importBaseline,
+    _ieswiaty.CalendarEventTiming? cancelledFrom,
   }) : super._(
          id: id,
          taskId: taskId,
@@ -266,6 +286,7 @@ class _CalendarTaskDataRecordImpl extends CalendarTaskDataRecord {
          hasRecordedProgress: hasRecordedProgress,
          sourceState: sourceState,
          importBaseline: importBaseline,
+         cancelledFrom: cancelledFrom,
        );
 
   /// Returns a shallow copy of this [CalendarTaskDataRecord]
@@ -289,6 +310,8 @@ class _CalendarTaskDataRecordImpl extends CalendarTaskDataRecord {
         const _UndefinedCalendarTaskDataRecord$sourceState(),
     _iqsm27bn.CalendarTaskImportBaseline? importBaseline =
         const _UndefinedCalendarTaskDataRecord$importBaseline(),
+    _ieswiaty.CalendarEventTiming? cancelledFrom =
+        const _UndefinedCalendarTaskDataRecord$cancelledFrom(),
   }) {
     return CalendarTaskDataRecord(
       id: id is int? ? id : this.id,
@@ -312,6 +335,9 @@ class _CalendarTaskDataRecordImpl extends CalendarTaskDataRecord {
       importBaseline: importBaseline is _is.UndefinedSentinel
           ? this.importBaseline?.copyWith()
           : importBaseline,
+      cancelledFrom: cancelledFrom is _is.UndefinedSentinel
+          ? this.cancelledFrom?.copyWith()
+          : cancelledFrom,
     );
   }
 }
@@ -413,6 +439,12 @@ class CalendarTaskDataRecordUpdateTable
         table.importBaseline,
         value,
       );
+
+  _is.ColumnValue<_ieswiaty.CalendarEventTiming, _ieswiaty.CalendarEventTiming>
+  cancelledFrom(_ieswiaty.CalendarEventTiming? value) => _is.ColumnValue(
+    table.cancelledFrom,
+    value,
+  );
 }
 
 class CalendarTaskDataRecordTable extends _is.Table<int?> {
@@ -473,6 +505,10 @@ class CalendarTaskDataRecordTable extends _is.Table<int?> {
           'importBaseline',
           this,
         );
+    cancelledFrom = _is.ColumnSerializable<_ieswiaty.CalendarEventTiming>(
+      'cancelledFrom',
+      this,
+    );
   }
 
   late final CalendarTaskDataRecordUpdateTable updateTable;
@@ -507,6 +543,9 @@ class CalendarTaskDataRecordTable extends _is.Table<int?> {
   late final _is.ColumnSerializable<_iqsm27bn.CalendarTaskImportBaseline>
   importBaseline;
 
+  late final _is.ColumnSerializable<_ieswiaty.CalendarEventTiming>
+  cancelledFrom;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -523,6 +562,7 @@ class CalendarTaskDataRecordTable extends _is.Table<int?> {
     hasRecordedProgress,
     sourceState,
     importBaseline,
+    cancelledFrom,
   ];
 }
 

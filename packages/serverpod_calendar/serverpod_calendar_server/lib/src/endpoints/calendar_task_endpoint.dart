@@ -6,6 +6,16 @@ import '../calendar_module.dart';
 import '../generated/protocol.dart';
 
 class CalendarTaskEndpoint extends Endpoint {
+  Future<CalendarTaskReceipt?> cancelFuture(
+    Session session,
+    CalendarTaskOccurrenceCutoffRequest request,
+  ) => CalendarModule.service(session).cancelTaskFuture(request);
+
+  Future<CalendarTaskReceipt?> restoreFuture(
+    Session session,
+    CalendarTaskOccurrenceCutoffRequest request,
+  ) => CalendarModule.service(session).restoreTaskFuture(request);
+
   Future<CalendarTaskReceipt?> updateTextMetadata(
     Session session,
     CalendarTaskTextMetadataRequest request,

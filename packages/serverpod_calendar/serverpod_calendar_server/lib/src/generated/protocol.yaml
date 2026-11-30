@@ -148,6 +148,8 @@ calendarInvitation:
   - recurringOccurrenceResponseActivity:
   - sendRecurringOccurrenceResponse:
 calendarTask:
+  - cancelFuture:
+  - restoreFuture:
   - updateTextMetadata:
   - replaceFromImport:
   - exportTasks:

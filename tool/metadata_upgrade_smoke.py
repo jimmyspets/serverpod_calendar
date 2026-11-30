@@ -1428,12 +1428,74 @@ $reply_batch_schema$;
     print("PASS: Grouped REPLY fresh and populated schemas preserve scalar source, response and receipt evidence.")
 
 
+def verify_task_cutoff_upgrade(database):
+    migrations = SERVER / "migrations"
+    before = migrations / "20261130150108049-finite-suffix-reply-intake"
+    after = migrations / "20261130203322345-native-task-future-cancellation"
+    sql(database, (before / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_identity (id,"scopeKey",revision)
+VALUES ('20300000-0000-4000-8000-000000000001','task-cutoff-upgrade',1);
+INSERT INTO serverpod_calendar_task (id,"calendarId",revision)
+VALUES ('20300000-0000-4000-8000-000000000002','20300000-0000-4000-8000-000000000001',3);
+INSERT INTO serverpod_calendar_task_data
+("taskId","calendarId","protocolUid","uidDigest","protocolVersion",content,progress,assignees,"createdAt","updatedAt")
+VALUES ('20300000-0000-4000-8000-000000000002','20300000-0000-4000-8000-000000000001',
+ 'synthetic-task',repeat('1',64),'{"sequence":2,"stamp":"2026-03-01T00:00:00Z"}',
+ '{"summary":"Synthetic recurring task","timing":{"kind":"date","start":{"year":2026,"month":3,"day":1}}}',
+ '{"status":"needsAction","percentComplete":0}','[]','2026-03-01','2026-03-01');
+INSERT INTO serverpod_calendar_task_occurrence ("taskId","originalKey","originalStart",progress)
+VALUES ('20300000-0000-4000-8000-000000000002','synthetic-original',
+ '{"kind":"date","start":{"year":2026,"month":3,"day":1}}',
+ '{"status":"completed","percentComplete":100,"completedAt":"2026-03-01T00:00:00Z"}');
+CREATE TABLE before_task_cutoff AS SELECT to_jsonb(t) AS content FROM serverpod_calendar_task_data t;
+CREATE TABLE before_task_cutoff_occ AS SELECT to_jsonb(t) AS content FROM serverpod_calendar_task_occurrence t;
+""")
+    sql(database, (after / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, """
+DO $task_cutoff_preserved$
+BEGIN
+ IF (SELECT to_jsonb(t)-'cancelledFrom' FROM serverpod_calendar_task_data t)
+      IS DISTINCT FROM (SELECT content FROM before_task_cutoff)
+ OR (SELECT to_jsonb(t) FROM serverpod_calendar_task_occurrence t)
+      IS DISTINCT FROM (SELECT content FROM before_task_cutoff_occ)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_task_data WHERE "cancelledFrom" IS NOT NULL)
+ THEN RAISE EXCEPTION 'Task cutoff upgrade changed existing task or progress evidence'; END IF;
+END;
+$task_cutoff_preserved$;
+""")
+    fresh = f"{database}_task_cutoff_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_task_cutoff_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (after / "definition.sql").read_text(encoding="utf-8"))
+        schema = """
+DO $task_cutoff_schema$
+BEGIN
+ IF to_regclass('serverpod_calendar_scheduling_reply_batch') IS NULL
+ OR NOT EXISTS (SELECT 1 FROM information_schema.columns
+    WHERE table_name='serverpod_calendar_task_data'
+      AND column_name='cancelledFrom' AND data_type='json' AND is_nullable='YES')
+ THEN RAISE EXCEPTION 'Task cutoff schema differs from generated definition'; END IF;
+END;
+$task_cutoff_schema$;
+"""
+        sql(fresh, schema)
+        sql(database, schema)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: task cutoff fresh and populated schemas preserve task and occurrence progress.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--task-cutoff-upgrade-only" in __import__("sys").argv:
+            verify_task_cutoff_upgrade(database)
+            return
         if "--reply-batch-upgrade-only" in __import__("sys").argv:
             verify_reply_batch_upgrade(database)
             return
