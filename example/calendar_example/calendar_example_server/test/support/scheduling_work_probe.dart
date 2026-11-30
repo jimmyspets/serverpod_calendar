@@ -455,6 +455,15 @@ Future<void> main(List<String> args) async {
                   );
               result = receipt.toJson();
             } else {
+              final original = input['original'] as String?;
+              final version = original == null
+                  ? publication.sequence
+                  : parseIcalendarSchedulingMessage(
+                              utf8.encode(publication.payload),
+                            ).events
+                            .singleWhere((event) => event.isOverride)
+                            .sequence ??
+                        0;
               final source = [
                 'BEGIN:VCALENDAR',
                 'VERSION:2.0',
@@ -463,7 +472,8 @@ Future<void> main(List<String> args) async {
                 'BEGIN:VEVENT',
                 'UID:${publication.protocolUid}',
                 'DTSTAMP:20260102T000000Z',
-                'SEQUENCE:${publication.sequence}',
+                'SEQUENCE:$version',
+                if (original != null) 'RECURRENCE-ID:$original',
                 'DTSTART:${input['point'] ?? '20261103T090000Z'}',
                 'SUMMARY:Synthetic worker publication',
                 'ORGANIZER:mailto:organizer@example.invalid',
@@ -532,6 +542,10 @@ Future<void> main(List<String> args) async {
           result = {
             'proposals': rows.length,
             'status': rows.map((row) => row.disposition.name).toList(),
+            'instance':
+                rows.singleOrNull?.originalStart != null &&
+                (decline?.payload.contains('RECURRENCE-ID:20261103T090000Z') ??
+                    false),
             'publication': meeting.latestPublicationId.toString(),
             'state': decline?.state.name,
             'attempts': attempts.map((row) => row.outcome).toList(),

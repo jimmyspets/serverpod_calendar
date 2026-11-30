@@ -63,3 +63,8 @@ live provider transport require separate profiles.
   resent the current moved REQUEST using the generated client, and
   the attendee received it through trusted typed intake. Synthetic
   attendee MIME now carries the original and its required zone.
+- Hosted commit `5aba53f` passed inspection and failed in the
+  complete Flutter suite when the older instance invitation journey
+  could not locate a response action outside the visible card list.
+  Hosted verification is deferred while the checks workflow is paused.
+  [Hosted run 46298998888](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46298998888)

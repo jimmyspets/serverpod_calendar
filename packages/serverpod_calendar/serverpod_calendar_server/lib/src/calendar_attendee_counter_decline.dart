@@ -5,29 +5,39 @@ extension _AttendeeCounterDecline on CalendarService {
     String payload,
     CalendarAttendeeCounterRecord row,
     String uid,
+    CalendarEventTiming? original,
   ) {
     final message = _counterParse(
       utf8.encode(payload),
       IcalendarSchedulingMethod.declineCounter,
+      allowInstance: original != null,
     );
     final event = message.events.single;
     if (message.uid != uid ||
+        !_replySamePoint(_replyOriginal(event), original) ||
+        original != null &&
+            message.timeZones.keys.any((zone) => zone != original.zoneId) ||
         event.sequence != (row.sourceSequence ?? 0) ||
         event.participants.organizer?.address != row.organizerAddress ||
         event.participants.attendees.singleOrNull?.address !=
             row.attendeeAddress ||
-        event.source.entries.length != 5 ||
+        event.source.entries.length != (original == null ? 5 : 6) ||
         event.source.entries.any(
           (entry) =>
               entry is! IcalendarSyntaxProperty ||
-              entry.parameters.isNotEmpty ||
-              !const {
-                'UID',
-                'ORGANIZER',
-                'ATTENDEE',
-                'DTSTAMP',
-                'SEQUENCE',
-              }.contains(entry.canonicalName),
+              (entry.canonicalName == 'RECURRENCE-ID'
+                  ? original == null ||
+                        entry.parameters.any(
+                          (p) => !{'VALUE', 'TZID'}.contains(p.canonicalName),
+                        )
+                  : entry.parameters.isNotEmpty ||
+                        !const {
+                          'UID',
+                          'ORGANIZER',
+                          'ATTENDEE',
+                          'DTSTAMP',
+                          'SEQUENCE',
+                        }.contains(entry.canonicalName)),
         )) {
       throw _failure(CalendarFailureCode.validation);
     }
@@ -67,6 +77,7 @@ extension _AttendeeCounterDecline on CalendarService {
     final message = _counterParse(
       bytes,
       IcalendarSchedulingMethod.declineCounter,
+      allowInstance: true,
     );
     final payload = utf8.decode(bytes);
     final digest = _schedulingDigest(payload);
@@ -123,10 +134,15 @@ extension _AttendeeCounterDecline on CalendarService {
         throw _failure(CalendarFailureCode.accessDenied);
       }
       final entry = await _invEntry(row.entryId, recipient, tx);
-      _arProfile(entry);
+      _acProfile(entry);
       final source = await _irSource(row.sourceId, entry, tx);
       final outgoing = _acStoredOutgoing(row, source, entry, recipient);
-      final decline = _acParseDecline(payload, row, outgoing.uid);
+      final decline = _acParseDecline(
+        payload,
+        row,
+        outgoing.uid,
+        entry.originalStart,
+      );
       final retained = await _acStoredDecline(row, tx);
       final context = await _acContext(
         CalendarAttendeeCounterOperation.receiveDecline,
@@ -150,6 +166,12 @@ extension _AttendeeCounterDecline on CalendarService {
       );
       if (prior == null) {
         final now = await _revisionTime(tx);
+        if (entry.originalStart != null &&
+            (entry.kind != CalendarInvitationSourceKind.request ||
+                entry.currentSourceId != row.sourceId ||
+                !await _arCurrentEligible(entry, recipient, tx))) {
+          throw _failure(CalendarFailureCode.dependencyConflict);
+        }
         if (retained != null) {
           throw _failure(CalendarFailureCode.dependencyConflict);
         }

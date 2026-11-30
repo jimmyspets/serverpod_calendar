@@ -141,6 +141,10 @@ class _EventCounterScreenState extends State<EventCounterScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(row.attendee),
+                  if (row.originalStart case final original?)
+                    Text(
+                      'Original occurrence ${invitationTimingLabel(original)}',
+                    ),
                   TextButton(
                     key: ValueKey('source-counter-${row.proposalId}'),
                     onPressed: _busy ? null : () => _source(row),
@@ -157,13 +161,14 @@ class _EventCounterScreenState extends State<EventCounterScreen> {
                       _pending?.proposalId == row.proposalId)
                     Wrap(
                       children: [
-                        FilledButton(
-                          key: ValueKey('accept-counter-${row.proposalId}'),
-                          onPressed: _enabled(row, true)
-                              ? () => _decide(row, true)
-                              : null,
-                          child: const Text('Accept and notify'),
-                        ),
+                        if (row.originalStart == null)
+                          FilledButton(
+                            key: ValueKey('accept-counter-${row.proposalId}'),
+                            onPressed: _enabled(row, true)
+                                ? () => _decide(row, true)
+                                : null,
+                            child: const Text('Accept and notify'),
+                          ),
                         OutlinedButton(
                           key: ValueKey('decline-counter-${row.proposalId}'),
                           onPressed: _enabled(row, false)

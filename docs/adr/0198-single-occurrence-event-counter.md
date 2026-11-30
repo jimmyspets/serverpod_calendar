@@ -1,6 +1,8 @@
 # ADR 0198: Single-occurrence VEVENT COUNTER and explicit decline
 
-Status: **Proposed. Explicit maintainer approval is required before implementation.**
+Status: **Accepted by explicit maintainer agreement on 2026-11-29. Scoped runtime implemented.**
+
+See the [implementation and validation guide](../single-occurrence-counterproposals.md).
 
 ## Context
 

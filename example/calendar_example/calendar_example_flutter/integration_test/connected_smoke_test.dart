@@ -1326,6 +1326,10 @@ void main() {
         .isNotEmpty) {
       await runRecurringRefreshJourney(tester, client, instance: true);
     }
+    if (const String.fromEnvironment('INSTANCE_COUNTER_INVITATION')
+        .isNotEmpty) {
+      await runInstanceCounterJourney(tester, client);
+    }
     await runFreeBusyExchangeJourney(tester, client);
     await runSubjectFreeBusyExportJourney(tester, client);
     await runInformationPublicationJourney(tester, client);

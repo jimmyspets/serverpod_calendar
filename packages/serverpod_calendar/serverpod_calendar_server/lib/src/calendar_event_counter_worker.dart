@@ -224,8 +224,9 @@ final class _CounterWorker {
         row.attendeeAddress,
         tx,
         publicationId: row.publicationId,
+        original: proposal.originalStart,
       );
-      if (!service._counterCurrent(basis)) {
+      if (!await service._counterEligible(basis, tx)) {
         throw _failure(CalendarFailureCode.accessDenied);
       }
       final source = service._counterStored(proposal, basis);
@@ -243,6 +244,7 @@ final class _CounterWorker {
           outgoing: _counterParse(
             utf8.encode(row.payload),
             IcalendarSchedulingMethod.declineCounter,
+            allowInstance: basis.original != null,
           ),
           outgoingDigest: row.payloadDigest,
         ),

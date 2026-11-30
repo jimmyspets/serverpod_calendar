@@ -14,6 +14,11 @@ Checked items describe only the stated implemented slice or explicitly selected 
 
 ## Current delivery position
 
+The maintainer paused hosted Repository checks on 2026-11-30 while
+roadmap implementation continues. Local validation remains active.
+Full hosted readiness gates are deferred during the pause.
+[Repository CI status](continuous-integration.md)
+
 **Baseline reviewed 2026-11-28.** Main includes Flutter 3.50.1/Dart 3.14.0 and
 Serverpod 4.1.2. The upgrade PR's hosted inspection and runtime jobs passed
 with the maintainer-approved feed-test exception. The run records PR head
@@ -60,7 +65,9 @@ full hosted check is tracked below.
 implements recovery of one retained detached component.
 [Local validation](single-occurrence-refresh.md#validation) passed.
 [ADR 0198 single-occurrence COUNTER](adr/0198-single-occurrence-event-counter.md)
-is the next design for explicit approval.
+implements timing proposals and correlated declines for a known detached
+occurrence. [Local validation](single-occurrence-counterproposals.md#validation)
+passed.
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -1208,11 +1215,11 @@ in an adopted ordinary series.
 
 ## Single-occurrence VEVENT COUNTER and explicit decline
 
-[Proposed ADR 0198](adr/0198-single-occurrence-event-counter.md) covers
+[Accepted ADR 0198](adr/0198-single-occurrence-event-counter.md) covers
 an explicit attendee timing proposal, private organizer review and
 explicit decline for one known published detached original.
 
-- [ ] Obtain explicit agreement on source scope, typed version proof, decline and nullable private storage.
-- [ ] Implement and validate exact attendee origination, verified organizer review and decline, and private correlated receipt.
-- [ ] Validate fresh and populated migrations, two-host process loss, generated clients and connected Flutter.
+- [x] Obtain explicit agreement on source scope, typed version proof, decline and nullable private storage.
+- [x] Implement and validate exact attendee origination, verified organizer review and decline, and private correlated receipt.
+- [x] Validate fresh and populated migrations, two-host process loss, generated clients and connected Flutter. See the [validation record](single-occurrence-counterproposals.md#validation).
 - [ ] Verify full exact-head hosted inspection and runtime.

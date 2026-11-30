@@ -49,7 +49,8 @@ Future<void> main(List<String> args) async {
   final instanceRefresh = args.contains('--instance-refresh');
   final refresh =
       args.contains('--refresh') || recurringRefresh || instanceRefresh;
-  final counter = args.contains('--counter');
+  final instanceCounter = args.contains('--instance-counter');
+  final counter = args.contains('--counter') || instanceCounter;
   final organizerAdd = args.contains('--organizer-add');
   final compiled =
       informationOccurrences ||
@@ -247,7 +248,7 @@ Future<void> main(List<String> args) async {
       for (final pause in ['before', 'after']) {
         final fixture = (await b.command({
           'command': 'seed',
-          'method': 'REPLY',
+          'method': instanceCounter ? 'REQUEST' : 'REPLY',
         })) as Map<String, dynamic>;
         fixtures.add(fixture);
         await drainPublication(b, fixture);
@@ -274,7 +275,13 @@ Future<void> main(List<String> args) async {
         }
 
         final after = pause == 'after';
-        final intake = {'command': 'counter', ...fixture, 'key': Uuid().v4()};
+        final intake = {
+          'command': 'counter',
+          ...fixture,
+          'key': Uuid().v4(),
+          if (instanceCounter) 'original': '20261103T090000Z',
+          if (instanceCounter) 'point': '20261103T110000Z',
+        };
         await lose('intake', intake, () async {
           if ((await inspect())['proposals'] != (after ? 1 : 0)) {
             throw StateError('COUNTER receipt became partially visible');
@@ -323,6 +330,7 @@ Future<void> main(List<String> args) async {
         await b.command({'command': 'work'});
         final recovered = await inspect(delivery);
         if (recovered['state'] != 'accepted' ||
+            recovered['instance'] != instanceCounter ||
             jsonEncode(recovered['attempts']) !=
                 jsonEncode(['uncertain', 'accepted'])) {
           throw StateError(
@@ -346,6 +354,7 @@ Future<void> main(List<String> args) async {
             )) {
           throw StateError('COUNTER decline recovery changed immutable bytes');
         }
+        if (instanceCounter) continue;
         final second = (await b.command({
           ...intake,
           'key': Uuid().v4(),
@@ -380,7 +389,9 @@ Future<void> main(List<String> args) async {
         });
       }
       stdout.writeln(
-        'PASS: two-host COUNTER intake and decision races, actual commit and transport loss, atomic accepted REQUEST and exact single-recipient decline recovery.',
+        instanceCounter
+            ? 'PASS: two-host single-occurrence COUNTER intake and decline recover across actual commit and transport loss.'
+            : 'PASS: two-host COUNTER intake and decision races, actual commit and transport loss, atomic accepted REQUEST and exact single-recipient decline recovery.',
       );
       return;
     }
