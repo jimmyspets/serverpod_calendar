@@ -1,0 +1,26 @@
+class: CalendarSchedulingReplyBatchRecord
+serverOnly: true
+table: serverpod_calendar_scheduling_reply_batch
+fields:
+  id: UuidValue?, defaultPersist=random
+  scopeKey: String
+  meetingId: UuidValue, relation(parent=serverpod_calendar_scheduling_meeting)
+  publicationId: UuidValue, relation(parent=serverpod_calendar_scheduling_publication)
+  publicationDigest: String
+  ingressDigest: String
+  wireDigest: String
+  originDigest: String
+  sourceDigest: String
+  normalizedSource: String
+  attendeeAddress: String
+  receivedAt: DateTime
+  decisionVector: String
+  decisionDigest: String
+indexes:
+  calendar_reply_batch_ingress_unique:
+    fields: scopeKey, meetingId, ingressDigest
+    unique: true
+  calendar_reply_batch_scope_received_idx:
+    fields: scopeKey, receivedAt
+  calendar_reply_batch_publication_idx:
+    fields: publicationId

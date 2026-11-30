@@ -491,6 +491,28 @@ class EndpointSchedulingDemo extends _isc.EndpointRef {
   @override
   String get name => 'schedulingDemo';
 
+  /// Exercises the trusted batch path with test-owned organizer and sender
+  /// evidence. The selected dates are original UTC starts in this fixture.
+  _ida.Future<_isc.UuidValue> simulateReplyBatch(
+    _isc.UuidValue eventId,
+    _isc.UuidValue deliveryId,
+    String attendeeAddress,
+    DateTime firstOriginal,
+    DateTime lastOriginal,
+    DateTime sourceStamp,
+  ) => caller.callServerEndpoint<_isc.UuidValue>(
+    'schedulingDemo',
+    'simulateReplyBatch',
+    {
+      'eventId': eventId,
+      'deliveryId': deliveryId,
+      'attendeeAddress': attendeeAddress,
+      'firstOriginal': firstOriginal,
+      'lastOriginal': lastOriginal,
+      'sourceStamp': sourceStamp,
+    },
+  );
+
   _ida.Future<_isc.UuidValue?> processSchedulingForDemo(
     _isc.UuidValue eventId,
     String recipientAddress,

@@ -41,6 +41,7 @@ abstract class CalendarSchedulingReplySourceRecord
     required this.publishedCancelled,
     required this.receivedAt,
     this.inactiveAt,
+    this.batchReceiptId,
   }) : targetKey = targetKey ?? 'master',
        targetBasisKey = targetBasisKey ?? 'master';
 
@@ -63,6 +64,7 @@ abstract class CalendarSchedulingReplySourceRecord
     required bool publishedCancelled,
     required DateTime receivedAt,
     DateTime? inactiveAt,
+    _is.UuidValue? batchReceiptId,
   }) = _CalendarSchedulingReplySourceRecordImpl;
 
   factory CalendarSchedulingReplySourceRecord.fromJson(
@@ -110,6 +112,11 @@ abstract class CalendarSchedulingReplySourceRecord
       inactiveAt: jsonSerialization['inactiveAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['inactiveAt']),
+      batchReceiptId: jsonSerialization['batchReceiptId'] == null
+          ? null
+          : _is.UuidValueJsonExtension.fromJson(
+              jsonSerialization['batchReceiptId'],
+            ),
     );
   }
 
@@ -154,6 +161,8 @@ abstract class CalendarSchedulingReplySourceRecord
 
   DateTime? inactiveAt;
 
+  _is.UuidValue? batchReceiptId;
+
   @override
   _is.Table<_is.UuidValue?> get table => t;
 
@@ -180,6 +189,7 @@ abstract class CalendarSchedulingReplySourceRecord
     bool? publishedCancelled,
     DateTime? receivedAt,
     DateTime? inactiveAt = const _is.$UndefinedDateTime(),
+    _is.UuidValue? batchReceiptId = const _is.$UndefinedUuidValue(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -204,6 +214,7 @@ abstract class CalendarSchedulingReplySourceRecord
       'publishedCancelled': publishedCancelled,
       'receivedAt': receivedAt.toJson(),
       if (inactiveAt != null) 'inactiveAt': inactiveAt?.toJson(),
+      if (batchReceiptId != null) 'batchReceiptId': batchReceiptId?.toJson(),
     };
   }
 
@@ -270,6 +281,7 @@ class _CalendarSchedulingReplySourceRecordImpl
     required bool publishedCancelled,
     required DateTime receivedAt,
     DateTime? inactiveAt,
+    _is.UuidValue? batchReceiptId,
   }) : super._(
          id: id,
          scopeKey: scopeKey,
@@ -289,6 +301,7 @@ class _CalendarSchedulingReplySourceRecordImpl
          publishedCancelled: publishedCancelled,
          receivedAt: receivedAt,
          inactiveAt: inactiveAt,
+         batchReceiptId: batchReceiptId,
        );
 
   /// Returns a shallow copy of this [CalendarSchedulingReplySourceRecord]
@@ -315,6 +328,7 @@ class _CalendarSchedulingReplySourceRecordImpl
     bool? publishedCancelled,
     DateTime? receivedAt,
     DateTime? inactiveAt = const _is.$UndefinedDateTime(),
+    _is.UuidValue? batchReceiptId = const _is.$UndefinedUuidValue(),
   }) {
     return CalendarSchedulingReplySourceRecord(
       id: id is _is.UndefinedSentinel ? this.id : id,
@@ -343,6 +357,9 @@ class _CalendarSchedulingReplySourceRecordImpl
       inactiveAt: inactiveAt is _is.UndefinedSentinel
           ? this.inactiveAt
           : inactiveAt,
+      batchReceiptId: batchReceiptId is _is.UndefinedSentinel
+          ? this.batchReceiptId
+          : batchReceiptId,
     );
   }
 }
@@ -457,6 +474,13 @@ class CalendarSchedulingReplySourceRecordUpdateTable
         table.inactiveAt,
         value,
       );
+
+  _is.ColumnValue<_is.UuidValue, _is.UuidValue> batchReceiptId(
+    _is.UuidValue? value,
+  ) => _is.ColumnValue(
+    table.batchReceiptId,
+    value,
+  );
 }
 
 class CalendarSchedulingReplySourceRecordTable
@@ -537,6 +561,10 @@ class CalendarSchedulingReplySourceRecordTable
       'inactiveAt',
       this,
     );
+    batchReceiptId = _is.ColumnUuid(
+      'batchReceiptId',
+      this,
+    );
   }
 
   late final CalendarSchedulingReplySourceRecordUpdateTable updateTable;
@@ -578,6 +606,8 @@ class CalendarSchedulingReplySourceRecordTable
 
   late final _is.ColumnDateTime inactiveAt;
 
+  late final _is.ColumnUuid batchReceiptId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -598,6 +628,7 @@ class CalendarSchedulingReplySourceRecordTable
     publishedCancelled,
     receivedAt,
     inactiveAt,
+    batchReceiptId,
   ];
 }
 

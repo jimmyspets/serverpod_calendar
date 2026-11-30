@@ -3,10 +3,15 @@ part of 'calendar_module.dart';
 /// A current master target carried by a complete or partial publication row.
 /// The checkpoint reader validates the whole retained message and its proof.
 final class _ReplyMaster {
-  _ReplyMaster(this.carrier) {
+  _ReplyMaster(this.carrier, {RecurrenceWorkBudget? sharedWork})
+    : work = sharedWork ?? RecurrenceWorkBudget(maxWork: eventMaxCandidateWork),
+      _chargeCompleteProof = sharedWork != null {
     checkpoint = _schedulingReadCheckpoint(
       carrier,
-      sharedWorkBudget: _schedulingIsCutoffLifecycle(carrier) ? work : null,
+      sharedWorkBudget:
+          _chargeCompleteProof || _schedulingIsCutoffLifecycle(carrier)
+          ? work
+          : null,
     );
     final cancelled =
         checkpoint.kind == CalendarSchedulingPublicationKind.seriesCancel;
@@ -15,6 +20,8 @@ final class _ReplyMaster {
         checkpoint.kind == CalendarSchedulingPublicationKind.rangeRestore;
     final basis = checkpoint.basisRecord == null
         ? null
+        : identical(checkpoint.basisRecord, carrier)
+        ? checkpoint
         : _schedulingReadCheckpoint(checkpoint.basisRecord!);
     message = cancelled || completeRangeMessage
         ? checkpoint.message
@@ -56,7 +63,8 @@ final class _ReplyMaster {
   String get protocolUid => carrier.protocolUid;
   List<String> get recipients => carrier.recipients;
   bool get recurring => _schedulingRecurring(published.content);
-  final work = RecurrenceWorkBudget(maxWork: eventMaxCandidateWork);
+  final RecurrenceWorkBudget work;
+  final bool _chargeCompleteProof;
   final targets = <String, _ReplyTarget>{};
   late final EventWireProjection wire = (() {
     final root = message.source.components.single;
@@ -68,7 +76,9 @@ final class _ReplyMaster {
         ),
       ),
     ]);
-    final budget = checkpoint.cutoffPredecessor != null ? work : null;
+    final budget = _chargeCompleteProof || checkpoint.cutoffPredecessor != null
+        ? work
+        : null;
     final calendar = validateIcalendarEventCalendar(
       document,
       sharedWorkBudget: budget,
@@ -89,6 +99,18 @@ CalendarSchedulingParticipation? _replyParticipation(String? value) =>
       'TENTATIVE' => CalendarSchedulingParticipation.tentative,
       _ => throw _failure(CalendarFailureCode.validation),
     };
+
+String _replyIngressDigest(
+  CalendarSchedulingReplyDelivery delivery,
+  CalendarSchedulingMeetingRecord meeting,
+) => _schedulingDigest(
+  jsonEncode([
+    delivery.scopeKey,
+    meeting.id.toString(),
+    delivery.namespace,
+    delivery.deliveryKey,
+  ]),
+);
 
 IcalendarSchedulingMessage _replyMessage(List<int> bytes, int maxBytes) =>
     _schedulingValue(() {
@@ -270,6 +292,7 @@ extension CalendarSchedulingReplies on CalendarService {
   }
 
   Future<void> _cleanupReplies() async {
+    await _cleanupReplyBatches();
     final options = _replies.options;
     final parameters = QueryParameters.named({
       'seconds': options.retention.inSeconds,
@@ -303,6 +326,7 @@ extension CalendarSchedulingReplies on CalendarService {
     final sources = await _session.db.unsafeQuery(
       'SELECT id, "scopeKey" FROM serverpod_calendar_scheduling_reply_source '
       'WHERE "inactiveAt" < clock_timestamp()-(@seconds * interval \'1 second\') '
+      'AND "batchReceiptId" IS NULL '
       'ORDER BY "inactiveAt", id LIMIT @limit',
       parameters: parameters,
     );
@@ -316,6 +340,7 @@ extension CalendarSchedulingReplies on CalendarService {
         final now = await _revisionTime(tx);
         if (source == null ||
             source.scopeKey != row[1] ||
+            source.batchReceiptId != null ||
             source.inactiveAt == null ||
             !source.inactiveAt!.isBefore(now.subtract(options.retention))) {
           return;
@@ -849,6 +874,64 @@ extension CalendarSchedulingReplies on CalendarService {
     ).current(response, source),
   );
 
+  Future<
+    (
+      CalendarSchedulingAttendeeResponseRecord?,
+      CalendarSchedulingReplySourceRecord?,
+    )
+  >
+  _replyCurrentState(
+    CalendarSchedulingMeetingRecord meeting,
+    _ReplyMaster publication,
+    String attendeeAddress,
+    _ReplyTarget target,
+    Transaction tx,
+  ) async {
+    final response = await CalendarSchedulingAttendeeResponseRecord.db
+        .findFirstRow(
+          _session,
+          where: (t) =>
+              t.meetingId.equals(meeting.id!) &
+              t.attendeeAddress.equals(attendeeAddress) &
+              t.targetKey.equals(target.key),
+          transaction: tx,
+        );
+    final previousSource = response == null
+        ? null
+        : await CalendarSchedulingReplySourceRecord.db.findById(
+            _session,
+            response.sourceId,
+            transaction: tx,
+          );
+    if (response != null &&
+        (previousSource == null ||
+            response.scopeKey != meeting.scopeKey ||
+            previousSource.scopeKey != meeting.scopeKey ||
+            previousSource.meetingId != meeting.id ||
+            previousSource.attendeeAddress != attendeeAddress ||
+            previousSource.targetKey != target.key ||
+            response.targetKey != target.key ||
+            !_replySamePoint(
+              previousSource.originalStart,
+              target.originalStart,
+            ))) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    if (response != null) {
+      _validateReplySource(previousSource!, meeting, publication);
+      if (response.revision < 1 ||
+          response.sequence != (previousSource.sequence ?? 0) ||
+          response.stamp != previousSource.stamp ||
+          response.sourceParticipation != previousSource.sourceParticipation ||
+          response.effectiveParticipation !=
+              previousSource.effectiveParticipation ||
+          previousSource.outcome != CalendarSchedulingReplyOutcome.applied) {
+        throw _failure(CalendarFailureCode.unavailable);
+      }
+    }
+    return (response, previousSource);
+  }
+
   Future<CalendarSchedulingReplyReceipt> _receiveReply(
     CalendarSchedulingReplyDelivery delivery,
   ) async {
@@ -946,63 +1029,32 @@ extension CalendarSchedulingReplies on CalendarService {
         CalendarAuthorizationPhase.preliminaryWrite,
       );
       await _guardOrganizerAdd(meeting, tx);
-      final response = await CalendarSchedulingAttendeeResponseRecord.db
-          .findFirstRow(
-            _session,
-            where: (t) =>
-                t.meetingId.equals(meeting.id!) &
-                t.attendeeAddress.equals(attendee.address) &
-                t.targetKey.equals(target.key),
-            transaction: tx,
-          );
-      final previousSource = response == null
-          ? null
-          : await CalendarSchedulingReplySourceRecord.db.findById(
-              _session,
-              response.sourceId,
-              transaction: tx,
-            );
-      if (response != null &&
-          (previousSource == null ||
-              response.scopeKey != delivery.scopeKey ||
-              previousSource.scopeKey != delivery.scopeKey ||
-              previousSource.meetingId != meeting.id ||
-              previousSource.attendeeAddress != attendee.address ||
-              previousSource.targetKey != target.key ||
-              response.targetKey != target.key ||
-              !_replySamePoint(
-                previousSource.originalStart,
-                target.originalStart,
-              ))) {
-        throw _failure(CalendarFailureCode.unavailable);
-      }
-      if (response != null) {
-        _validateReplySource(previousSource!, meeting, publication);
-        if (response.revision < 1 ||
-            response.sequence != (previousSource.sequence ?? 0) ||
-            response.stamp != previousSource.stamp ||
-            response.sourceParticipation !=
-                previousSource.sourceParticipation ||
-            response.effectiveParticipation !=
-                previousSource.effectiveParticipation ||
-            previousSource.outcome != CalendarSchedulingReplyOutcome.applied) {
-          throw _failure(CalendarFailureCode.unavailable);
-        }
-      }
+      final (response, previousSource) = await _replyCurrentState(
+        meeting,
+        publication,
+        attendee.address,
+        target,
+        tx,
+      );
       final current = _replyResponseView(
         attendee.address,
         response,
         previousSource,
         publication,
       );
-      final ingressDigest = _schedulingDigest(
-        jsonEncode([
-          delivery.scopeKey,
-          meeting.id.toString(),
-          delivery.namespace,
-          delivery.deliveryKey,
-        ]),
-      );
+      final ingressDigest = _replyIngressDigest(delivery, meeting);
+      if (await CalendarSchedulingReplyBatchRecord.db.count(
+            _session,
+            where: (r) =>
+                r.scopeKey.equals(delivery.scopeKey) &
+                r.meetingId.equals(meeting.id!) &
+                r.ingressDigest.equals(ingressDigest),
+            transaction: tx,
+            limit: 1,
+          ) !=
+          0) {
+        throw _failure(CalendarFailureCode.validation);
+      }
       final receipt = await CalendarSchedulingReplyReceiptRecord.db
           .findFirstRow(
             _session,
@@ -1119,10 +1171,21 @@ extension CalendarSchedulingReplies on CalendarService {
         where: (t) => t.scopeKey.equals(delivery.scopeKey),
         transaction: tx,
       );
-      if (sourceCount >= options.maxSourcesPerBinding ||
-          scopeSources >= options.maxSourcesPerScope ||
-          receiptCount >= options.maxReceiptsPerBinding ||
-          scopeReceipts >= options.maxReceiptsPerScope) {
+      final bindingBatches = await _replyBatchCount(
+        meeting,
+        tx,
+        perMeeting: true,
+      );
+      final scopeBatches = await _replyBatchCount(
+        meeting,
+        tx,
+        perMeeting: false,
+      );
+      if (existing == null &&
+              (sourceCount + bindingBatches >= options.maxSourcesPerBinding ||
+                  scopeSources + scopeBatches >= options.maxSourcesPerScope) ||
+          receiptCount + bindingBatches >= options.maxReceiptsPerBinding ||
+          scopeReceipts + scopeBatches >= options.maxReceiptsPerScope) {
         throw _failure(CalendarFailureCode.limitExceeded);
       }
       final now = await _revisionTime(tx);

@@ -1273,5 +1273,5 @@ covers dedicated organizer receipt, authorization and atomic update of
 every exact target in one valid bounded batch.
 
 - [x] Obtain explicit agreement on target proof, receipt storage and retention.
-- [ ] Implement and validate the grouped organizer intake.
+- [x] Implement and [validate the grouped organizer intake](atomic-finite-suffix-reply-intake.md#validation).
 - [ ] Review authorized attendee sending separately.

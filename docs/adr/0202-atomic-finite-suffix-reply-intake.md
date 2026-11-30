@@ -1,8 +1,9 @@
 # ADR 0202: Receive one verified finite-suffix REPLY atomically
 
-Status: **Accepted by explicit maintainer agreement on 2026-11-30. Implementation pending.**
+Status: **Accepted by explicit maintainer agreement on 2026-11-30. Scoped intake implemented.**
 
 The reviewed design is recorded in [PR #238](https://github.com/jimmyspets/serverpod_calendar/pull/238).
+See the [implementation and validation](../atomic-finite-suffix-reply-intake.md).
 
 ## Context
 

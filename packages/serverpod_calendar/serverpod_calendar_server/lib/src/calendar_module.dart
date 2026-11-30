@@ -87,6 +87,7 @@ part 'calendar_incoming_publication_queries.dart';
 part 'calendar_incoming_publication_commands.dart';
 part 'calendar_incoming_publication_bundles.dart';
 part 'calendar_scheduling_replies.dart';
+part 'calendar_scheduling_reply_batches.dart';
 part 'calendar_scheduling_reply_targets.dart';
 part 'calendar_scheduling_bundle.dart';
 part 'calendar_scheduling_occurrence.dart';
@@ -346,6 +347,20 @@ abstract final class CalendarModule {
       throw _failure(CalendarFailureCode.unavailable);
     }
     return CalendarService._(session, runtime!)._receiveReply(delivery);
+  }
+
+  /// A dedicated host-verified ingress for a complete finite-suffix REPLY.
+  static Future<CalendarSchedulingReplyBatchReceipt>
+  receiveSchedulingReplyBatch(
+    Session session,
+    CalendarSchedulingReplyDelivery delivery,
+  ) async {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.scheduling?.replies?.host
+        is! CalendarSchedulingReplyBatchHost) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(session, runtime!)._receiveReplyBatch(delivery);
   }
 
   /// Trusted private attendee delivery workers. Never fabricate a login.

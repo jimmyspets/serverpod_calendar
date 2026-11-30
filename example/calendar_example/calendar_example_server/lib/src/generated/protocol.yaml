@@ -26,6 +26,7 @@ notificationStream:
 publicationDemo:
   - simulate:
 schedulingDemo:
+  - simulateReplyBatch:
   - processSchedulingForDemo:
   - receivePublishedInvitationForDemo:
   - receiveAttendeeRefreshForDemo:

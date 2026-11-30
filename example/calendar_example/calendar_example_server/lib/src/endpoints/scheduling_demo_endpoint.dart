@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:serverpod/serverpod.dart';
+import 'package:serverpod_calendar_core/serverpod_calendar_core.dart'
+    show TimedValue;
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart';
 
@@ -17,6 +19,61 @@ class SchedulingDemoEndpoint extends Endpoint {
     if (!{'development', 'test'}.contains(session.serverpod.runMode)) {
       throw demoCounterDenied();
     }
+  }
+
+  /// Exercises the trusted batch path with test-owned organizer and sender
+  /// evidence. The selected dates are original UTC starts in this fixture.
+  Future<UuidValue> simulateReplyBatch(
+    Session session,
+    UuidValue eventId,
+    UuidValue deliveryId,
+    String attendeeAddress,
+    DateTime firstOriginal,
+    DateTime lastOriginal,
+    DateTime sourceStamp,
+  ) async {
+    _requireSynthetic(session);
+    final service = CalendarModule.service(session);
+    await service.schedulingResponses(eventId);
+    final status = await service.schedulingStatus(eventId);
+    final id = session.authenticated!.userIdentifier;
+    final scope = 'demo:user:$id';
+    final publicationId = status.publicationId;
+    final publication = publicationId == null
+        ? null
+        : await CalendarSchedulingPublicationRecord.db.findById(
+            session,
+            publicationId,
+          );
+    if (publication == null ||
+        publication.scopeKey != scope ||
+        !publication.recipients.contains(attendeeAddress)) {
+      throw demoCounterDenied();
+    }
+    final batch = projectIcalendarOccurrenceReplyBatch(
+      request: parseIcalendarSchedulingMessage(
+        utf8.encode(publication.payload),
+      ),
+      firstOriginal: TimedValue.utc(firstOriginal),
+      lastOriginal: TimedValue.utc(lastOriginal),
+      attendee: attendeeAddress,
+      stamp: sourceStamp,
+      choice: IcalendarOccurrenceReplyChoice.accepted,
+    );
+    final receipt = await receiveHostImipReplyBatch(
+      session,
+      scopeKey: scope,
+      eventId: eventId,
+      namespace: 'demo-synthetic-reply-batch',
+      deliveryKey: deliveryId.toString(),
+      originReference: 'demo-owner:$id:$attendeeAddress',
+      outerProtection: ImipProtection.none,
+      raw: composeSyntheticIngressMime(
+        batch.bytes,
+        method: IcalendarSchedulingMethod.reply,
+      ),
+    );
+    return receipt.receiptId;
   }
 
   Future<UuidValue?> processSchedulingForDemo(

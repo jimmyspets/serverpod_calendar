@@ -91,6 +91,90 @@ abstract interface class CalendarSchedulingReplyHost {
   );
 }
 
+/// Batch ingress is opt-in. The first call must verify origin and the complete
+/// packet using the claimed originals and actual organizer binding. Later
+/// calls also carry each verified publication target. Current response
+/// state and proposed writes are disclosed only after those targets are approved.
+abstract interface class CalendarSchedulingReplyBatchHost
+    implements CalendarSchedulingReplyHost {
+  Future<CalendarAuthorizationVerdict> authorizeReplyBatch(
+    Session session,
+    CalendarSchedulingReplyBatchPolicyContext context,
+    Transaction transaction,
+    CalendarAuthorizationPhase phase,
+  );
+}
+
+final class CalendarSchedulingReplyBatchTarget {
+  const CalendarSchedulingReplyBatchTarget({
+    required this.incoming,
+    this.published,
+    this.currentResponse,
+    this.proposedResponse,
+  });
+
+  final IcalendarSchedulingEvent incoming;
+  final IcalendarSchedulingEvent? published;
+  final CalendarSchedulingAttendeeResponseView? currentResponse,
+      proposedResponse;
+}
+
+final class CalendarSchedulingReplyBatchPolicyContext {
+  CalendarSchedulingReplyBatchPolicyContext({
+    required this.delivery,
+    required this.calendar,
+    required this.currentEvent,
+    required this.organizerAddress,
+    required this.attendeeAddress,
+    required this.message,
+    required this.sourceDigest,
+    required Iterable<CalendarSchedulingReplyBatchTarget> targets,
+    this.publishedMessage,
+    this.publicationId,
+    this.isRetry = false,
+  }) : targets = List.unmodifiable(targets);
+
+  final CalendarSchedulingReplyDelivery delivery;
+  final CalendarPolicySnapshot calendar;
+  final CalendarEventPolicySnapshot currentEvent;
+  final String organizerAddress, attendeeAddress, sourceDigest;
+  final IcalendarSchedulingMessage message;
+  final List<CalendarSchedulingReplyBatchTarget> targets;
+  final IcalendarSchedulingMessage? publishedMessage;
+  final UuidValue? publicationId;
+  final bool isRetry;
+}
+
+final class CalendarSchedulingReplyBatchTargetReceipt {
+  const CalendarSchedulingReplyBatchTargetReceipt({
+    required this.sourceId,
+    required this.originalStart,
+    required this.sequence,
+    required this.revision,
+    required this.outcome,
+  });
+
+  final UuidValue sourceId;
+  final CalendarEventTiming originalStart;
+  final int? sequence;
+  final int revision;
+  final CalendarSchedulingReplyOutcome outcome;
+}
+
+final class CalendarSchedulingReplyBatchReceipt {
+  CalendarSchedulingReplyBatchReceipt({
+    required this.receiptId,
+    required this.sourceStamp,
+    required this.unchanged,
+    required Iterable<CalendarSchedulingReplyBatchTargetReceipt> targets,
+  }) : targets = List.unmodifiable(targets);
+
+  final UuidValue receiptId;
+  final DateTime sourceStamp;
+  final bool unchanged;
+  final List<CalendarSchedulingReplyBatchTargetReceipt> targets;
+}
+
 final class CalendarSchedulingReplyOptions {
   CalendarSchedulingReplyOptions({
     this.maxSourceBytes = 524288,

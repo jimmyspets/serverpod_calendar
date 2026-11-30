@@ -54,12 +54,14 @@ Future<void> main(List<String> args) async {
       args.contains('--instance-counter') || acceptsInstance;
   final counter = args.contains('--counter') || instanceCounter;
   final organizerAdd = args.contains('--organizer-add');
+  final replyBatch = args.contains('--reply-batch');
   final compiled =
       informationOccurrences ||
       args.contains('--compiled') ||
       refresh ||
       counter ||
-      organizerAdd;
+      organizerAdd ||
+      replyBatch;
   final compiledProbe =
       '$root/.local/scheduling-work-probe${Platform.isWindows ? '.exe' : ''}';
   if (compiled) {
@@ -93,7 +95,11 @@ Future<void> main(List<String> args) async {
         'SERVERPOD_API_SERVER_PORT': '$port',
         'SERVERPOD_INSIGHTS_SERVER_PORT': '${port + 1}',
         'SERVERPOD_WEB_SERVER_PORT': '${port + 2}',
-        if (counter || organizerAdd || recurringRefresh || instanceRefresh)
+        if (counter ||
+            organizerAdd ||
+            recurringRefresh ||
+            instanceRefresh ||
+            replyBatch)
           'CALENDAR_SCHEDULING_COUNTER_PROBE': 'true',
       },
     );
@@ -134,7 +140,9 @@ Future<void> main(List<String> args) async {
   }
 
   try {
-    final firstPort = counter || recurringRefresh
+    final firstPort = replyBatch
+        ? 19780
+        : counter || recurringRefresh
         ? 19580
         : refresh
         ? 18780
@@ -142,7 +150,9 @@ Future<void> main(List<String> args) async {
     var a = await start('a', firstPort);
     final b = await start(
       'b',
-      counter || recurringRefresh
+      replyBatch
+          ? 19880
+          : counter || recurringRefresh
           ? 19680
           : refresh
           ? 18880
@@ -484,10 +494,12 @@ Future<void> main(List<String> args) async {
       );
       if (args.contains('--information-commands')) return;
     }
-    if (args.contains('--replies')) {
+    if (args.contains('--replies') || replyBatch) {
+      final instances = args.contains('--instances') || replyBatch;
       final fixture = (await b.command({
         'command': 'seed',
-        'method': args.contains('--instances')
+        'plainRecurring': replyBatch,
+        'method': instances
             ? 'INSTANCE_REPLY'
             : args.contains('--recurring')
             ? 'RECURRING_REPLY'
@@ -500,7 +512,8 @@ Future<void> main(List<String> args) async {
             'command': 'reply',
             ...fixture,
             'key': 'raced',
-            'instance': args.contains('--instances'),
+            'instance': instances,
+            'batch': replyBatch,
           }),
       ]);
       final r0 = raced.first as Map, r1 = raced.last as Map;
@@ -508,10 +521,45 @@ Future<void> main(List<String> args) async {
           [r0, r1].where((r) => r['unchanged'] == false).length != 1) {
         throw StateError('Independent-host reply deduplication failed');
       }
+      if (replyBatch) {
+        final mixed = (await b.command({
+          'command': 'seed',
+          'plainRecurring': true,
+          'method': 'INSTANCE_REPLY',
+        })) as Map<String, dynamic>;
+        fixtures.add(mixed);
+        final replyResults = (await Future.wait([
+          a.command({
+            'command': 'reply',
+            ...mixed,
+            'key': 'scalar-race',
+            'instance': true,
+          }),
+          b.command({
+            'command': 'reply',
+            ...mixed,
+            'key': 'batch-race',
+            'batch': true,
+            'allowConflict': true,
+          }),
+        ])).cast<Map>();
+        final scalar = replyResults.first, grouped = replyResults.last;
+        if (scalar['outcome'] == 'applied') {
+          if (grouped['error'] != 'staleRevision' || scalar['responses'] != 1) {
+            throw StateError('Scalar winner allowed a partial grouped reply');
+          }
+        } else if (scalar['outcome'] != 'conflict' ||
+            grouped['outcome'] != 'applied' ||
+            grouped['responses'] != 3 ||
+            scalar['responses'] != 3) {
+          throw StateError('Grouped winner failed to retain all exact targets');
+        }
+      }
       for (final pause in ['before', 'after']) {
         final fixture = (await b.command({
           'command': 'seed',
-          'method': args.contains('--instances')
+          'plainRecurring': replyBatch,
+          'method': instances
               ? 'INSTANCE_REPLY'
               : args.contains('--recurring')
               ? 'RECURRING_REPLY'
@@ -522,7 +570,8 @@ Future<void> main(List<String> args) async {
         final lost = a
             .command({
               'command': 'reply',
-              'instance': args.contains('--instances'),
+              'instance': instances,
+              'batch': replyBatch,
               ...fixture,
               'key': 'recover-$pause',
               'pause': pause,
@@ -533,26 +582,29 @@ Future<void> main(List<String> args) async {
         await lost;
         final recovered = (await b.command({
           'command': 'reply',
-          'instance': args.contains('--instances'),
+          'instance': instances,
+          'batch': replyBatch,
           ...fixture,
           'key': 'recover-$pause',
         })) as Map;
         if (recovered['unchanged'] != (pause == 'after') ||
-            recovered['sources'] != 1 ||
+            recovered['sources'] != (replyBatch ? 3 : 1) ||
             recovered['receipts'] != 1 ||
-            recovered['responses'] != 1 ||
+            recovered['responses'] != (replyBatch ? 3 : 1) ||
             recovered['outcome'] != 'applied' ||
-            recovered['instance'] != args.contains('--instances')) {
+            recovered['instance'] != instances) {
           throw StateError('Reply process-loss recovery violated atomicity');
         }
-        if (pause == 'before') a = await start('reply-recovered', 18580);
+        if (pause == 'before') a = await start('reply-recovered', firstPort);
       }
       stdout.writeln(
-        'PASS: independent ${args.contains('--instances')
+        'PASS: independent ${replyBatch
+            ? 'finite-suffix'
+            : instances
             ? 'instance'
             : args.contains('--recurring')
             ? 'recurring-master'
-            : 'non-recurring'} reply hosts, raced stable keys, actual loss before commit and after commit, atomic three-table recovery.',
+            : 'non-recurring'} reply hosts, raced stable keys, actual loss before commit and after commit, atomic recovery.',
       );
       return;
     }

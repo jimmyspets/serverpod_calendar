@@ -583,6 +583,7 @@ final class _SchedulingWorker {
       'AND "completedAt"<clock_timestamp()-(@seconds * interval \'1 second\') '
       'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_scheduling_meeting m WHERE m."latestPublicationId"=p.id) '
       'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_refresh_resend r WHERE r."publicationId"=p.id) '
+      'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_scheduling_reply_batch b WHERE b."publicationId"=p.id) '
       'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_counter_proposal c '
       'WHERE c."scopeKey"=p."scopeKey" AND (c."publicationId"=p.id OR c."resultPublicationId"=p.id)) '
       'AND NOT EXISTS (SELECT 1 FROM serverpod_calendar_organizer_add a '
@@ -616,6 +617,13 @@ final class _SchedulingWorker {
             meeting.latestPublicationId == p.id ||
             !current!.completedAt!.isBefore(now.subtract(options.retention)) ||
             await CalendarRefreshResendRecord.db.count(
+                  s._session,
+                  where: (row) => row.publicationId.equals(p.id!),
+                  transaction: tx,
+                  limit: 1,
+                ) !=
+                0 ||
+            await CalendarSchedulingReplyBatchRecord.db.count(
                   s._session,
                   where: (row) => row.publicationId.equals(p.id!),
                   transaction: tx,

@@ -20,9 +20,12 @@ fields:
   publishedCancelled: bool
   receivedAt: DateTime
   inactiveAt: DateTime?
+  batchReceiptId: UuidValue?, relation(parent=serverpod_calendar_scheduling_reply_batch)
 indexes:
   calendar_reply_source_message_unique:
     fields: meetingId, attendeeAddress, digest
     unique: true
   calendar_reply_source_scope_inactive_idx:
     fields: scopeKey, inactiveAt
+  calendar_reply_source_batch_idx:
+    fields: batchReceiptId

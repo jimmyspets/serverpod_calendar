@@ -22,8 +22,12 @@ Future<void> main(List<String> args) async {
   if (apiPort == null ||
       apiPort < 1 ||
       apiPort > 65333 ||
-      requestedPort != null && !browserOnly) {
-    throw ArgumentError('A custom API port requires focused browser mode.');
+      requestedPort != null &&
+          !browserOnly &&
+          !args.contains('--replies-only')) {
+    throw ArgumentError(
+      'A custom API port requires focused browser or REPLY mode.',
+    );
   }
   final root = Directory.current.absolute.path;
   final server = '$root/example/calendar_example/calendar_example_server';
@@ -120,8 +124,8 @@ Future<void> main(List<String> args) async {
         if (args.contains('--occurrences-only')) '--occurrences-only',
         if (args.contains('--native-future-only')) '--native-future-only',
         if (args.contains('--scheduling-only')) '--scheduling-only',
-        'http://localhost:18180/',
-        'http://localhost:18280/',
+        'http://localhost:$apiPort/',
+        'http://localhost:${apiPort + 100}/',
       ], workingDirectory: root);
       final out = client.stdout.transform(utf8.decoder).listen(stdout.write);
       final err = client.stderr.transform(utf8.decoder).listen(stderr.write);

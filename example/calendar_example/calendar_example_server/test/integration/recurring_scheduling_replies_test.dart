@@ -1,6 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:calendar_example_server/src/imip_ingress.dart';
+import 'package:calendar_example_server/src/synthetic_imip_input.dart';
 import 'package:serverpod/serverpod.dart';
+import 'package:serverpod_calendar_core/serverpod_calendar_core.dart';
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:serverpod_calendar_server/src/event_wire_output.dart'
     show EventComponentWriter;
@@ -237,6 +241,235 @@ void main() {
         ),
       );
     }
+
+    IcalendarOccurrenceReplyBatch batch({DateTime? stamp}) =>
+        projectIcalendarOccurrenceReplyBatch(
+          request: active,
+          firstOriginal: CalendarDate(year: 2026, month: 11, day: 3),
+          lastOriginal: CalendarDate(year: 2026, month: 11, day: 5),
+          attendee: 'mailto:bob@example.invalid',
+          choice: IcalendarOccurrenceReplyChoice.tentative,
+          stamp: stamp ?? DateTime.utc(2026, 12, 1),
+        );
+
+    Future<CalendarSchedulingReplyBatchReceipt> receiveBatch(
+      List<int> bytes, {
+      String key = 'batch-1',
+      String origin = 'verified-bob',
+    }) => receiveHostImipReplyBatch(
+      session,
+      raw: composeSyntheticIngressMime(
+        bytes,
+        method: IcalendarSchedulingMethod.reply,
+      ),
+      outerProtection: ImipProtection.none,
+      scopeKey: 'test:alice',
+      eventId: id,
+      namespace: 'synthetic-recurring',
+      deliveryKey: key,
+      originReference: origin,
+    );
+
+    test('finite suffix records mixed versions atomically and replays old receipt after publication', () async {
+      await seed();
+      await service.changeOccurrence(
+        CalendarEventOccurrenceChange(
+          eventId: id,
+          expectedRevision: await revision(),
+          originalStart: timing(4),
+          action: CalendarEventOccurrenceAction.replaceSingleTiming,
+          replacement: timing(10),
+        ),
+      );
+      await publish();
+      final nativeBefore = await revision();
+      final bytes = batch().bytes;
+      final saved = await receiveBatch(bytes);
+      expect(saved.unchanged, isFalse);
+      expect(saved.targets.map((t) => t.originalStart.start.day), [3, 4, 5]);
+      expect(
+        saved.targets[1].sequence,
+        greaterThan(saved.targets.first.sequence!),
+      );
+      expect(saved.targets.map((t) => t.revision), [1, 1, 1]);
+      expect(await revision(), nativeBefore);
+      expect((await view()).responses.single.sourceId, isNull);
+      expect(await CalendarSchedulingReplyReceiptRecord.db.count(session), 0);
+      expect(
+        host.batchContexts.first.targets.every((t) => t.published == null),
+        isTrue,
+      );
+      expect(
+        host.batchContexts.last.targets.every(
+          (t) =>
+              t.published != null &&
+              t.currentResponse?.sourceId == null &&
+              t.proposedResponse?.sourceId != null,
+        ),
+        isTrue,
+      );
+      for (final target in saved.targets) {
+        final state = await service.schedulingInstanceResponses(
+          id,
+          target.originalStart,
+        );
+        expect(state.responses.single.sourceId, target.sourceId);
+        expect(state.responses.single.isCurrent, isTrue);
+        final child = await service.schedulingReplySource(id, target.sourceId);
+        expect(
+          parseIcalendarSchedulingMessage(utf8.encode(child.normalizedSource))
+              .events,
+          hasLength(1),
+        );
+      }
+      await publish(value: content.copyWith(summary: 'After response'));
+      final replay = await receiveBatch(bytes);
+      expect(replay.unchanged, isTrue);
+      expect(replay.receiptId, saved.receiptId);
+      expect(
+        replay.targets.map((t) => t.sourceId),
+        saved.targets.map((t) => t.sourceId),
+      );
+      expect(host.batchContexts.last.isRetry, isTrue);
+      await expectLater(
+        receiveBatch(bytes, origin: 'unknown'),
+        failure(CalendarFailureCode.accessDenied),
+      );
+      await expectLater(
+        receiveBatch(batch(stamp: DateTime.utc(2026, 12, 2)).bytes),
+        failure(CalendarFailureCode.validation),
+      );
+    });
+
+    test(
+      'last target denial rolls back the batch, sources and responses',
+      () async {
+        await seed();
+        host.denyBatchLastTarget = true;
+        final bytes = batch().bytes;
+        await expectLater(
+          receiveBatch(bytes),
+          failure(CalendarFailureCode.accessDenied),
+        );
+        expect(await CalendarSchedulingReplyBatchRecord.db.count(session), 0);
+        expect(await CalendarSchedulingReplySourceRecord.db.count(session), 0);
+        expect(
+          await CalendarSchedulingAttendeeResponseRecord.db.count(session),
+          0,
+        );
+        host.denyBatchLastTarget = false;
+        expect((await receiveBatch(bytes)).targets, hasLength(3));
+      },
+    );
+
+    test('scalar stale participation blocks any batch write and scalar ingress rejects a batch', () async {
+      await seed();
+      final bytes = batch().bytes;
+      await expectLater(
+        CalendarModule.receiveSchedulingReply(
+          session,
+          CalendarSchedulingReplyDelivery(
+            scopeKey: 'test:alice',
+            eventId: id,
+            namespace: 'synthetic-recurring',
+            deliveryKey: 'scalar',
+            originReference: 'verified-bob',
+            bytes: Uint8List.fromList(bytes),
+          ),
+        ),
+        failure(CalendarFailureCode.validation),
+      );
+      final latest = await reply(
+        original: timing(5),
+        stamp: '20261202T000000Z',
+      );
+      expect(latest.outcome, CalendarSchedulingReplyOutcome.applied);
+      await expectLater(
+        receiveBatch(bytes),
+        failure(CalendarFailureCode.staleRevision),
+      );
+      expect(await CalendarSchedulingReplyBatchRecord.db.count(session), 0);
+      expect(await CalendarSchedulingReplySourceRecord.db.count(session), 1);
+      expect(
+        (await service.schedulingInstanceResponses(
+          id,
+          timing(3),
+        )).responses.single.sourceId,
+        isNull,
+      );
+    });
+
+    test('retention releases the batch pin without clearing current per-original state', () async {
+      await seed();
+      final saved = await receiveBatch(batch().bytes);
+      final stored = (await CalendarSchedulingReplyBatchRecord.db.findById(
+        session,
+        saved.receiptId,
+      ))!;
+      stored.receivedAt = DateTime.utc(2020);
+      await CalendarSchedulingReplyBatchRecord.db.updateRow(session, stored);
+      await terminal();
+      expect(
+        await CalendarSchedulingReplyBatchRecord.db.findById(
+          session,
+          saved.receiptId,
+        ),
+        isNull,
+      );
+      for (final target in saved.targets) {
+        expect((await source(target.sourceId)).batchReceiptId, isNull);
+        expect(
+          (await service.schedulingInstanceResponses(
+            id,
+            target.originalStart,
+          )).responses.single.isCurrent,
+          isTrue,
+        );
+      }
+    });
+
+    test('batch rejects reordered, omitted or incorrect published versions without writes', () async {
+      await seed();
+      await publish(value: content.copyWith(summary: 'New nonzero sequence'));
+      final projected = batch().message.source.components.single;
+      final events = projected.entries
+          .whereType<IcalendarSyntaxComponent>()
+          .toList();
+      final envelope = projected.entries
+          .whereType<IcalendarSyntaxProperty>()
+          .toList();
+      List<int> packet(Iterable<IcalendarSyntaxComponent> parts) =>
+          serializeIcalendarSyntax(
+            IcalendarSyntaxDocument([
+              IcalendarSyntaxComponent(projected.name, [...envelope, ...parts]),
+            ]),
+          );
+      IcalendarSyntaxComponent changedVersion(int? sequence) =>
+          IcalendarSyntaxComponent('VEVENT', [
+            ...events.first.entries.where(
+              (entry) =>
+                  entry is! IcalendarSyntaxProperty ||
+                  entry.canonicalName != 'SEQUENCE',
+            ),
+            if (sequence != null)
+              IcalendarSyntaxProperty('SEQUENCE', '$sequence'),
+          ]);
+      for (final bytes in [
+        packet(events.reversed),
+        packet([changedVersion(null), ...events.skip(1)]),
+        packet([changedVersion(0), ...events.skip(1)]),
+      ]) {
+        await expectLater(
+          receiveBatch(bytes),
+          failure(CalendarFailureCode.validation),
+        );
+      }
+      expect(await CalendarSchedulingReplyBatchRecord.db.count(session), 0);
+      expect(
+        await CalendarSchedulingAttendeeResponseRecord.db.count(session),
+        0,
+      );
+    });
 
     for (final kind in [
       CalendarEventTimeKind.date,
