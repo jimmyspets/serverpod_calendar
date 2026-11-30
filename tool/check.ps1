@@ -139,7 +139,7 @@ try {
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--recurring-refresh')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--instance-refresh')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--counter')
-  Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--instance-counter')
+  Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--accept-instance-counter')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--organizer-add')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--replies')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--replies', '--recurring')

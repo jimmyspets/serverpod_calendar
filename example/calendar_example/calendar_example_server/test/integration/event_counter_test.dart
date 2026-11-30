@@ -142,6 +142,8 @@ void main() {
       String? attendee,
       String? zone,
       String? recurrenceId,
+      String? duration,
+      bool utc = false,
     }) async {
       final definition = zone == null
           ? null
@@ -163,10 +165,13 @@ void main() {
         'DTSTAMP:20260102T000000Z',
         if (!omitSequence) 'SEQUENCE:${sequence ?? published.sequence}',
         ?recurrenceId,
-        if (zone == null)
+        if (utc)
+          'DTSTART:$next'
+        else if (zone == null)
           'DTSTART;VALUE=DATE:$next'
         else
           'DTSTART;TZID=$zone:$next',
+        if (duration != null) 'DURATION:$duration',
         'SUMMARY:${encodeIcalendarText(summary)}',
         'ORGANIZER:mailto:alice@example.invalid',
         if (attendee != null) 'ATTENDEE:$attendee',
@@ -215,138 +220,293 @@ void main() {
         ))!;
     Future<void> work() => CalendarModule.runSchedulingMaintenance(session);
 
-    test(
-      'detached COUNTER uses its independent version and can only be declined',
-      () async {
-        const uuid = Uuid();
-        final calendar = (await service.create(createInput('Counter series')))!
-            .calendarId;
-        final timing = CalendarEventTiming(
-          kind: CalendarEventTimeKind.date,
-          start: CalendarEventCivil(year: 2026, month: 4, day: 1),
-          duration: CalendarEventDuration(days: 1),
-        );
-        final original = timing.copyWith(
-          start: timing.start.copyWith(day: 2),
-          duration: null,
-        );
-        final series = content.copyWith(
-          timing: timing,
-          recurrence: CalendarEventRecurrence(
-            inclusions: [],
-            exclusions: [],
-            rule: const CalendarEventRule(
-              frequency: CalendarEventFrequency.daily,
-              count: 3,
-              byDay: [],
-              byMonthDay: [],
-              byYearDay: [],
-              byWeekNo: [],
-              byMonth: [],
-              byHour: [],
-              byMinute: [],
-              bySetPosition: [],
+    for (final (accept, kind) in [
+      (false, CalendarEventTimeKind.date),
+      (true, CalendarEventTimeKind.date),
+      (true, CalendarEventTimeKind.utc),
+      (true, CalendarEventTimeKind.zoned),
+    ]) {
+      test(
+        'detached ${kind.name} COUNTER uses its independent version with ${accept ? 'acceptance and absorption' : 'decline'}',
+        () async {
+          const uuid = Uuid();
+          final date = kind == CalendarEventTimeKind.date;
+          final utc = kind == CalendarEventTimeKind.utc;
+          final zone = kind == CalendarEventTimeKind.zoned
+              ? 'Europe/Stockholm'
+              : null;
+          final calendar = (await service.create(
+            createInput('Counter series'),
+          ))!.calendarId;
+          final timing = CalendarEventTiming(
+            kind: kind,
+            zoneId: zone,
+            start: CalendarEventCivil(
+              year: 2026,
+              month: 4,
+              day: 1,
+              hour: date ? 0 : 9,
             ),
-          ),
-        );
-        eventId = (await service.createEvent(
-          CalendarEventCreateRequest(calendarId: calendar, content: series),
-        ))!.eventId;
-        Future<CalendarSchedulingReceipt> publish(int revision) =>
-            service.saveAndNotify(
-              CalendarSchedulingSaveRequest(
+            duration: date
+                ? CalendarEventDuration(days: 1)
+                : CalendarEventDuration(hours: 1),
+          );
+          final original = timing.copyWith(
+            start: timing.start.copyWith(day: 2),
+            duration: null,
+          );
+          final series = content.copyWith(
+            timing: timing,
+            recurrence: CalendarEventRecurrence(
+              inclusions: [],
+              exclusions: [],
+              rule: const CalendarEventRule(
+                frequency: CalendarEventFrequency.daily,
+                count: 3,
+                byDay: [],
+                byMonthDay: [],
+                byYearDay: [],
+                byWeekNo: [],
+                byMonth: [],
+                byHour: [],
+                byMinute: [],
+                bySetPosition: [],
+              ),
+            ),
+          );
+          eventId = (await service.createEvent(
+            CalendarEventCreateRequest(calendarId: calendar, content: series),
+          ))!.eventId;
+          Future<CalendarSchedulingReceipt> publish(int revision) =>
+              service.saveAndNotify(
+                CalendarSchedulingSaveRequest(
+                  eventId: eventId,
+                  expectedRevision: revision,
+                  commandId: uuid.v4obj(),
+                  content: series,
+                  recipients: [_attendee, 'mailto:carol@example.invalid'],
+                ),
+              );
+          final master = await publish(1);
+          await service.changeOccurrence(
+            CalendarEventOccurrenceChange(
+              eventId: eventId,
+              expectedRevision: master.eventRevision,
+              originalStart: original,
+              action: CalendarEventOccurrenceAction.replaceSingleTiming,
+              replacement: timing.copyWith(
+                start: timing.start.copyWith(day: 6),
+              ),
+            ),
+          );
+          if (accept) {
+            await service.changeOccurrence(
+              CalendarEventOccurrenceChange(
                 eventId: eventId,
-                expectedRevision: revision,
-                commandId: uuid.v4obj(),
-                content: series,
-                recipients: [_attendee, 'mailto:carol@example.invalid'],
+                expectedRevision: master.eventRevision + 1,
+                originalStart: original.copyWith(
+                  start: original.start.copyWith(day: 3),
+                ),
+                action: CalendarEventOccurrenceAction.replaceSingleTiming,
+                replacement: timing.copyWith(
+                  start: timing.start.copyWith(day: 8),
+                ),
               ),
             );
-        final master = await publish(1);
-        await service.changeOccurrence(
-          CalendarEventOccurrenceChange(
-            eventId: eventId,
-            expectedRevision: master.eventRevision,
-            originalStart: original,
-            action: CalendarEventOccurrenceAction.replaceSingleTiming,
-            replacement: timing.copyWith(start: timing.start.copyWith(day: 6)),
-          ),
-        );
-        final receipt = await publish(master.eventRevision + 1);
-        published = (await CalendarSchedulingPublicationRecord.db.findById(
-          session,
-          receipt.publicationId,
-        ))!;
-        final full = parseIcalendarSchedulingMessage(
-          utf8.encode(published.payload),
-        );
-        final detached = full.events.singleWhere((event) => event.isOverride);
-        final version = detached.sequence ?? 0;
-        const rid = 'RECURRENCE-ID;VALUE=DATE:20260402';
-        await expectLater(
-          receive(
-            key: 'wrong-version',
-            next: '20260407',
-            sequence: version + 1,
-            recurrenceId: rid,
-          ),
-          failure(CalendarFailureCode.validation),
-        );
-        await expectLater(
-          receive(
-            key: 'wrong-original',
-            next: '20260407',
+          }
+          final receipt = await publish(
+            master.eventRevision + (accept ? 2 : 1),
+          );
+          published = (await CalendarSchedulingPublicationRecord.db.findById(
+            session,
+            receipt.publicationId,
+          ))!;
+          final full = parseIcalendarSchedulingMessage(
+            utf8.encode(published.payload),
+          );
+          int? originalDay(IcalendarSchedulingEvent event) =>
+              event.originalDate?.day ?? event.originalTime?.civil.date.day;
+          final detached = full.events.singleWhere(
+            (event) => originalDay(event) == 2,
+          );
+          final version = detached.sequence ?? 0;
+          String rid(int day) => date
+              ? 'RECURRENCE-ID;VALUE=DATE:2026040$day'
+              : utc
+              ? 'RECURRENCE-ID:2026040${day}T090000Z'
+              : 'RECURRENCE-ID;TZID=$zone:2026040${day}T090000';
+          final next = date ? '20260407' : '20260407T140000${utc ? 'Z' : ''}';
+          final duration = date ? 'P1D' : 'PT1H';
+          await expectLater(
+            receive(
+              key: 'wrong-version',
+              next: next,
+              sequence: version + 1,
+              recurrenceId: rid(2),
+              zone: zone,
+              utc: utc,
+            ),
+            failure(CalendarFailureCode.validation),
+          );
+          await expectLater(
+            receive(
+              key: 'wrong-original',
+              next: next,
+              sequence: version,
+              recurrenceId: rid(accept ? 1 : 3),
+              zone: zone,
+              utc: utc,
+            ),
+            failure(CalendarFailureCode.accessDenied),
+          );
+          final proposal = await receive(
+            next: next,
             sequence: version,
-            recurrenceId: 'RECURRENCE-ID;VALUE=DATE:20260403',
-          ),
-          failure(CalendarFailureCode.accessDenied),
-        );
-        final proposal = await receive(
-          next: '20260407',
-          sequence: version,
-          recurrenceId: rid,
-        );
-        expect(
-          await receive(next: '20260407', sequence: version, recurrenceId: rid),
-          proposal,
-        );
-        final view = await review(proposal);
-        expect(view.originalStart?.toJson(), original.toJson());
-        expect(view.publishedSequence, version);
-        expect(view.timing.start.day, 7);
-        expect(view.canAccept, isFalse);
-        expect(view.canDecline, isTrue);
-        await expectLater(
-          service.decideEventCounter(command(view, accept: true)),
-          failure(CalendarFailureCode.validation),
-        );
-        final decline = command(view, accept: false);
-        final resolved = await service.decideEventCounter(decline);
-        await CalendarModule.runSchedulingMaintenance(session);
-        expect(
-          declines.submissions.single.deliveryKey,
-          resolved.declineDeliveryId,
-        );
-        final result = parseIcalendarSchedulingMessage(
-          utf8.encode(declines.submissions.single.payload),
-        );
-        expect(result.events.single.sequence, version);
-        expect(result.events.single.originalDate, detached.originalDate);
-        expect(result.events.single.startDate, isNull);
-        expect((await service.decideEventCounter(decline)).unchanged, isTrue);
-        expect(
-          (await service.schedulingStatus(eventId)).publicationId,
-          published.id,
-        );
-        expect(
-          (await service.getEvent(
-            eventId,
-            CalendarEventFieldGroup.values,
-          )).revision,
-          receipt.eventRevision,
-        );
-      },
-    );
+            recurrenceId: rid(2),
+            duration: duration,
+            zone: zone,
+            utc: utc,
+          );
+          expect(
+            await receive(
+              next: next,
+              sequence: version,
+              recurrenceId: rid(2),
+              duration: duration,
+              zone: zone,
+              utc: utc,
+            ),
+            proposal,
+          );
+          final view = await review(proposal);
+          expect(view.originalStart?.toJson(), original.toJson());
+          expect(view.publishedSequence, version);
+          expect(view.timing.start.day, 7);
+          expect(view.canAccept, isFalse);
+          expect(view.canDecline, isTrue);
+          await expectLater(
+            service.decideEventCounter(command(view, accept: true)),
+            failure(CalendarFailureCode.dependencyConflict),
+          );
+          if (accept) {
+            await CalendarModule.runSchedulingMaintenance(session);
+            final ready = await review(proposal);
+            expect(ready.canAccept, isTrue);
+            final decision = command(ready, accept: true);
+            counter.denyFinalAccept = true;
+            await expectLater(
+              service.decideEventCounter(decision),
+              failure(CalendarFailureCode.accessDenied),
+            );
+            counter.denyFinalAccept = false;
+            expect((await review(proposal)).canAccept, isTrue);
+            final accepted = await service.decideEventCounter(decision);
+            final publication = (await CalendarSchedulingPublicationRecord.db
+                .findById(session, accepted.publicationId!))!;
+            final instance = parseIcalendarSchedulingMessage(
+              utf8.encode(publication.payload),
+            ).events.single;
+            expect(instance.originalStart, detached.originalStart);
+            expect(
+              instance.startDate?.day ?? instance.startTime?.civil.date.day,
+              7,
+            );
+            expect(instance.sequence, greaterThan(version));
+            expect(publication.recipients, [
+              _attendee,
+              'mailto:carol@example.invalid',
+            ]);
+            expect(
+              (await service.schedulingStatus(eventId)).publicationKind,
+              CalendarSchedulingPublicationKind.occurrenceTimingUpdate,
+            );
+            expect(
+              (await service.decideEventCounter(decision)).unchanged,
+              isTrue,
+            );
+            await expectLater(
+              publish(accepted.eventRevision),
+              failure(CalendarFailureCode.dependencyConflict),
+            );
+            await CalendarModule.runSchedulingMaintenance(session);
+            final sends = normal.submissions.where(
+              (item) => item.publicationId == publication.id,
+            );
+            expect(
+              sends.map((item) => item.recipient.address),
+              unorderedEquals(publication.recipients),
+            );
+            expect(
+              sends.every((item) => item.payload == publication.payload),
+              isTrue,
+            );
+            final absorption = await publish(accepted.eventRevision);
+            final absorbed = (await CalendarSchedulingPublicationRecord.db
+                .findById(session, absorption.publicationId))!;
+            final complete = parseIcalendarSchedulingMessage(
+              utf8.encode(absorbed.payload),
+            );
+            expect(
+              complete.events.singleWhere((item) => !item.isOverride).sequence,
+              full.events.first.sequence,
+            );
+            expect(
+              complete.events
+                  .singleWhere((item) => originalDay(item) == 2)
+                  .sequence,
+              instance.sequence,
+            );
+            expect(
+              complete.events
+                      .singleWhere((item) => originalDay(item) == 2)
+                      .startDate ??
+                  complete.events
+                      .singleWhere((item) => originalDay(item) == 2)
+                      .startTime,
+              instance.startDate ?? instance.startTime,
+            );
+            final sibling = complete.events.singleWhere(
+              (item) => originalDay(item) == 3,
+            );
+            final priorSibling = full.events.singleWhere(
+              (item) => originalDay(item) == 3,
+            );
+            expect(sibling.sequence, priorSibling.sequence);
+            expect(sibling.stamp, priorSibling.stamp);
+            expect(
+              (await service.decideEventCounter(decision)).unchanged,
+              isTrue,
+            );
+            return;
+          }
+          final decline = command(view, accept: false);
+          final resolved = await service.decideEventCounter(decline);
+          await CalendarModule.runSchedulingMaintenance(session);
+          expect(
+            declines.submissions.single.deliveryKey,
+            resolved.declineDeliveryId,
+          );
+          final result = parseIcalendarSchedulingMessage(
+            utf8.encode(declines.submissions.single.payload),
+          );
+          expect(result.events.single.sequence, version);
+          expect(result.events.single.originalDate, detached.originalDate);
+          expect(result.events.single.startDate, isNull);
+          expect((await service.decideEventCounter(decline)).unchanged, isTrue);
+          expect(
+            (await service.schedulingStatus(eventId)).publicationId,
+            published.id,
+          );
+          expect(
+            (await service.getEvent(
+              eventId,
+              CalendarEventFieldGroup.values,
+            )).revision,
+            receipt.eventRevision,
+          );
+        },
+      );
+    }
 
     test('verified private receipt and dismissal do not publish or change the native event', () async {
       final before = (await event()).toJson();

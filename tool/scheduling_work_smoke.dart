@@ -49,7 +49,9 @@ Future<void> main(List<String> args) async {
   final instanceRefresh = args.contains('--instance-refresh');
   final refresh =
       args.contains('--refresh') || recurringRefresh || instanceRefresh;
-  final instanceCounter = args.contains('--instance-counter');
+  final acceptsInstance = args.contains('--accept-instance-counter');
+  final instanceCounter =
+      args.contains('--instance-counter') || acceptsInstance;
   final counter = args.contains('--counter') || instanceCounter;
   final organizerAdd = args.contains('--organizer-add');
   final compiled =
@@ -249,6 +251,7 @@ Future<void> main(List<String> args) async {
         final fixture = (await b.command({
           'command': 'seed',
           'method': instanceCounter ? 'REQUEST' : 'REPLY',
+          if (acceptsInstance) 'nativeInstanceCounter': true,
         })) as Map<String, dynamic>;
         fixtures.add(fixture);
         await drainPublication(b, fixture);
@@ -354,7 +357,7 @@ Future<void> main(List<String> args) async {
             )) {
           throw StateError('COUNTER decline recovery changed immutable bytes');
         }
-        if (instanceCounter) continue;
+        if (instanceCounter && !acceptsInstance) continue;
         final second = (await b.command({
           ...intake,
           'key': Uuid().v4(),
@@ -383,13 +386,55 @@ Future<void> main(List<String> args) async {
             'COUNTER acceptance did not recover its committed REQUEST',
           );
         }
-        await drainPublication(b, {
+        final publication = {
           ...fixture,
           'publicationId': accepted['publicationId'],
+        };
+        if (!acceptsInstance) {
+          await drainPublication(b, publication);
+          continue;
+        }
+        final inspectPublication = {'command': 'inspect', ...publication};
+        await lose('request-transport', {'command': 'work'}, () async {
+          await b.command({'command': 'work'});
+          final state = (await b.command(inspectPublication)) as Map;
+          if (state['state'] != 'claimed' ||
+              (state['attempts'] as List).length != 1) {
+            throw StateError(
+              'Competing host bypassed the detached REQUEST lease',
+            );
+          }
         });
+        await Future<void>.delayed(const Duration(seconds: 7));
+        await drainPublication(b, publication);
+        final recoveredRequest = (await b.command(inspectPublication)) as Map;
+        final requestEvidence = [
+          for (final line in await File(
+            '$root/.local/scheduling-worker-acceptance.jsonl',
+          ).readAsLines())
+            if ((jsonDecode(line) as Map)['publication'] ==
+                accepted['publicationId'])
+              jsonDecode(line) as Map,
+        ];
+        if (jsonEncode(recoveredRequest['attempts']) !=
+                jsonEncode(['uncertain', 'accepted']) ||
+            requestEvidence.length != (after ? 2 : 1) ||
+            requestEvidence.any(
+              (row) =>
+                  row['key'] != recoveredRequest['key'] ||
+                  row['digest'] != row['decodedDigest'] ||
+                  row['digest'] != requestEvidence.first['digest'] ||
+                  row['mimeDigest'] != requestEvidence.first['mimeDigest'],
+            )) {
+          throw StateError(
+            'Detached REQUEST recovery changed immutable bytes or identity',
+          );
+        }
       }
       stdout.writeln(
-        instanceCounter
+        acceptsInstance
+            ? 'PASS: two-host occurrence COUNTER intake, decline and acceptance recover across actual commit and detached REQUEST transport loss.'
+            : instanceCounter
             ? 'PASS: two-host single-occurrence COUNTER intake and decline recover across actual commit and transport loss.'
             : 'PASS: two-host COUNTER intake and decision races, actual commit and transport loss, atomic accepted REQUEST and exact single-recipient decline recovery.',
       );

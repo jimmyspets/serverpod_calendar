@@ -22,8 +22,9 @@ storage. Source changes, cancellation and active ADD or cutoff layers
 guard new actions and dispatch. Exact historical retries reauthorize
 retained evidence and preserve the original result and delivery.
 
-This profile sends synthetic mail. Organizer acceptance of a detached
-counterproposal requires a separately reviewed publication path.
+This profile uses synthetic transport. Organizer acceptance for an
+eligible native occurrence follows the
+[detached publication workflow](occurrence-counter-acceptance.md).
 
 ## Validation
 
