@@ -1261,4 +1261,14 @@ component for each exact original and its controlling invitation version.
 
 - [x] Obtain explicit agreement on the finite-suffix proof and component profile.
 - [x] Implement and [validate the pure projection on VM and Chrome](bounded-occurrence-reply-projection.md#validation).
-- [ ] Review authorized durable intake, delivery and per-original state separately.
+- [x] Draft the separate [organizer intake design](adr/0202-atomic-finite-suffix-reply-intake.md).
+
+## Verified organizer intake for a finite-suffix REPLY
+
+[Proposed ADR 0202](adr/0202-atomic-finite-suffix-reply-intake.md)
+covers dedicated organizer receipt, authorization and atomic update of
+every exact target in one valid bounded batch.
+
+- [ ] Obtain explicit agreement on target proof, receipt storage and retention.
+- [ ] Implement and validate the grouped organizer intake.
+- [ ] Review authorized attendee sending separately.
