@@ -102,6 +102,7 @@ extension CalendarRecurringResponseOperations on CalendarService {
     if (_invBundleKind(opened.kind) || !opened.recurring) {
       throw _failure(CalendarFailureCode.validation);
     }
+    if (!retry) await _invAddGuard(opened, recipient, tx);
     if (original.end != null || original.duration != null) {
       throw _failure(CalendarFailureCode.validation);
     }

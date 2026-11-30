@@ -1,0 +1,11 @@
+class: CalendarRefreshView
+fields:
+  requestId: UuidValue
+  attendeeAddress: String
+  originalStart: CalendarEventTiming?
+  sourceStamp: DateTime
+  comments: List<String>
+  receivedAt: DateTime
+  expiresAt: DateTime
+  dismissedAt: DateTime?
+  resendState: CalendarSchedulingDeliveryState?

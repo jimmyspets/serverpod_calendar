@@ -12,6 +12,10 @@ import 'calendar_authorization.dart';
 import 'alarm_values.dart';
 import 'alarm_runtime.dart';
 import 'scheduling_runtime.dart';
+import 'event_counter_runtime.dart';
+import 'refresh_runtime.dart';
+import 'attendee_refresh_runtime.dart';
+import 'attendee_counter_runtime.dart';
 import 'free_busy_exchange_runtime.dart';
 import 'free_busy_exchange_values.dart';
 import 'subject_free_busy_export_values.dart';
@@ -26,6 +30,7 @@ import 'invitation_bundle_response_values.dart';
 import 'invitation_bundle_update_values.dart';
 import 'invitation_occurrence_values.dart';
 import 'invitation_response_runtime.dart';
+import 'invitation_add_runtime.dart';
 import 'alarm_work_store.dart';
 import 'generated/protocol.dart';
 import 'native_calendar_name.dart';
@@ -40,6 +45,7 @@ import 'event_wire_storage.dart';
 import 'event_wire_output.dart';
 import 'exceptional_range_proof.dart';
 import 'published_range_cancellation_values.dart';
+import 'published_finite_suffix_projection.dart';
 import 'availability_values.dart';
 import 'availability_protocol_values.dart';
 import 'availability_storage_values.dart';
@@ -56,6 +62,8 @@ part 'calendar_invitation_responses.dart';
 part 'calendar_invitation_response_occurrences.dart';
 part 'calendar_invitation_response_worker.dart';
 part 'calendar_invitation_adoption.dart';
+part 'calendar_invitation_add.dart';
+part 'calendar_invitation_add_values.dart';
 part 'calendar_invitation_application.dart';
 part 'calendar_invitation_bundle_application.dart';
 part 'calendar_invitation_occurrence_application.dart';
@@ -86,8 +94,24 @@ part 'calendar_scheduling_checkpoint_v4.dart';
 part 'calendar_scheduling_checkpoint_v5.dart';
 part 'calendar_scheduling_checkpoint_v6.dart';
 part 'calendar_scheduling_checkpoint_v7.dart';
+part 'calendar_scheduling_checkpoint_v9.dart';
+part 'calendar_scheduling_checkpoint_v10.dart';
 part 'calendar_scheduling_range.dart';
+part 'calendar_scheduling_cutoff_lifecycle.dart';
 part 'calendar_scheduling_worker.dart';
+part 'calendar_refresh.dart';
+part 'calendar_refresh_worker.dart';
+part 'calendar_event_counter.dart';
+part 'calendar_event_counter_values.dart';
+part 'calendar_occurrence_counter_acceptance.dart';
+part 'calendar_event_counter_worker.dart';
+part 'calendar_organizer_add.dart';
+part 'calendar_organizer_add_worker.dart';
+part 'calendar_attendee_refresh.dart';
+part 'calendar_attendee_refresh_worker.dart';
+part 'calendar_attendee_counter.dart';
+part 'calendar_attendee_counter_decline.dart';
+part 'calendar_attendee_counter_worker.dart';
 part 'calendar_event_occurrence_content.dart';
 part 'calendar_tasks.dart';
 part 'calendar_task_occurrences.dart';
@@ -300,6 +324,18 @@ abstract final class CalendarModule {
     return CalendarService._(session, runtime!)._receiveInvitation(delivery);
   }
 
+  /// Server-only ADD receipt for a host-verified adopted invitation link.
+  static Future<CalendarInvitationAddIngressReceipt> receiveInvitationAdd(
+    Session session,
+    CalendarInvitationDelivery delivery,
+  ) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.invitations?.addHost == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(session, runtime!)._receiveInvitationAdd(delivery);
+  }
+
   /// Trusted inbound receipt; the installed host must verify exact origin.
   static Future<CalendarSchedulingReplyReceipt> receiveSchedulingReply(
     Session session,
@@ -312,11 +348,20 @@ abstract final class CalendarModule {
     return CalendarService._(session, runtime!)._receiveReply(delivery);
   }
 
-  /// Trusted private attendee-response worker. Never fabricates a login.
+  /// Trusted private attendee delivery workers. Never fabricate a login.
   static Future<void> runInvitationResponseMaintenance(Session session) async {
     final runtime = _installed[session.serverpod];
-    if (runtime?.invitations?.responses == null) return;
-    await _InvitationResponseWorker(CalendarService._(session, runtime!)).run();
+    if (runtime?.invitations == null) return;
+    final service = CalendarService._(session, runtime!);
+    if (runtime.invitations!.attendeeCounter != null) {
+      await _AttendeeCounterWorker(service).run();
+    }
+    if (runtime.invitations!.attendeeRefresh != null) {
+      await _AttendeeRefreshWorker(service).run();
+    }
+    if (runtime.invitations!.responses != null) {
+      await _InvitationResponseWorker(service).run();
+    }
   }
 
   /// Trusted bounded scheduling worker; no client or fabricated login.
@@ -325,7 +370,43 @@ abstract final class CalendarModule {
     if (runtime?.scheduling == null) {
       throw _failure(CalendarFailureCode.unavailable);
     }
-    await _SchedulingWorker(CalendarService._(session, runtime!)).run();
+    final service = CalendarService._(session, runtime!);
+    if (runtime.scheduling!.counters != null) {
+      await _CounterWorker(service).run();
+    }
+    if (runtime.scheduling!.addTransport != null) {
+      await _OrganizerAddWorker(service).run();
+    }
+    if (runtime.scheduling!.refresh != null) {
+      await _RefreshWorker(service).run();
+    }
+    await _SchedulingWorker(service).run();
+  }
+
+  /// Host-only intake. Receipt creates a private review without sending.
+  static Future<UuidValue> receiveEventRefresh(
+    Session session,
+    CalendarRefreshDelivery delivery,
+  ) => service(session)._receiveEventRefresh(delivery);
+
+  /// Server-only COUNTER receipt with verified organizer meeting and proposer.
+  static Future<UuidValue> receiveEventCounter(
+    Session session,
+    CalendarEventCounterDelivery delivery,
+  ) => service(session)._receiveEventCounter(delivery);
+
+  static Future<UuidValue> receiveAttendeeDecline(
+    Session session,
+    CalendarAttendeeDeclineDelivery delivery,
+  ) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.invitations?.attendeeCounter == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(
+      session,
+      runtime!,
+    )._receiveAttendeeDecline(delivery);
   }
 
   /// Trusted server maintenance entry point; never a client endpoint.

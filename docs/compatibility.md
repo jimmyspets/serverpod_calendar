@@ -128,6 +128,31 @@ Test aggregation and URL lifecycle along with published temporal/metadata fixtur
 
 ## Scheduling, availability and extension evidence
 
+The scoped VEVENT REFRESH profile exercises attendee origination,
+authorized organizer resend and REQUEST intake through synthetic host
+transport. Compatibility testing with external scheduling clients remains
+pending. [Recurring master profile and evidence](recurring-master-refresh.md)
+[Single-occurrence profile and evidence](single-occurrence-refresh.md)
+
+The synthetic recipient ADD workflow covers one inherited extra
+occurrence on an adopted recurring invitation. Fresh and upgraded
+storage, trusted intake, explicit Apply and later REQUEST absorption
+have scoped validation evidence.
+[Incoming ADD profile and evidence](incoming-invitation-additions.md)
+
+The corresponding organizer workflow exercises synthetic ADD delivery
+of a single inherited RDATE, explicit recipient application and later
+full REQUEST absorption in both calendars.
+[Organizer ADD profile and evidence](organizer-event-additions.md)
+
+The synthetic non-recurring COUNTER round trip exercises explicit
+attendee proposal, organizer review and decline, and verified receipt
+by the original attendee. The example correlates the decline through
+trusted persisted delivery metadata. External scheduling-client
+and real-provider evidence remain pending.
+[Attendee counterproposal profile and evidence](attendee-event-counterproposals.md)
+[Single-occurrence counterproposal profile and evidence](single-occurrence-counterproposals.md)
+
 Validate iTIP/iMIP methods independently from feeds with protocol fixtures, host Flutter scheduling journeys and trusted test mail adapters. Choose external scheduling client/account targets separately; the feed target list does not automatically require every listed client to implement all scheduling methods or task assignment. Record invitation/reply/update/cancellation and recurring-instance directions/results for selected targets, plus server tests for all supported methods. Include spoof/stale/duplicate messages, MIME variants/mismatches, provider retries and crash recovery.
 
 Free/busy calculation includes RFC 7953 rules and privacy. Native person/room/resource search must return complete/unknown coverage and never label unresolved data free. Standalone VFREEBUSY file import is confirmed deferred under [ADR 0017](adr/0017-profile-review-clarifications.md); authenticated per-calendar output now follows ADR 0077, while authorized iTIP exchanges remain planned. CalDAV scheduling/discovery remain deferred. RFC 7953 does not define VAVAILABILITY iTIP message semantics.

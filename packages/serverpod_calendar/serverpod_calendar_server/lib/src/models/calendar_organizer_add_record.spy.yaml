@@ -1,0 +1,36 @@
+class: CalendarOrganizerAddRecord
+serverOnly: true
+table: serverpod_calendar_organizer_add
+fields:
+  id: UuidValue?, defaultPersist=random
+  scopeKey: String
+  meetingId: UuidValue, relation(parent=serverpod_calendar_scheduling_meeting)
+  basisId: UuidValue, relation(parent=serverpod_calendar_scheduling_publication)
+  absorbedId: UuidValue?, relation(parent=serverpod_calendar_scheduling_publication)
+  absorbedAt: DateTime?
+  generation: int
+  commandId: UuidValue
+  actorId: String
+  expectedRevision: int
+  eventRevision: int
+  eventUpdatedAt: DateTime
+  original: CalendarEventTiming
+  originalKey: String
+  sequence: int
+  stamp: DateTime
+  payload: String
+  payloadDigest: String
+  basisDigest: String
+  routeDigest: String
+  createdAt: DateTime
+  expiresAt: DateTime
+indexes:
+  calendar_organizer_add_command_unique:
+    fields: scopeKey, meetingId, commandId
+    unique: true
+  calendar_organizer_add_meeting_idx:
+    fields: meetingId, absorbedAt
+  calendar_organizer_add_basis_idx:
+    fields: basisId
+  calendar_organizer_add_absorption_idx:
+    fields: absorbedId

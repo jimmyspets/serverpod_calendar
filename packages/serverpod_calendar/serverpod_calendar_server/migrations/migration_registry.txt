@@ -48,3 +48,11 @@
 20261113081403471-publication-source-basis
 20261113083045903-publication-retention-indexes
 20261113223525401-incoming-publication-bundles
+20261128121110483-authenticated-event-refresh
+20261128151834089-attendee-event-refresh
+20261128200852262-known-series-event-add
+20261128204839957-organizer-event-counter
+20261129114322262-attendee-event-counter
+20261129123814613-organizer-event-add
+20261129184200006-single-occurrence-refresh
+20261129190951310-single-occurrence-counter

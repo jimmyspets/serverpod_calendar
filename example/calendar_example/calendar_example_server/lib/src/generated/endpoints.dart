@@ -389,6 +389,39 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'invitationDemo',
       endpoint: endpoints['invitationDemo']!,
       methodConnectors: {
+        'simulateAddition': _is.MethodConnector(
+          name: 'simulateAddition',
+          params: {
+            'invitationId': _is.ParameterDescription(
+              name: 'invitationId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'deliveryId': _is.ParameterDescription(
+              name: 'deliveryId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'sequence': _is.ParameterDescription(
+              name: 'sequence',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['invitationDemo']
+                          as _i9j0zg07.InvitationDemoEndpoint)
+                      .simulateAddition(
+                        session,
+                        params['invitationId'],
+                        params['deliveryId'],
+                        params['sequence'],
+                      ),
+        ),
         'simulateOccurrence': _is.MethodConnector(
           name: 'simulateOccurrence',
           params: {
@@ -758,6 +791,207 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'schedulingDemo',
       endpoint: endpoints['schedulingDemo']!,
       methodConnectors: {
+        'processSchedulingForDemo': _is.MethodConnector(
+          name: 'processSchedulingForDemo',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'recipientAddress': _is.ParameterDescription(
+              name: 'recipientAddress',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['schedulingDemo']
+                          as _ik68ors2.SchedulingDemoEndpoint)
+                      .processSchedulingForDemo(
+                        session,
+                        params['eventId'],
+                        params['recipientAddress'],
+                      ),
+        ),
+        'receivePublishedInvitationForDemo': _is.MethodConnector(
+          name: 'receivePublishedInvitationForDemo',
+          params: {
+            'deliveryId': _is.ParameterDescription(
+              name: 'deliveryId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['schedulingDemo']
+                          as _ik68ors2.SchedulingDemoEndpoint)
+                      .receivePublishedInvitationForDemo(
+                        session,
+                        params['deliveryId'],
+                      ),
+        ),
+        'receiveAttendeeRefreshForDemo': _is.MethodConnector(
+          name: 'receiveAttendeeRefreshForDemo',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'deliveryId': _is.ParameterDescription(
+              name: 'deliveryId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['schedulingDemo']
+                          as _ik68ors2.SchedulingDemoEndpoint)
+                      .receiveAttendeeRefreshForDemo(
+                        session,
+                        params['eventId'],
+                        params['deliveryId'],
+                      ),
+        ),
+        'receiveAttendeeCounterForDemo': _is.MethodConnector(
+          name: 'receiveAttendeeCounterForDemo',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'deliveryId': _is.ParameterDescription(
+              name: 'deliveryId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['schedulingDemo']
+                          as _ik68ors2.SchedulingDemoEndpoint)
+                      .receiveAttendeeCounterForDemo(
+                        session,
+                        params['eventId'],
+                        params['deliveryId'],
+                      ),
+        ),
+        'receiveCorrelatedDeclineForDemo': _is.MethodConnector(
+          name: 'receiveCorrelatedDeclineForDemo',
+          params: {
+            'declineId': _is.ParameterDescription(
+              name: 'declineId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'proposalId': _is.ParameterDescription(
+              name: 'proposalId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['schedulingDemo']
+                          as _ik68ors2.SchedulingDemoEndpoint)
+                      .receiveCorrelatedDeclineForDemo(
+                        session,
+                        params['declineId'],
+                        params['proposalId'],
+                      ),
+        ),
+        'simulateCounter': _is.MethodConnector(
+          name: 'simulateCounter',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'deliveryId': _is.ParameterDescription(
+              name: 'deliveryId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'attendee': _is.ParameterDescription(
+              name: 'attendee',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['schedulingDemo']
+                          as _ik68ors2.SchedulingDemoEndpoint)
+                      .simulateCounter(
+                        session,
+                        params['eventId'],
+                        params['deliveryId'],
+                        params['attendee'],
+                      ),
+        ),
+        'simulateRefresh': _is.MethodConnector(
+          name: 'simulateRefresh',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'commandId': _is.ParameterDescription(
+              name: 'commandId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'attendeeAddress': _is.ParameterDescription(
+              name: 'attendeeAddress',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'originalStart': _is.ParameterDescription(
+              name: 'originalStart',
+              type: _is.getType<_ipn35bcd.CalendarEventTiming?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['schedulingDemo']
+                          as _ik68ors2.SchedulingDemoEndpoint)
+                      .simulateRefresh(
+                        session,
+                        params['eventId'],
+                        params['commandId'],
+                        params['attendeeAddress'],
+                        params['originalStart'],
+                      ),
+        ),
         'simulateReply': _is.MethodConnector(
           name: 'simulateReply',
           params: {

@@ -34,6 +34,18 @@ import 'package:serverpod_calendar_server/src/generated/calendar_alarm_update_re
     as _ihgcomoc;
 import 'package:serverpod_calendar_server/src/generated/calendar_alarm_view.dart'
     as _izvxtiv8;
+import 'package:serverpod_calendar_server/src/generated/calendar_attendee_counter_command.dart'
+    as _it8cgguc;
+import 'package:serverpod_calendar_server/src/generated/calendar_attendee_counter_review.dart'
+    as _i22hzt6n;
+import 'package:serverpod_calendar_server/src/generated/calendar_attendee_counter_source.dart'
+    as _istz2iqz;
+import 'package:serverpod_calendar_server/src/generated/calendar_attendee_counter_view.dart'
+    as _io92jppn;
+import 'package:serverpod_calendar_server/src/generated/calendar_attendee_refresh_command.dart'
+    as _ivkavtfp;
+import 'package:serverpod_calendar_server/src/generated/calendar_attendee_refresh_view.dart'
+    as _i3fh5jln;
 import 'package:serverpod_calendar_server/src/generated/calendar_availability_create_request.dart'
     as _iys46g3v;
 import 'package:serverpod_calendar_server/src/generated/calendar_availability_export_request.dart'
@@ -66,6 +78,12 @@ import 'package:serverpod_calendar_server/src/generated/calendar_category_filter
     as _ith8xeb5;
 import 'package:serverpod_calendar_server/src/generated/calendar_create_request.dart'
     as _i287wpc6;
+import 'package:serverpod_calendar_server/src/generated/calendar_event_counter_decision.dart'
+    as _ilru1419;
+import 'package:serverpod_calendar_server/src/generated/calendar_event_counter_receipt.dart'
+    as _ii2a4e3p;
+import 'package:serverpod_calendar_server/src/generated/calendar_event_counter_view.dart'
+    as _in85ti94;
 import 'package:serverpod_calendar_server/src/generated/calendar_event_create_request.dart'
     as _ixcfd9h0;
 import 'package:serverpod_calendar_server/src/generated/calendar_event_descriptive_request.dart'
@@ -148,6 +166,12 @@ import 'package:serverpod_calendar_server/src/generated/calendar_incoming_public
     as _i0xpi5q7;
 import 'package:serverpod_calendar_server/src/generated/calendar_incoming_publication_view.dart'
     as _izhvn025;
+import 'package:serverpod_calendar_server/src/generated/calendar_invitation_add_apply_receipt.dart'
+    as _idhrzycx;
+import 'package:serverpod_calendar_server/src/generated/calendar_invitation_add_command.dart'
+    as _ijuemlkq;
+import 'package:serverpod_calendar_server/src/generated/calendar_invitation_add_view.dart'
+    as _ib6n0eqd;
 import 'package:serverpod_calendar_server/src/generated/calendar_invitation_adoption_receipt.dart'
     as _iunzc6nn;
 import 'package:serverpod_calendar_server/src/generated/calendar_invitation_adoption_request.dart'
@@ -192,12 +216,24 @@ import 'package:serverpod_calendar_server/src/generated/calendar_metadata_update
     as _io29vhgw;
 import 'package:serverpod_calendar_server/src/generated/calendar_mutation_receipt.dart'
     as _ied1lssg;
+import 'package:serverpod_calendar_server/src/generated/calendar_organizer_add_command.dart'
+    as _ih2pnkxw;
+import 'package:serverpod_calendar_server/src/generated/calendar_organizer_add_receipt.dart'
+    as _iinttnye;
+import 'package:serverpod_calendar_server/src/generated/calendar_organizer_add_status.dart'
+    as _indjw715;
 import 'package:serverpod_calendar_server/src/generated/calendar_page.dart'
     as _ibhixnze;
 import 'package:serverpod_calendar_server/src/generated/calendar_presentation_update_request.dart'
     as _i1sjay6c;
 import 'package:serverpod_calendar_server/src/generated/calendar_protocol_metadata_update_request.dart'
     as _i53ouodu;
+import 'package:serverpod_calendar_server/src/generated/calendar_refresh_page.dart'
+    as _i7wgmb3l;
+import 'package:serverpod_calendar_server/src/generated/calendar_refresh_resend_command.dart'
+    as _idrwihi2;
+import 'package:serverpod_calendar_server/src/generated/calendar_refresh_resend_receipt.dart'
+    as _iydoprrg;
 import 'package:serverpod_calendar_server/src/generated/calendar_scheduling_cancel_request.dart'
     as _ih6si8n9;
 import 'package:serverpod_calendar_server/src/generated/calendar_scheduling_future_cancel_request.dart'
@@ -1649,6 +1685,161 @@ class _CalendarEventEndpoint {
 
   final _is.SerializationManager _serializationManager;
 
+  _ida.Future<_indjw715.CalendarOrganizerAddStatus> organizerAddStatus(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarEvent',
+            method: 'organizerAddStatus',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarEvent',
+          methodName: 'organizerAddStatus',
+          parameters: _ist.testObjectToJson({'eventId': eventId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_indjw715.CalendarOrganizerAddStatus>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iinttnye.CalendarOrganizerAddReceipt> addOccurrenceAndNotify(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ih2pnkxw.CalendarOrganizerAddCommand command,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarEvent',
+            method: 'addOccurrenceAndNotify',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarEvent',
+          methodName: 'addOccurrenceAndNotify',
+          parameters: _ist.testObjectToJson({'command': command}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_iinttnye.CalendarOrganizerAddReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i7wgmb3l.CalendarRefreshPage> listEventRefresh(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+    int pageSize,
+    String? cursor,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarEvent',
+            method: 'listEventRefresh',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarEvent',
+          methodName: 'listEventRefresh',
+          parameters: _ist.testObjectToJson({
+            'eventId': eventId,
+            'pageSize': pageSize,
+            'cursor': cursor,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_i7wgmb3l.CalendarRefreshPage>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> dismissEventRefresh(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+    _is.UuidValue requestId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarEvent',
+            method: 'dismissEventRefresh',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarEvent',
+          methodName: 'dismissEventRefresh',
+          parameters: _ist.testObjectToJson({
+            'eventId': eventId,
+            'requestId': requestId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iydoprrg.CalendarRefreshResendReceipt> resendEventRefresh(
+    _ist.TestSessionBuilder sessionBuilder,
+    _idrwihi2.CalendarRefreshResendCommand command,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarEvent',
+            method: 'resendEventRefresh',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarEvent',
+          methodName: 'resendEventRefresh',
+          parameters: _ist.testObjectToJson({'command': command}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_iydoprrg.CalendarRefreshResendReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<_ifhgp6vp.CalendarEventOccurrencePage> listOccurrences(
     _ist.TestSessionBuilder sessionBuilder,
     _i4otvlq0.CalendarEventOccurrenceListQuery query,
@@ -2000,6 +2191,130 @@ class _CalendarEventEndpoint {
           _localUniqueSession,
           _localCallContext.arguments,
         ) as _ida.Future<_igqgquq7.CalendarSchedulingReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_in85ti94.CalendarEventCounterView>> listEventCounters(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarEvent',
+            method: 'listEventCounters',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarEvent',
+          methodName: 'listEventCounters',
+          parameters: _ist.testObjectToJson({'eventId': eventId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<List<_in85ti94.CalendarEventCounterView>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> dismissEventCounter(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+    _is.UuidValue proposalId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarEvent',
+            method: 'dismissEventCounter',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarEvent',
+          methodName: 'dismissEventCounter',
+          parameters: _ist.testObjectToJson({
+            'eventId': eventId,
+            'proposalId': proposalId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> eventCounterSource(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+    _is.UuidValue proposalId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarEvent',
+            method: 'eventCounterSource',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarEvent',
+          methodName: 'eventCounterSource',
+          parameters: _ist.testObjectToJson({
+            'eventId': eventId,
+            'proposalId': proposalId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ii2a4e3p.CalendarEventCounterReceipt> decideEventCounter(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ilru1419.CalendarEventCounterDecision decision,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarEvent',
+            method: 'decideEventCounter',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarEvent',
+          methodName: 'decideEventCounter',
+          parameters: _ist.testObjectToJson({'decision': decision}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_ii2a4e3p.CalendarEventCounterReceipt>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -3280,6 +3595,242 @@ class _CalendarInvitationEndpoint {
   final _is.EndpointDispatch _endpointDispatch;
 
   final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_i22hzt6n.CalendarAttendeeCounterReview> attendeeCounters(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue id,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarInvitation',
+            method: 'attendeeCounters',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarInvitation',
+          methodName: 'attendeeCounters',
+          parameters: _ist.testObjectToJson({'id': id}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_i22hzt6n.CalendarAttendeeCounterReview>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_io92jppn.CalendarAttendeeCounterView> proposeAttendeeCounter(
+    _ist.TestSessionBuilder sessionBuilder,
+    _it8cgguc.CalendarAttendeeCounterCommand command,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarInvitation',
+            method: 'proposeAttendeeCounter',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarInvitation',
+          methodName: 'proposeAttendeeCounter',
+          parameters: _ist.testObjectToJson({'command': command}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_io92jppn.CalendarAttendeeCounterView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_istz2iqz.CalendarAttendeeCounterSource> attendeeCounterSource(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue id,
+    _is.UuidValue proposalId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarInvitation',
+            method: 'attendeeCounterSource',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarInvitation',
+          methodName: 'attendeeCounterSource',
+          parameters: _ist.testObjectToJson({
+            'id': id,
+            'proposalId': proposalId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_istz2iqz.CalendarAttendeeCounterSource>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ib6n0eqd.CalendarInvitationAddView>> additions(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue? id,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarInvitation',
+            method: 'additions',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarInvitation',
+          methodName: 'additions',
+          parameters: _ist.testObjectToJson({'id': id}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<List<_ib6n0eqd.CalendarInvitationAddView>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> dismissAddition(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue noticeId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarInvitation',
+            method: 'dismissAddition',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarInvitation',
+          methodName: 'dismissAddition',
+          parameters: _ist.testObjectToJson({'noticeId': noticeId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_idhrzycx.CalendarInvitationAddApplyReceipt> applyAddition(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ijuemlkq.CalendarInvitationAddCommand command,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarInvitation',
+            method: 'applyAddition',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarInvitation',
+          methodName: 'applyAddition',
+          parameters: _ist.testObjectToJson({'command': command}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_idhrzycx.CalendarInvitationAddApplyReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i3fh5jln.CalendarAttendeeRefreshView> attendeeRefresh(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue id,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarInvitation',
+            method: 'attendeeRefresh',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarInvitation',
+          methodName: 'attendeeRefresh',
+          parameters: _ist.testObjectToJson({'id': id}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_i3fh5jln.CalendarAttendeeRefreshView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i3fh5jln.CalendarAttendeeRefreshView> requestAttendeeRefresh(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ivkavtfp.CalendarAttendeeRefreshCommand command,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarInvitation',
+            method: 'requestAttendeeRefresh',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarInvitation',
+          methodName: 'requestAttendeeRefresh',
+          parameters: _ist.testObjectToJson({'command': command}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_i3fh5jln.CalendarAttendeeRefreshView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
 
   _ida.Future<List<_ienzv1fd.CalendarInvitationView>> list(
     _ist.TestSessionBuilder sessionBuilder,

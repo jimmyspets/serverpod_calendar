@@ -863,12 +863,545 @@ DROP TABLE freebusy_upgrade_guard;
     print("PASS: VFREEBUSY upgrade preserves populated legacy rows and cursors, adds a null private cursor field and seven empty private exchange tables without invented mail, grants or history.")
 
 
+def verify_refresh_schema(database):
+    sql(database, """
+DO $refresh$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_refresh_request)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_refresh_resend)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_refresh_attempt)
+ THEN RAISE EXCEPTION 'REFRESH migration invented private requests or work'; END IF;
+ IF (SELECT count(*) FROM pg_constraint WHERE contype='f'
+ AND conrelid IN ('serverpod_calendar_refresh_request'::regclass,
+ 'serverpod_calendar_refresh_resend'::regclass,
+ 'serverpod_calendar_refresh_attempt'::regclass)) <> 5
+ THEN RAISE EXCEPTION 'REFRESH source/attempt references are missing'; END IF;
+END;
+$refresh$;
+""")
+
+
+def verify_refresh_upgrade(database):
+    migrations = SERVER / "migrations"
+    prior = migrations / "20261113223532209-incoming-publication-bundles"
+    refresh = migrations / "20261128121233666-authenticated-event-refresh"
+    sql(database, (prior / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_identity(id,"scopeKey",revision)
+VALUES('19000000-0000-4000-8000-000000000001','refresh-upgrade',1);
+INSERT INTO serverpod_calendar_event(id,"calendarId",revision)
+VALUES('19000000-0000-4000-8000-000000000002','19000000-0000-4000-8000-000000000001',2);
+INSERT INTO serverpod_calendar_scheduling_meeting
+(id,"scopeKey","calendarId","eventId","organizerAddress","authorityRef",revision,generation,"latestPublicationId","createdAt","updatedAt")
+VALUES('19000000-0000-4000-8000-000000000003','refresh-upgrade','19000000-0000-4000-8000-000000000001','19000000-0000-4000-8000-000000000002',
+'mailto:organizer@example.invalid','fixture',2,1,'19000000-0000-4000-8000-000000000004','2026-11-28','2026-11-28');
+INSERT INTO serverpod_calendar_scheduling_publication
+(id,"scopeKey","meetingId",generation,method,"protocolUid",sequence,stamp,snapshot,projection,payload,"payloadDigest",recipients,"commandId","actorId","requestDigest","expectedRevision","eventRevision","createdAt","expiresAt",outcome)
+VALUES('19000000-0000-4000-8000-000000000004','refresh-upgrade','19000000-0000-4000-8000-000000000003',1,'REQUEST','fixture@example.invalid',1,'2026-11-28',
+'fixture snapshot','fixture projection','fixture payload',repeat('1',64),'["mailto:attendee@example.invalid"]','19000000-0000-4000-8000-000000000005',
+'fixture',repeat('2',64),1,2,'2026-11-28','2026-12-05','accepted');
+CREATE TABLE refresh_upgrade_meeting AS SELECT to_jsonb(m) AS body FROM serverpod_calendar_scheduling_meeting m;
+CREATE TABLE refresh_upgrade_publication AS SELECT to_jsonb(p) AS body FROM serverpod_calendar_scheduling_publication p;
+""")
+    sql(database, (refresh / "migration.sql").read_text(encoding="utf-8"))
+    verify_refresh_schema(database)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT body FROM refresh_upgrade_meeting) IS DISTINCT FROM
+     (SELECT to_jsonb(m) FROM serverpod_calendar_scheduling_meeting m)
+ OR (SELECT body FROM refresh_upgrade_publication) IS DISTINCT FROM
+     (SELECT to_jsonb(p) FROM serverpod_calendar_scheduling_publication p)
+ THEN RAISE EXCEPTION 'REFRESH migration changed organizer publication history'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_refresh_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_refresh_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (refresh / "definition.sql").read_text(encoding="utf-8"))
+        verify_refresh_schema(fresh)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: REFRESH upgrade preserves the organizer binding and publication. Fresh and upgraded schemas start with three empty tables and their source references.")
+
+
+def verify_attendee_refresh_upgrade(database):
+    migrations = SERVER / "migrations"
+    prior = migrations / "20261128121233666-authenticated-event-refresh"
+    current = migrations / "20261128151901836-attendee-event-refresh"
+    verify = """
+DO $refresh$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_attendee_refresh)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_attendee_refresh_attempt)
+ THEN RAISE EXCEPTION 'Migration invented attendee delivery work'; END IF;
+ IF (SELECT count(*) FROM pg_constraint WHERE contype='f'
+ AND conrelid IN ('serverpod_calendar_attendee_refresh'::regclass,
+                  'serverpod_calendar_attendee_refresh_attempt'::regclass)) <> 3
+ THEN RAISE EXCEPTION 'Attendee source or attempt references are missing'; END IF;
+END;
+$refresh$;
+"""
+    sql(database, (prior / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_invitation
+(id,"scopeKey","recipientKey","correlationDigest",uid,organizer,revision,
+ stamp,digest,"createdAt","updatedAt")
+VALUES ('19100000-0000-4000-8000-000000000001','attendee-upgrade','fixture',
+ repeat('1',64),'synthetic@example.invalid','mailto:organizer@example.invalid',
+ 1,'2026-11-28',repeat('2',64),'2026-11-28','2026-11-28');
+INSERT INTO serverpod_calendar_invitation_source
+(id,"entryId","normalizedSource","byteCount",digest,stamp,outcome,"receivedAt")
+VALUES ('19100000-0000-4000-8000-000000000002','19100000-0000-4000-8000-000000000001',
+ 'synthetic',9,repeat('2',64),'2026-11-28','applied','2026-11-28');
+UPDATE serverpod_calendar_invitation
+SET "currentSourceId"='19100000-0000-4000-8000-000000000002'
+WHERE id='19100000-0000-4000-8000-000000000001';
+CREATE TABLE previous_invitation AS SELECT to_jsonb(i) AS body FROM serverpod_calendar_invitation i;
+CREATE TABLE previous_source AS SELECT to_jsonb(s) AS body FROM serverpod_calendar_invitation_source s;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, verify)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT body FROM previous_invitation) IS DISTINCT FROM
+    (SELECT to_jsonb(i) FROM serverpod_calendar_invitation i)
+ OR (SELECT body FROM previous_source) IS DISTINCT FROM
+    (SELECT to_jsonb(s) FROM serverpod_calendar_invitation_source s)
+ THEN RAISE EXCEPTION 'Attendee REFRESH upgrade changed invitation or source history'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_attendee_refresh_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_attendee_refresh_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, verify)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: attendee REFRESH fresh and populated upgrade schemas preserve invitation history and include both empty delivery tables with three references.")
+
+
+def verify_known_series_add_upgrade(database):
+    migrations = SERVER / "migrations"
+    prior = migrations / "20261128151901836-attendee-event-refresh"
+    current = migrations / "20261128201237239-known-series-event-add"
+    check = """
+DO $add$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_invitation_add)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_invitation_add_ingress)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_invitation_added_original)
+ THEN RAISE EXCEPTION 'Migration invented ADD notice or application history'; END IF;
+ IF (SELECT count(*) FROM pg_constraint WHERE contype='f'
+ AND conrelid IN ('serverpod_calendar_invitation_add'::regclass,
+ 'serverpod_calendar_invitation_add_ingress'::regclass,
+ 'serverpod_calendar_invitation_added_original'::regclass)) <> 7
+ THEN RAISE EXCEPTION 'ADD private source, link or notice references are missing'; END IF;
+END;
+$add$;
+"""
+    sql(database, (prior / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_identity(id,"scopeKey",revision)
+VALUES ('19200000-0000-4000-8000-000000000001','add-upgrade',1);
+INSERT INTO serverpod_calendar_event(id,"calendarId",revision)
+VALUES ('19200000-0000-4000-8000-000000000002','19200000-0000-4000-8000-000000000001',1);
+INSERT INTO serverpod_calendar_invitation
+(id,recurring,"scopeKey","recipientKey","correlationDigest",uid,organizer,revision,
+ stamp,digest,"createdAt","updatedAt")
+VALUES ('19200000-0000-4000-8000-000000000003',true,'add-upgrade','fixture',
+ repeat('1',64),'synthetic@example.invalid','mailto:organizer@example.invalid',
+ 2,'2026-11-28',repeat('2',64),'2026-11-28','2026-11-28');
+INSERT INTO serverpod_calendar_invitation_source
+(id,"entryId","normalizedSource","byteCount",digest,stamp,outcome,"receivedAt")
+VALUES ('19200000-0000-4000-8000-000000000004','19200000-0000-4000-8000-000000000003',
+ 'synthetic',9,repeat('2',64),'2026-11-28','selected','2026-11-28');
+UPDATE serverpod_calendar_invitation
+SET "currentSourceId"='19200000-0000-4000-8000-000000000004'
+WHERE id='19200000-0000-4000-8000-000000000003';
+INSERT INTO serverpod_calendar_invitation_link
+(id,"scopeKey","recipientKey",uid,organizer,"correlationDigest","invitationId","sourceId","sourceDigest",
+ stamp,"calendarId","eventId","requestDigest","eventRevision","invitationRevision","adoptedAt")
+VALUES ('19200000-0000-4000-8000-000000000005','add-upgrade','fixture','synthetic@example.invalid',
+ 'mailto:organizer@example.invalid',repeat('1',64),'19200000-0000-4000-8000-000000000003',
+ '19200000-0000-4000-8000-000000000004',repeat('2',64),'2026-11-28',
+ '19200000-0000-4000-8000-000000000001','19200000-0000-4000-8000-000000000002',
+ repeat('3',64),1,2,'2026-11-28');
+CREATE VIEW add_upgrade_history AS SELECT jsonb_build_array(
+ (SELECT to_jsonb(i) FROM serverpod_calendar_invitation i),
+ (SELECT to_jsonb(s) FROM serverpod_calendar_invitation_source s),
+ (SELECT to_jsonb(l) FROM serverpod_calendar_invitation_link l)) AS history;
+CREATE TABLE before_add_upgrade AS TABLE add_upgrade_history;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, check)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT history FROM before_add_upgrade) IS DISTINCT FROM
+    (SELECT history FROM add_upgrade_history)
+ THEN RAISE EXCEPTION 'ADD upgrade changed invitation, source or permanent link history'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_known_add_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_known_add_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, check)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: ADD fresh and upgrade schemas include three empty private tables and preserve invitation, source and permanent link history.")
+
+
+def verify_organizer_counter_upgrade(database):
+    migrations = SERVER / "migrations"
+    prior = migrations / "20261128201237239-known-series-event-add"
+    current = migrations / "20261128204846660-organizer-event-counter"
+    check = """
+DO $counter$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_counter_proposal)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_counter_ingress)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_counter_decline)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_counter_attempt)
+ THEN RAISE EXCEPTION 'Migration invented counterproposal or delivery state'; END IF;
+ IF (SELECT count(*) FROM pg_constraint WHERE contype='f'
+ AND conrelid IN ('serverpod_calendar_counter_proposal'::regclass,
+ 'serverpod_calendar_counter_ingress'::regclass,
+ 'serverpod_calendar_counter_decline'::regclass,
+ 'serverpod_calendar_counter_attempt'::regclass)) <> 7
+ THEN RAISE EXCEPTION 'Counter publication, proposal or attempt references are missing'; END IF;
+END;
+$counter$;
+"""
+    sql(database, (prior / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_identity(id,"scopeKey",revision)
+VALUES ('19300000-0000-4000-8000-000000000001','counter-upgrade',1);
+INSERT INTO serverpod_calendar_event(id,"calendarId",revision)
+VALUES ('19300000-0000-4000-8000-000000000002','19300000-0000-4000-8000-000000000001',2);
+INSERT INTO serverpod_calendar_scheduling_meeting
+(id,"scopeKey","calendarId","eventId","organizerAddress","authorityRef",revision,generation,"latestPublicationId","createdAt","updatedAt")
+VALUES ('19300000-0000-4000-8000-000000000003','counter-upgrade','19300000-0000-4000-8000-000000000001',
+ '19300000-0000-4000-8000-000000000002','mailto:organizer@example.invalid','fixture',2,1,
+ '19300000-0000-4000-8000-000000000004','2026-11-28','2026-11-28');
+INSERT INTO serverpod_calendar_scheduling_publication
+(id,"scopeKey","meetingId",generation,method,"protocolUid",sequence,stamp,snapshot,projection,payload,
+ "payloadDigest",recipients,"commandId","actorId","requestDigest","expectedRevision","eventRevision","createdAt","expiresAt",outcome)
+VALUES ('19300000-0000-4000-8000-000000000004','counter-upgrade','19300000-0000-4000-8000-000000000003',
+ 1,'REQUEST','fixture@example.invalid',0,'2026-11-28','fixture snapshot','fixture projection','fixture payload',
+ repeat('1',64),'["mailto:attendee@example.invalid"]','19300000-0000-4000-8000-000000000005',
+ 'fixture',repeat('2',64),1,2,'2026-11-28','2026-12-05','accepted');
+CREATE VIEW counter_upgrade_history AS SELECT jsonb_build_array(
+ (SELECT to_jsonb(b) FROM serverpod_calendar_scheduling_meeting b),
+ (SELECT to_jsonb(p) FROM serverpod_calendar_scheduling_publication p)) AS history;
+CREATE TABLE before_counter_upgrade AS TABLE counter_upgrade_history;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, check)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT history FROM before_counter_upgrade) IS DISTINCT FROM
+    (SELECT history FROM counter_upgrade_history)
+ THEN RAISE EXCEPTION 'COUNTER upgrade changed organizer binding or publication history'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_counter_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_counter_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, check)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: COUNTER fresh and upgrade schemas include four empty private tables and preserve organizer binding and REQUEST history.")
+
+
+def verify_attendee_counter_upgrade(database):
+    migrations = SERVER / "migrations"
+    prior = migrations / "20261128204846660-organizer-event-counter"
+    current = migrations / "20261129114534190-attendee-event-counter"
+    check = """
+DO $counter$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_attendee_counter)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_attendee_counter_attempt)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_attendee_counter_decline)
+ THEN RAISE EXCEPTION 'Migration invented private negotiation state'; END IF;
+ IF (SELECT count(*) FROM pg_constraint WHERE contype='f'
+ AND conrelid IN ('serverpod_calendar_attendee_counter'::regclass,
+ 'serverpod_calendar_attendee_counter_attempt'::regclass,
+ 'serverpod_calendar_attendee_counter_decline'::regclass)) <> 4
+ THEN RAISE EXCEPTION 'Attendee COUNTER source or proposal references are missing'; END IF;
+END;
+$counter$;
+"""
+    sql(database, (prior / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_invitation
+ (id,"scopeKey","recipientKey","correlationDigest",uid,organizer,revision,kind,stamp,"targetKey",
+  digest,"createdAt","updatedAt")
+VALUES ('19400000-0000-4000-8000-000000000001','upgrade-counter','fixture',
+ repeat('1',64),'fixture@example.invalid','mailto:organizer@example.invalid',
+ 1,'request','2026-11-29','master',repeat('2',64),'2026-11-29','2026-11-29');
+INSERT INTO serverpod_calendar_invitation_source
+ (id,"entryId",stamp,digest,"normalizedSource","byteCount",outcome,"receivedAt")
+VALUES ('19400000-0000-4000-8000-000000000002','19400000-0000-4000-8000-000000000001',
+ '2026-11-29',repeat('2',64),'fixture source',14,'selected','2026-11-29');
+UPDATE serverpod_calendar_invitation
+ SET "currentSourceId"='19400000-0000-4000-8000-000000000002';
+CREATE VIEW attendee_counter_upgrade_history AS SELECT jsonb_build_array(
+ (SELECT to_jsonb(i) FROM serverpod_calendar_invitation i),
+ (SELECT to_jsonb(s) FROM serverpod_calendar_invitation_source s)) AS history;
+CREATE TABLE before_attendee_counter_upgrade AS TABLE attendee_counter_upgrade_history;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, check)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT history FROM before_attendee_counter_upgrade) IS DISTINCT FROM
+    (SELECT history FROM attendee_counter_upgrade_history)
+ THEN RAISE EXCEPTION 'Attendee COUNTER upgrade changed invitation or source'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_attendee_counter_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_attendee_counter_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, check)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: Attendee COUNTER fresh and upgrade schemas include three empty private tables and preserve invitation source history.")
+
+
+def verify_organizer_add_upgrade(database):
+    migrations = SERVER / "migrations"
+    prior = migrations / "20261129114534190-attendee-event-counter"
+    current = migrations / "20261129123942051-organizer-event-add"
+    check = """
+DO $organizer_add$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_organizer_add)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_organizer_add_delivery)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_organizer_add_attempt)
+ THEN RAISE EXCEPTION 'Migration invented organizer ADD state'; END IF;
+ IF (SELECT count(*) FROM pg_constraint WHERE contype='f'
+ AND conrelid IN ('serverpod_calendar_organizer_add'::regclass,
+ 'serverpod_calendar_organizer_add_delivery'::regclass,
+ 'serverpod_calendar_organizer_add_attempt'::regclass)) <> 5
+ THEN RAISE EXCEPTION 'ADD publication or delivery references are missing'; END IF;
+END;
+$organizer_add$;
+"""
+    sql(database, (prior / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_identity(id,"scopeKey",revision)
+VALUES ('19500000-0000-4000-8000-000000000001','add-upgrade',1);
+INSERT INTO serverpod_calendar_event(id,"calendarId",revision)
+VALUES ('19500000-0000-4000-8000-000000000002','19500000-0000-4000-8000-000000000001',2);
+INSERT INTO serverpod_calendar_scheduling_meeting
+(id,"scopeKey","calendarId","eventId","organizerAddress","authorityRef",revision,generation,"latestPublicationId","createdAt","updatedAt")
+VALUES ('19500000-0000-4000-8000-000000000003','add-upgrade','19500000-0000-4000-8000-000000000001',
+ '19500000-0000-4000-8000-000000000002','mailto:organizer@example.invalid','fixture',2,1,
+ '19500000-0000-4000-8000-000000000004','2026-11-29','2026-11-29');
+INSERT INTO serverpod_calendar_scheduling_publication
+(id,"scopeKey","meetingId",generation,method,"protocolUid",sequence,stamp,snapshot,projection,payload,
+ "payloadDigest",recipients,"commandId","actorId","requestDigest","expectedRevision","eventRevision","createdAt","expiresAt",outcome)
+VALUES ('19500000-0000-4000-8000-000000000004','add-upgrade','19500000-0000-4000-8000-000000000003',
+ 1,'REQUEST','fixture@example.invalid',0,'2026-11-29','fixture snapshot','fixture projection','fixture payload',
+ repeat('1',64),'["mailto:attendee@example.invalid"]','19500000-0000-4000-8000-000000000005',
+ 'fixture',repeat('2',64),1,2,'2026-11-29','2026-12-06','accepted');
+CREATE VIEW organizer_add_upgrade_history AS SELECT jsonb_build_array(
+ (SELECT to_jsonb(m) FROM serverpod_calendar_scheduling_meeting m),
+ (SELECT to_jsonb(p) FROM serverpod_calendar_scheduling_publication p)) AS history;
+CREATE TABLE before_organizer_add_upgrade AS TABLE organizer_add_upgrade_history;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, check)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT history FROM before_organizer_add_upgrade) IS DISTINCT FROM
+    (SELECT history FROM organizer_add_upgrade_history)
+ THEN RAISE EXCEPTION 'Organizer ADD upgrade changed the meeting or full REQUEST'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_organizer_add_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_organizer_add_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, check)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: organizer ADD fresh and upgraded schemas include three empty tables, five references and preserved REQUEST history.")
+
+
+def verify_instance_refresh_upgrade(database):
+    verify_organizer_add_upgrade(database)
+    current = SERVER / "migrations/20261129184242730-single-occurrence-refresh"
+    sql(database, """
+INSERT INTO serverpod_calendar_refresh_request
+(id,"scopeKey","meetingId",namespace,"deliveryKey","originReference","sourceDigest",
+ "attendeeAddress","sourceStamp",comments,"receivedAt","expiresAt")
+VALUES ('19700000-0000-4000-8000-000000000001','add-upgrade',
+ '19500000-0000-4000-8000-000000000003','synthetic','legacy-refresh','fixture',
+ repeat('3',64),'mailto:attendee@example.invalid','2026-11-29','[]','2026-11-29','2026-12-06');
+INSERT INTO serverpod_calendar_refresh_resend
+(id,"scopeKey","meetingId","requestId","commandId","actorId","publicationId",generation,
+ "payloadDigest","recipientAddress","routeRef","createdAt","expiresAt","nextAttemptAt")
+VALUES ('19700000-0000-4000-8000-000000000002','add-upgrade',
+ '19500000-0000-4000-8000-000000000003','19700000-0000-4000-8000-000000000001',
+ '19700000-0000-4000-8000-000000000003','fixture','19500000-0000-4000-8000-000000000004',
+ 1,repeat('1',64),'mailto:attendee@example.invalid','fixture-route','2026-11-29','2026-12-06','2026-11-29');
+CREATE TABLE before_instance_refresh AS SELECT
+ (SELECT to_jsonb(r) FROM serverpod_calendar_refresh_request r) AS request,
+ (SELECT to_jsonb(r) FROM serverpod_calendar_refresh_resend r) AS resend;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    check = """
+DO $instance_refresh$
+BEGIN
+ IF (SELECT count(*) FROM information_schema.columns
+     WHERE table_schema='public' AND is_nullable='YES' AND
+       ((table_name='serverpod_calendar_refresh_request' AND
+         column_name='originalStart' AND data_type='json') OR
+        (table_name='serverpod_calendar_refresh_resend' AND
+         column_name IN ('instancePayload','instancePayloadDigest') AND data_type='text'))) <> 3
+ THEN RAISE EXCEPTION 'Single occurrence REFRESH fields differ'; END IF;
+END;
+$instance_refresh$;
+"""
+    sql(database, check)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT count(*) FROM serverpod_calendar_refresh_request) <> 1 OR
+    (SELECT count(*) FROM serverpod_calendar_refresh_resend) <> 1 OR
+    (SELECT to_jsonb(r)-'originalStart' FROM serverpod_calendar_refresh_request r)
+      IS DISTINCT FROM (SELECT request FROM before_instance_refresh) OR
+    (SELECT to_jsonb(r)-'instancePayload'-'instancePayloadDigest' FROM serverpod_calendar_refresh_resend r)
+      IS DISTINCT FROM (SELECT resend FROM before_instance_refresh) OR
+    EXISTS (SELECT 1 FROM serverpod_calendar_refresh_request WHERE "originalStart" IS NOT NULL) OR
+    EXISTS (SELECT 1 FROM serverpod_calendar_refresh_resend
+      WHERE "instancePayload" IS NOT NULL OR "instancePayloadDigest" IS NOT NULL)
+ THEN RAISE EXCEPTION 'Single occurrence REFRESH upgrade altered master history'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_instance_refresh_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_instance_refresh_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, check)
+        verify_refresh_schema(fresh)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: Single occurrence REFRESH nullable fields match fresh and populated upgrade schemas and preserve master review and resend rows.")
+
+
+def verify_instance_counter_upgrade(database):
+    verify_instance_refresh_upgrade(database)
+    current = SERVER / "migrations/20261129191033955-single-occurrence-counter"
+    sql(database, """
+INSERT INTO serverpod_calendar_counter_proposal
+(id,"scopeKey","meetingId","publicationId",generation,"attendeeAddress","originReference",
+ source,"sourceDigest","sourceStamp",timing,"receivedAt","expiresAt")
+VALUES ('19800000-0000-4000-8000-000000000001','add-upgrade',
+ '19500000-0000-4000-8000-000000000003','19500000-0000-4000-8000-000000000004',
+ 1,'mailto:attendee@example.invalid','fixture','fixture counter',repeat('4',64),
+ '2026-11-29','{"kind":"date","start":{"year":2030,"month":1,"day":1}}',
+ '2026-11-29','2026-12-06');
+CREATE TABLE before_instance_counter AS SELECT to_jsonb(p) AS proposal
+FROM serverpod_calendar_counter_proposal p;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    check = """
+DO $instance_counter$
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+     WHERE table_schema='public' AND is_nullable='YES'
+       AND table_name='serverpod_calendar_counter_proposal'
+       AND column_name='originalStart' AND data_type='json')
+ THEN RAISE EXCEPTION 'Single occurrence COUNTER original differs'; END IF;
+END;
+$instance_counter$;
+"""
+    sql(database, check)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT count(*) FROM serverpod_calendar_counter_proposal) <> 1 OR
+    (SELECT to_jsonb(p)-'originalStart' FROM serverpod_calendar_counter_proposal p)
+      IS DISTINCT FROM (SELECT proposal FROM before_instance_counter) OR
+    EXISTS (SELECT 1 FROM serverpod_calendar_counter_proposal WHERE "originalStart" IS NOT NULL)
+ THEN RAISE EXCEPTION 'Single occurrence COUNTER upgrade altered scalar history'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_instance_counter_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_instance_counter_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, check)
+        sql(fresh, """
+DO $empty$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_counter_proposal)
+ THEN RAISE EXCEPTION 'Fresh single occurrence COUNTER inventory is populated'; END IF;
+END;
+$empty$;
+""")
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: Single occurrence COUNTER fresh and populated upgrade schemas preserve scalar proposals and use one nullable typed original.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--instance-counter-upgrade-only" in __import__("sys").argv:
+            verify_instance_counter_upgrade(database)
+            return
+        if "--instance-refresh-upgrade-only" in __import__("sys").argv:
+            verify_instance_refresh_upgrade(database)
+            return
+        if "--organizer-add-upgrade-only" in __import__("sys").argv:
+            verify_organizer_add_upgrade(database)
+            return
+        if "--attendee-counter-upgrade-only" in __import__("sys").argv:
+            verify_attendee_counter_upgrade(database)
+            return
+        if "--organizer-counter-upgrade-only" in __import__("sys").argv:
+            verify_organizer_counter_upgrade(database)
+            return
+        if "--known-add-upgrade-only" in __import__("sys").argv:
+            verify_known_series_add_upgrade(database)
+            return
+        if "--attendee-refresh-upgrade-only" in __import__("sys").argv:
+            verify_attendee_refresh_upgrade(database)
+            return
+        if "--refresh-upgrade-only" in __import__("sys").argv:
+            verify_refresh_upgrade(database)
+            return
         if "--publication-bundles-only" in __import__("sys").argv:
             sql(database, (SERVER / "migrations/20261113083105671-publication-retention-indexes/definition.sql").read_text(encoding="utf-8"))
             verify_publication_bundle_upgrade(database)

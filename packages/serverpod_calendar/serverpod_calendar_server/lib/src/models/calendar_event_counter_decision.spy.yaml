@@ -1,0 +1,11 @@
+class: CalendarEventCounterDecision
+immutable: true
+fields:
+  eventId: UuidValue
+  proposalId: UuidValue
+  publicationId: UuidValue
+  generation: int
+  expectedEventRevision: int
+  sourceDigest: String
+  commandId: UuidValue
+  accept: bool

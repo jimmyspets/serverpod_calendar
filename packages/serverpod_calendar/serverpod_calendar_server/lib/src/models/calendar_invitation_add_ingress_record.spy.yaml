@@ -1,0 +1,18 @@
+class: CalendarInvitationAddIngressRecord
+serverOnly: true
+table: serverpod_calendar_invitation_add_ingress
+fields:
+  id: UuidValue?, defaultPersist=random
+  scopeKey: String
+  recipientKey: String
+  keyDigest: String
+  originDigest: String
+  noticeId: UuidValue, relation(parent=serverpod_calendar_invitation_add)
+  linkId: UuidValue, relation(parent=serverpod_calendar_invitation_link)
+  receivedAt: DateTime
+indexes:
+  calendar_invitation_add_ingress_key_unique:
+    fields: scopeKey, recipientKey, keyDigest
+    unique: true
+  calendar_invitation_add_ingress_link_idx:
+    fields: linkId, receivedAt

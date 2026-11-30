@@ -1,5 +1,11 @@
 # Repository CI checks
 
+The maintainer paused the repository's GitHub Actions **Repository checks**
+workflow on 2026-11-30 while roadmap implementation continues. Local validation
+uses the existing check entry point and focused suites. Hosted results remain
+deferred until the roadmap implementation is finished and the workflow is
+re-enabled.
+
 [Repository checks](../.github/workflows/check.yml) wires the existing local checks into GitHub Actions for pull requests, main-branch pushes and manual runs. This implements the CI orchestration required by NFR-14/NFR-15 and [ADR 0018's confirmed requirements](adr/0018-automated-example-and-multiple-instances.md). It runs the currently implemented feature profiles; a green run does not complete the remaining RFC, provider or external-client requirements.
 
 ## Jobs and evidence
@@ -10,7 +16,7 @@ The runtime job uses the unchanged `./tool/check.ps1` entry point. It checks sta
 
 Checks use a disposable Ubuntu 24.04 x64 runner, existing digest-pinned PostgreSQL/Redis images and newly generated synthetic credentials. Production credentials and real recipients are unnecessary. The workflow has read-only contents permission, disables persisted checkout credentials and has no deployment/publication operation. Test services are removed at the end; no production database or hosting environment is selected.
 
-GitHub job conclusions and the implementation PR carry actual hosted results for each commit. The step summary includes test-success lines; private configuration, complete local source/transport recordings and credential files are not uploaded as artifacts. Generated credentials are masked before runtime tests. Newer runs supersede older runs for the same PR/ref, and runtime work has a 150-minute aggregate ceiling. The previous ninety-minute limit cancelled run 42036382773 during its final connected Flutter journey; the complete check entry point and individual action/browser budgets remain unchanged. Local feature development still uses focused checks; full validation runs at completed batch boundaries.
+GitHub job conclusions and the implementation PR carry actual hosted results for each commit. The step summary includes test-success lines. Private configuration, complete local source/transport recordings and credential files are excluded from artifacts. Generated credentials are masked before runtime tests. Newer runs supersede older runs for the same PR/ref. Runtime has a 180-minute aggregate ceiling. The [organizer ADD run](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46264759104) took about 143 minutes before the recurring-master and single-occurrence REFRESH recovery probes and connected journeys were added. Individual probe, lease, transport and browser budgets are unchanged. Local feature development still uses focused checks. Full validation runs at completed batch boundaries.
 
 ## Toolchain and browser setup
 
@@ -27,7 +33,7 @@ When changing Flutter/Dart, verify the new supported pairing and archive in offi
 
 ADR 0180 is covered by the calendar module `test/unit/free_busy_exchange_values_test.dart`, example `test/unit/free_busy_mime_test.dart` and `test/integration/free_busy_exchanges_test.dart` (SDK concurrency 1). From the root, `python tool/metadata_upgrade_smoke.py --freebusy-only` verifies populated legacy cursor preservation; the full upgrade chain retains it. `dart run tool/freebusy_work_smoke.dart` exercises two independent processes, queue/lease races, actual process loss and source/owner/route withdrawal. Build the stopped owned host using `./tool/build-host.ps1`, then run `dart run tool/host_smoke.dart --freebusy-only --freebusy --flutter` for generated JWT clients and the focused connected Flutter journey. Keep database/host/probe harnesses serial. The full check also includes this journey and all prior coverage. No real email or deployment is configured. See [the scoped guide](authenticated-freebusy-exchanges.md).
 
-The ADR 0179 exact-head runtime took about 110 minutes (run 42248235619). ADR 0180 adds SDK, two-process recovery and connected UI coverage, so the complete hosted job budget is 150 minutes. Individual probe, lease, transport and browser-action timeouts are unchanged; no checks were removed. This aggregate budget accounts for the measured suite length and does not establish success for a later head.
+The ADR 0179 exact-head runtime took about 110 minutes (run 42248235619). The previous ninety-minute limit cancelled run 42036382773 during its final connected Flutter journey. ADR 0180 raised the complete hosted job budget to 150 minutes for the added SDK, two-process recovery and connected UI coverage.
 
 
 ## Native information-publication checks

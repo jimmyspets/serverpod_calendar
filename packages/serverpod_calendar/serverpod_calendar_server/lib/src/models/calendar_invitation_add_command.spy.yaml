@@ -1,0 +1,10 @@
+class: CalendarInvitationAddCommand
+immutable: true
+fields:
+  noticeId: UuidValue
+  sourceDigest: String
+  expectedEventRevision: int
+  expectedCalendarRevision: int
+  expectedApplicationRevision: int
+  expectedInvitationRevision: int
+  commandId: UuidValue

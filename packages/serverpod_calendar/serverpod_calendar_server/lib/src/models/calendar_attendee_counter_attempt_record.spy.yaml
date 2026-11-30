@@ -1,0 +1,16 @@
+class: CalendarAttendeeCounterAttemptRecord
+serverOnly: true
+table: serverpod_calendar_attendee_counter_attempt
+fields:
+  id: UuidValue?, defaultPersist=random
+  deliveryId: UuidValue, relation(parent=serverpod_calendar_attendee_counter)
+  attemptNumber: int
+  leaseToken: UuidValue
+  startedAt: DateTime
+  submissionEligibleAt: DateTime?
+  finishedAt: DateTime?
+  outcome: String
+indexes:
+  calendar_attendee_counter_attempt_unique:
+    fields: deliveryId, attemptNumber
+    unique: true

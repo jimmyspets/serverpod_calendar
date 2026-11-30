@@ -32,5 +32,6 @@ mail or change the host's responsibility for identity and authorization.
 [Validation](validation-durable-exceptional-range.md) records the focused,
 two-host, browser and broader checks separately. The scoped implementation
 merged in [PR #205](https://github.com/jimmyspets/serverpod_calendar/pull/205).
-The [feed 304 regression](feed-304-compatibility.md) and full hosted validation
-for the merged stack remain separate readiness gates.
+The merged baseline passed full hosted validation with the approved
+exception for the [feed 304 regression](feed-304-compatibility.md). Strict
+feed validation remains a release gate.

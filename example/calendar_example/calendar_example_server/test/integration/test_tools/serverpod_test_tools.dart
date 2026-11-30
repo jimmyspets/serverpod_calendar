@@ -615,6 +615,41 @@ class _InvitationDemoEndpoint {
 
   final _is.SerializationManager _serializationManager;
 
+  _ida.Future<_ipn35bcd.CalendarInvitationAddIngressReceipt> simulateAddition(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue invitationId,
+    _is.UuidValue deliveryId,
+    int sequence,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'invitationDemo',
+            method: 'simulateAddition',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'invitationDemo',
+          methodName: 'simulateAddition',
+          parameters: _ist.testObjectToJson({
+            'invitationId': invitationId,
+            'deliveryId': deliveryId,
+            'sequence': sequence,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_ipn35bcd.CalendarInvitationAddIngressReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<_ipn35bcd.CalendarInvitationReceipt> simulateOccurrence(
     _ist.TestSessionBuilder sessionBuilder,
     _is.UuidValue invitationId,
@@ -983,6 +1018,240 @@ class _SchedulingDemoEndpoint {
   final _is.EndpointDispatch _endpointDispatch;
 
   final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_is.UuidValue?> processSchedulingForDemo(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+    String recipientAddress,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'schedulingDemo',
+            method: 'processSchedulingForDemo',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'schedulingDemo',
+          methodName: 'processSchedulingForDemo',
+          parameters: _ist.testObjectToJson({
+            'eventId': eventId,
+            'recipientAddress': recipientAddress,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_is.UuidValue?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ipn35bcd.CalendarInvitationReceipt>
+  receivePublishedInvitationForDemo(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue deliveryId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'schedulingDemo',
+            method: 'receivePublishedInvitationForDemo',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'schedulingDemo',
+          methodName: 'receivePublishedInvitationForDemo',
+          parameters: _ist.testObjectToJson({'deliveryId': deliveryId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_ipn35bcd.CalendarInvitationReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_is.UuidValue> receiveAttendeeRefreshForDemo(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+    _is.UuidValue deliveryId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'schedulingDemo',
+            method: 'receiveAttendeeRefreshForDemo',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'schedulingDemo',
+          methodName: 'receiveAttendeeRefreshForDemo',
+          parameters: _ist.testObjectToJson({
+            'eventId': eventId,
+            'deliveryId': deliveryId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_is.UuidValue>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_is.UuidValue> receiveAttendeeCounterForDemo(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+    _is.UuidValue deliveryId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'schedulingDemo',
+            method: 'receiveAttendeeCounterForDemo',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'schedulingDemo',
+          methodName: 'receiveAttendeeCounterForDemo',
+          parameters: _ist.testObjectToJson({
+            'eventId': eventId,
+            'deliveryId': deliveryId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_is.UuidValue>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_is.UuidValue> receiveCorrelatedDeclineForDemo(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue declineId,
+    _is.UuidValue proposalId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'schedulingDemo',
+            method: 'receiveCorrelatedDeclineForDemo',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'schedulingDemo',
+          methodName: 'receiveCorrelatedDeclineForDemo',
+          parameters: _ist.testObjectToJson({
+            'declineId': declineId,
+            'proposalId': proposalId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_is.UuidValue>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_is.UuidValue> simulateCounter(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+    _is.UuidValue deliveryId,
+    String attendee,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'schedulingDemo',
+            method: 'simulateCounter',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'schedulingDemo',
+          methodName: 'simulateCounter',
+          parameters: _ist.testObjectToJson({
+            'eventId': eventId,
+            'deliveryId': deliveryId,
+            'attendee': attendee,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_is.UuidValue>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_is.UuidValue> simulateRefresh(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue eventId,
+    _is.UuidValue commandId,
+    String attendeeAddress,
+    _ipn35bcd.CalendarEventTiming? originalStart,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'schedulingDemo',
+            method: 'simulateRefresh',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'schedulingDemo',
+          methodName: 'simulateRefresh',
+          parameters: _ist.testObjectToJson({
+            'eventId': eventId,
+            'commandId': commandId,
+            'attendeeAddress': attendeeAddress,
+            'originalStart': originalStart,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_is.UuidValue>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
 
   _ida.Future<_ipn35bcd.CalendarSchedulingReplyReceipt> simulateReply(
     _ist.TestSessionBuilder sessionBuilder,

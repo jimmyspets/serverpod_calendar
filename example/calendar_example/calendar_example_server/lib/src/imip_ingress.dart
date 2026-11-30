@@ -6,6 +6,83 @@ import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 
 import 'imip_mime_input.dart';
 
+Future<UuidValue> receiveHostImipAttendeeDecline(
+  Session session, {
+  required List<int> raw,
+  required ImipProtection outerProtection,
+  required String ingressKey,
+  required String originReference,
+}) => CalendarModule.receiveAttendeeDecline(
+  session,
+  CalendarAttendeeDeclineDelivery(
+    ingressKey: ingressKey,
+    originReference: originReference,
+    bytes: Uint8List.fromList(
+      _calendar(raw, outerProtection, const {
+        IcalendarSchedulingMethod.declineCounter,
+      }, 32768),
+    ),
+  ),
+);
+
+/// Dedicated organizer COUNTER ingress with the host's resolved target.
+Future<UuidValue> receiveHostImipCounter(
+  Session session, {
+  required List<int> raw,
+  required ImipProtection outerProtection,
+  required String scopeKey,
+  required UuidValue eventId,
+  required String namespace,
+  required String deliveryKey,
+  required String originReference,
+}) => CalendarModule.receiveEventCounter(
+  session,
+  CalendarEventCounterDelivery(
+    scopeKey: scopeKey,
+    eventId: eventId,
+    namespace: namespace,
+    deliveryKey: deliveryKey,
+    originReference: originReference,
+    bytes: Uint8List.fromList(
+      _calendar(
+        raw,
+        outerProtection,
+        const {IcalendarSchedulingMethod.counter},
+        32768,
+      ),
+    ),
+  ),
+);
+
+/// Dedicated organizer REFRESH ingress using the host's resolved binding.
+Future<UuidValue> receiveHostImipRefresh(
+  Session session, {
+  required List<int> raw,
+  required ImipProtection outerProtection,
+  required String scopeKey,
+  required UuidValue eventId,
+  required String namespace,
+  required String deliveryKey,
+  required String originReference,
+}) => CalendarModule.receiveEventRefresh(
+  session,
+  CalendarRefreshDelivery(
+    scopeKey: scopeKey,
+    eventId: eventId,
+    namespace: namespace,
+    deliveryKey: deliveryKey,
+    originReference: originReference,
+    bytes: Uint8List.fromList(
+      _calendar(
+        raw,
+        outerProtection,
+        const {IcalendarSchedulingMethod.refresh},
+        32768,
+      ),
+    ),
+  ),
+);
+
 List<int> _calendar(
   List<int> raw,
   ImipProtection protection,
@@ -22,6 +99,28 @@ List<int> _calendar(
   }
   return part.source.body;
 }
+
+/// The host selects the dedicated ADD purpose before parsing MIME.
+Future<CalendarInvitationAddIngressReceipt> receiveHostImipInvitationAdd(
+  Session session, {
+  required List<int> raw,
+  required ImipProtection outerProtection,
+  required String namespace,
+  required String deliveryKey,
+  required String originReference,
+}) => CalendarModule.receiveInvitationAdd(
+  session,
+  CalendarInvitationDelivery(
+    namespace: namespace,
+    deliveryKey: deliveryKey,
+    originReference: originReference,
+    bytes: Uint8List.fromList(
+      _calendar(raw, outerProtection, const {
+        IcalendarSchedulingMethod.add,
+      }, 32768),
+    ),
+  ),
+);
 
 /// Host-only bridge. Metadata must come from trusted integration context and
 /// remains subject to the installed invitation host's origin/recipient checks.

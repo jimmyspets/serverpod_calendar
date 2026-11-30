@@ -6,6 +6,36 @@ import '../calendar_module.dart';
 import '../generated/protocol.dart';
 
 class CalendarEventEndpoint extends Endpoint {
+  Future<CalendarOrganizerAddStatus> organizerAddStatus(
+    Session session,
+    UuidValue eventId,
+  ) => CalendarModule.service(session).organizerAddStatus(eventId);
+
+  Future<CalendarOrganizerAddReceipt> addOccurrenceAndNotify(
+    Session session,
+    CalendarOrganizerAddCommand command,
+  ) => CalendarModule.service(session).addOccurrenceAndNotify(command);
+
+  Future<CalendarRefreshPage> listEventRefresh(
+    Session session,
+    UuidValue eventId,
+    int pageSize,
+    String? cursor,
+  ) =>
+      CalendarModule.service(session)
+          .listEventRefresh(eventId, pageSize, cursor);
+
+  Future<void> dismissEventRefresh(
+    Session session,
+    UuidValue eventId,
+    UuidValue requestId,
+  ) => CalendarModule.service(session).dismissEventRefresh(eventId, requestId);
+
+  Future<CalendarRefreshResendReceipt> resendEventRefresh(
+    Session session,
+    CalendarRefreshResendCommand command,
+  ) => CalendarModule.service(session).resendEventRefresh(command);
+
   Future<CalendarEventOccurrencePage> listOccurrences(
     Session session,
     CalendarEventOccurrenceListQuery query,
@@ -65,6 +95,24 @@ class CalendarEventEndpoint extends Endpoint {
   ) => CalendarModule.service(session).restoreFutureAndNotify(request);
   @override
   bool get requireLogin => true;
+  Future<List<CalendarEventCounterView>> listEventCounters(
+    Session session,
+    UuidValue eventId,
+  ) => CalendarModule.service(session).listEventCounters(eventId);
+  Future<void> dismissEventCounter(
+    Session session,
+    UuidValue eventId,
+    UuidValue proposalId,
+  ) => CalendarModule.service(session).dismissEventCounter(eventId, proposalId);
+  Future<String> eventCounterSource(
+    Session session,
+    UuidValue eventId,
+    UuidValue proposalId,
+  ) => CalendarModule.service(session).eventCounterSource(eventId, proposalId);
+  Future<CalendarEventCounterReceipt> decideEventCounter(
+    Session session,
+    CalendarEventCounterDecision decision,
+  ) => CalendarModule.service(session).decideEventCounter(decision);
   Future<CalendarSchedulingReceipt> saveAndPublishInformation(
     Session session,
     CalendarSchedulingSaveRequest request,

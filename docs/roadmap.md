@@ -14,6 +14,11 @@ Checked items describe only the stated implemented slice or explicitly selected 
 
 ## Current delivery position
 
+The maintainer paused hosted Repository checks on 2026-11-30 while
+roadmap implementation continues. Local validation remains active.
+Full hosted readiness gates are deferred during the pause.
+[Repository CI status](continuous-integration.md)
+
 **Baseline reviewed 2026-11-28.** Main includes Flutter 3.50.1/Dart 3.14.0 and
 Serverpod 4.1.2. The upgrade PR's hosted inspection and runtime jobs passed
 with the maintainer-approved feed-test exception. The run records PR head
@@ -26,8 +31,8 @@ The [feed 304 wire defect](feed-304-compatibility.md) remains open.
 ADR 0187's approved exceptional-anchor durable implementation is merged through
 [PR #205](https://github.com/jimmyspets/serverpod_calendar/pull/205).
 Focused checks, two-host process-loss recovery and command races, and the
-connected exceptional-anchor Flutter journey passed; the full exact-head check
-and hosted conclusion remain outstanding, as recorded in
+connected exceptional-anchor Flutter journey passed. The merged baseline
+passed both hosted jobs with the feed exception, as recorded in
 [its validation record](validation-durable-exceptional-range.md). The earlier
 pure projection's hosted free/busy Flutter failure remains open; focused
 retries passed twice after the journey's tap visibility was strengthened.
@@ -50,10 +55,28 @@ passed inspection but failed its runtime job at the same 304 length assertion:
 zero reported for a 692-byte representation. It does not establish a passing
 full repository check.
 
-The next scheduling design is [draft ADR 0189](adr/0189-whole-series-lifecycle-with-published-cutoff.md).
-[PR #207](https://github.com/jimmyspets/serverpod_calendar/pull/207) merged the
-investigation. The proposed bounded checkpoint, version and restoration proof
-still require explicit maintainer approval before durable implementation.
+The scheduling lane has implemented [ADR 0189](adr/0189-whole-series-lifecycle-with-published-cutoff.md)
+through [ADR 0195 organizer ADD](adr/0195-organizer-event-add.md).
+[ADR 0196 recurring-master REFRESH](adr/0196-recurring-master-event-refresh.md)
+implements both directions for a complete ordinary recurring master.
+[Local validation](recurring-master-refresh.md#validation) passed. Its
+full hosted check is tracked below.
+[ADR 0197 single-occurrence REFRESH](adr/0197-single-occurrence-event-refresh.md)
+implements recovery of one retained detached component.
+[Local validation](single-occurrence-refresh.md#validation) passed.
+[ADR 0198 single-occurrence COUNTER](adr/0198-single-occurrence-event-counter.md)
+implements timing proposals and correlated declines for a known detached
+occurrence. [Local validation](single-occurrence-counterproposals.md#validation)
+passed.
+[ADR 0199 detached timing REQUEST projection](adr/0199-detached-counter-timing-projection.md)
+implements the [pure projection](detached-counter-timing-projection.md)
+required for a later durable acceptance action.
+[ADR 0200 durable occurrence COUNTER acceptance](adr/0200-accept-occurrence-counterproposal.md)
+implements an [atomic timing change and detached invitation](occurrence-counter-acceptance.md)
+for the published roster.
+[Accepted ADR 0201](adr/0201-bounded-occurrence-reply-projection.md)
+defines the [pure REPLY projection](bounded-occurrence-reply-projection.md)
+for a proved finite recurring suffix.
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -237,6 +260,8 @@ Pure-core task timing and recurrence projections are complete. [ADR 0083](adr/00
 - [x] Add absolute this-and-future timing with anchor-only source progress under ADR 0102.
 - [x] Add selected single-task content fields, explicit clear/inherit and protected previews under ADR 0103.
 - [ ] Add extended metadata profiles, disclosure-safe task filters, future content and cancellation.
+- [x] Obtain maintainer approval for [ADR 0203](adr/0203-native-task-future-cancellation.md).
+- [ ] Implement native recurring task cancellation and restoration with protected previews and reminder invalidation.
 - [x] Define and test independent per-occurrence progress/history, original identity, safe pattern edits, due/duration semantics and bounded queries under ADR 0086.
 - [ ] Finish future content exceptions, restart/recovery evidence, alarm invalidation and remaining standalone VTODO profile/reconciliation evidence; selected single content and single/future timing now work, and undated tasks remain supported.
 - [x] Expose the first non-recurring generated-client task management in Flutter under ADR 0084.
@@ -908,7 +933,7 @@ The 4.1.0 maintenance batch completed local generation, analysis, existing/fresh
 - [x] Prepare separate pure API/carrier, shared bounded projection and historical sequence floor for review.
 - [x] Obtain explicit agreement on the additional floor and pure protocol mechanics.
 - [x] Implement the approved complete pure batch and focused/grouped regressions before one code commit.
-- [ ] Pass full implementation-head repository CI before readiness.
+- [x] Pass full exact-head hosted checks at `de61d7e` for PR #170 in [run 41714871324](https://github.com/jimmyspets/serverpod_calendar/actions/runs/41714871324).
 - [x] Review and implement bounded durable cycle history, source retention, permissions, receipts/composition and generated-client/Flutter behavior under accepted ADR 0170.
 
 ## Grouped bounded durable range cycles
@@ -948,10 +973,10 @@ The 4.1.0 maintenance batch completed local generation, analysis, existing/fresh
 - [x] Prepare the grouped cancel/restore/cycle, native ownership, v7, authority, retention and validation proposal.
 - [x] Obtain explicit maintainer agreement on ADR 0172 before runtime/model changes (2026-11-04).
 - [x] Implement and locally validate the entire approved group before one code commit (pure/SDK/fresh storage, actual two-host/process-loss, generated-client and connected Flutter checks).
-- [ ] Pass full exact-head hosted checks before readiness.
+- [x] Pass full exact-head hosted checks at `8ae3f21` for PR #176 in [run 41872667601](https://github.com/jimmyspets/serverpod_calendar/actions/runs/41872667601).
 - [ ] Review arbitrary anchors, active-cutoff whole lifecycle, bundled recipient reconciliation, RANGE replies and remaining standards/client evidence separately.
 
-The scoped implementation is described in [published range controls](published-range-controls.md); local grouped validation passed, with full exact-head hosted checks remaining a separate readiness gate.
+See [published range controls](published-range-controls.md) for the scoped implementation and local validation.
 
 ## Initial bundled REQUEST adoption
 
@@ -985,9 +1010,9 @@ The scoped implementation is described in [published range controls](published-r
 - [x] Obtain explicit approval of the master-only response/API/digest/retention mechanics before implementation.
 - [x] Correct the observed browser layout wait and pass its focused local rerun; preserve the earlier failed hosted conclusion.
 - [x] Implement and validate the complete affected local response group before one code commit.
-- [ ] Observe successful full exact-head hosted checks before readiness.
+- [x] Pass full exact-head hosted checks at `5e08bf2` for PR #184 in [run 42103864853](https://github.com/jimmyspets/serverpod_calendar/actions/runs/42103864853).
 
-ADR 0176 implements the approved dedicated API, Flutter, MIME and durable response group. Its affected local checks passed, including 422 invitation/MIME integration tests; full exact-head hosted readiness remains pending. See [the scoped guide](bundled-master-attendee-responses.md).
+ADR 0176 passed 422 local invitation/MIME integration tests for the dedicated API, Flutter, MIME and durable response group. See [the scoped guide](bundled-master-attendee-responses.md).
 
 
 ## Bundle occurrence attendee responses
@@ -999,7 +1024,7 @@ ADR 0176 implements the approved dedicated API, Flutter, MIME and durable respon
 - [x] Confirm any validated original selection and effective controlling-component version.
 - [x] Obtain explicit agreement on the grouped target/storage/API/quota/migration mechanics in ADR 0177.
 - [x] Implement and validate the complete affected batch before one code commit.
-- [ ] Observe successful full exact-head hosted checks before readiness.
+- [x] Pass full exact-head hosted checks at `ab4f20f` for PR #186 in [run 42169918438](https://github.com/jimmyspets/serverpod_calendar/actions/runs/42169918438).
 
 See [the scoped occurrence-response guide](bundled-occurrence-attendee-responses.md) for the selected-original API, current versus recorded versions, independent authority/state, generated migration and unchanged shared quotas.
 
@@ -1036,7 +1061,7 @@ Accepted [ADR 0180](adr/0180-authenticated-bounded-freebusy-exchanges.md) adds t
 - [x] Approve withdrawal and scrubbing for queued and retained private reports on contributing-source deletion.
 - [x] Explicitly approve ADR 0180's grouped model/API/authorization/retention contract before sources and migrations.
 - [x] Implement and locally validate the grouped exchange feature: generated migrations/clients, source/role/rollback/retention tests, two-process recovery, JWT and connected Flutter; commit the whole feature once.
-- [ ] Require exact-head full hosted inspect/runtime success before this implementation is ready.
+- [x] Pass full exact-head hosted checks at `2514636` for PR #192 in [run 42343617150](https://github.com/jimmyspets/serverpod_calendar/actions/runs/42343617150).
 
 This next method-family contract is dependency-driven work in the scheduling lane. It does not defer the remaining bundle/range lifecycle, other selected methods, operational cleanup or release evidence.
 
@@ -1074,7 +1099,7 @@ Accepted [ADR 0182](adr/0182-native-event-information-publication.md) authorizes
 
 - [x] Obtain explicit agreement on the complete ADR 0184 checkpoint/projection/version/lifecycle contract.
 - [x] Implement and locally validate the complete outgoing occurrence-publication group in one feature batch; keep incoming-bundle and remaining scheduling gates explicit.
-- [ ] Inspect full exact-feature-head hosted inspection/runtime before readiness.
+- [x] Verify exact-head hosted inspection and runtime for PR #200 at `d692fa5` in [run 43576285169](https://github.com/jimmyspets/serverpod_calendar/actions/runs/43576285169).
 
 
 ## Approved incoming complete information-publication bundles
@@ -1092,7 +1117,7 @@ Accepted [ADR 0182](adr/0182-native-event-information-publication.md) authorizes
 
 - [x] Obtain explicit agreement on the pure projection contract.
 - [x] Implement and validate the pure projection's bounded supported profile and explicit rejection cases as one batch.
-- [ ] Inspect the full exact-commit hosted result before marking the feature PR ready.
+- [x] Inspect the exact feature commit's hosted result. [Run 43743181489](https://github.com/jimmyspets/serverpod_calendar/actions/runs/43743181489) passed inspection and failed the connected free/busy withdrawal assertion. PR #204 has since merged.
 - [ ] Review durable publication, authority and interoperability separately.
 
 ## Durable exceptional range controls
@@ -1104,11 +1129,149 @@ Accepted [ADR 0182](adr/0182-native-event-information-publication.md) authorizes
 - [x] Implement the scoped durable feature group and record its focused, database, two-host and Flutter validation.
 - [x] Verify the 4.1.2 upgrade PR's inspection and runtime jobs with the approved test exception.
 - [x] Validate a narrow Relic I/O patch against the strict two-host feed smoke in an isolated checkout. See [the candidate and actual result](feed-304-compatibility.md#adapter-candidate-and-local-validation).
-- [x] Verify full hosted inspection and runtime on the merged stack at `f6c2994` in [run 46131904608](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46131904608).
+- [x] Verify full hosted inspection and runtime on the merged stack at `f6c2994` with the approved feed exception. [Run 46131904608](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46131904608)
 - [ ] Adopt a compatible fix for [Relic issue #454](https://github.com/serverpod/relic/issues/454), remove the exception and pass the strict two-host smoke test and full repository checks.
 
 ## Whole-series lifecycle with a published cutoff
 
 - [x] Merge the approved pure finite-suffix projection under ADR 0188 and the draft durable investigation under ADR 0189.
-- [ ] Obtain maintainer agreement on the bounded v9 proof, version/reply authority and restoration contract in ADR 0189.
-- [ ] Prove exact v7/v8 restoration round trips and shared reader budgets, then complete the approved runtime and recovery batch.
+- [x] Obtain maintainer agreement on the bounded v9 proof, version/reply authority and restoration contract in ADR 0189.
+- [x] Implement the finite-cutoff lifecycle, prove exact v7/v8 restoration after pruning and validate two-host process-loss recovery. See the [implementation and validation record](published-range-controls.md#adr-0189-validation).
+- [x] Verify the connected Flutter scheduling journey against the freshly built example.
+- [x] Verify full exact-head hosted inspection and runtime results at `bd2e7b9` in [run 46135475702](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46135475702).
+
+## Authenticated organizer handling of VEVENT REFRESH
+
+[Accepted ADR 0190](adr/0190-authenticated-event-refresh.md) advances the
+independent scheduling-method lane. It groups trusted private intake,
+organizer review and explicit single-recipient resend from the current
+non-recurring published REQUEST.
+
+- [x] Obtain maintainer agreement on the first profile and its permission, storage and retention contract.
+- [x] Implement and validate approved ingress, review and durable synthetic resend across the generated client, two hosts and Flutter. See the [organizer guide and validation](native-organizer-scheduling.md#invitation-refresh-requests).
+- [x] Verify full exact-head hosted inspection and runtime at `9ef1651` in [run 46144717756](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46144717756).
+
+## Explicit attendee VEVENT REFRESH
+
+[Accepted ADR 0191](adr/0191-attendee-event-refresh.md) covers the other
+direction of the same non-recurring profile. It groups an
+explicit attendee action, pinned-source delivery and a synthetic round trip
+through organizer review/resend and ordinary REQUEST intake.
+
+- [x] Obtain explicit maintainer approval of the source profile, permission, storage and retention contract.
+- [x] Implement and validate attendee REFRESH, including trusted synthetic loopback, generated clients, two hosts and Flutter. See the [attendee validation record](private-attendee-responses.md#attendee-refresh-validation).
+- [x] Verify full exact-head hosted inspection and runtime at `85dfce7` in [run 46184876680](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46184876680).
+
+## Incoming VEVENT ADD for known recurring invitations
+
+[Accepted ADR 0192](adr/0192-known-series-event-add.md) advances the next
+VEVENT scheduling method. It groups verified private receipt and explicit
+application of one representable new original to an adopted recurring
+invitation.
+
+- [x] Obtain explicit agreement on the first ADD profile, application and lifecycle contract, and bounded private storage.
+- [x] Implement the agreed ADD workflow and validate synthetic trusted transport, generated clients, two hosts and Flutter. See the [ADD guide and validation](incoming-invitation-additions.md).
+- [x] Verify full exact-head hosted inspection and runtime at `4a3cf61` in [run 46186653550](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46186653550).
+
+## Organizer review and resolution of VEVENT COUNTER
+
+[Accepted ADR 0193](adr/0193-organizer-event-counter.md) groups verified
+private intake on a published non-recurring meeting, explicit
+rescheduling through the existing REQUEST workflow, and addressed
+DECLINECOUNTER delivery to the proposer.
+
+- [x] Obtain maintainer agreement on the timing profile, decision and permission boundaries, and private delivery and retention contract.
+- [x] Implement and validate organizer COUNTER review and explicit resolution with synthetic trusted transport, generated clients, two hosts and Flutter. See the [organizer guide and validation](organizer-event-counterproposals.md).
+- [x] Pass full exact-head hosted inspection and runtime at `f86e5fc` in [run 46257724517](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46257724517).
+
+## Explicit attendee VEVENT COUNTER and private DECLINECOUNTER receipt
+
+[Accepted ADR 0194](adr/0194-attendee-event-counter.md) covers a private
+attendee timing proposal from a retained non-recurring invitation and
+verified decline receipt with exact trusted correlation.
+
+- [x] Obtain explicit agreement on timing, source and route authority, exact decline correlation and bounded storage.
+- [x] Implement and validate proposal delivery and verified decline review across two hosts and connected Flutter, including the synthetic organizer round trip. See the [attendee guide and validation](attendee-event-counterproposals.md).
+- [x] Pass full exact-head hosted inspection and runtime at `9b07e93` in [run 46260271727](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46260271727).
+
+## Explicit organizer VEVENT ADD of one inherited occurrence
+
+[Accepted ADR 0195](adr/0195-organizer-event-add.md) covers atomic
+native RDATE addition and durable publication from a known recurring
+organizer REQUEST, with explicit absorption into a later full REQUEST.
+
+- [x] Obtain explicit agreement on the first organizer ADD profile, lifecycle, bounded storage and delivery contract.
+- [x] Implement and validate the approved workflow with synthetic recipient intake, explicit Apply and later full REQUEST absorption, generated clients, two hosts and connected Flutter. See the [organizer guide](organizer-event-additions.md).
+- [x] Pass full exact-head hosted inspection and runtime at `f15f35e` in [run 46264759104](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46264759104).
+
+## Explicit recurring-master VEVENT REFRESH
+
+[Accepted ADR 0196](adr/0196-recurring-master-event-refresh.md) covers
+an explicit attendee recovery request and an explicit organizer resend
+of a complete ordinary recurring master REQUEST.
+
+- [x] Obtain explicit agreement on source mode, eligible current publication, authority and reuse of existing private storage.
+- [x] Implement and validate both directions, preserved recurrence and versions, historical retries, synthetic loopback, two hosts and connected Flutter. See the [validation record](recurring-master-refresh.md#validation).
+- [ ] Verify full exact-head hosted inspection and runtime.
+
+## Explicit single-occurrence VEVENT REFRESH
+
+[Accepted ADR 0197](adr/0197-single-occurrence-event-refresh.md) covers
+recovery of an exact published detached REQUEST for one known original
+in an adopted ordinary series.
+
+- [x] Obtain explicit agreement on eligible instance sources, route and source authority, and nullable additions to existing private storage.
+- [x] Implement both directions, exact detached-component selection and immutable retries, and validate compatibility with master recovery.
+- [x] Validate fresh and populated migrations, synthetic loopback, two-host process loss and connected Flutter. See the [validation record](single-occurrence-refresh.md#validation).
+- [ ] Verify full exact-head hosted inspection and runtime.
+
+## Single-occurrence VEVENT COUNTER and explicit decline
+
+[Accepted ADR 0198](adr/0198-single-occurrence-event-counter.md) covers
+an explicit attendee timing proposal, private organizer review and
+explicit decline for one known published detached original.
+
+- [x] Obtain explicit agreement on source scope, typed version proof, decline and nullable private storage.
+- [x] Implement and validate exact attendee origination, verified organizer review and decline, and private correlated receipt.
+- [x] Validate fresh and populated migrations, two-host process loss, generated clients and connected Flutter. See the [validation record](single-occurrence-counterproposals.md#validation).
+- [ ] Verify full exact-head hosted inspection and runtime.
+
+## Pure detached timing REQUEST projection
+
+[Accepted ADR 0199](adr/0199-detached-counter-timing-projection.md) covers
+one newer detached REQUEST and its corresponding complete REQUEST
+projection for an existing ordinary published original.
+
+- [x] Obtain explicit agreement on eligible source, timing and supplied version validation, and complete projection evidence.
+- [x] Implement and validate the pure bounded projection on VM and Chrome. See the [validation record](detached-counter-timing-projection.md#validation).
+- [x] Draft the separate [durable organizer acceptance design](adr/0200-accept-occurrence-counterproposal.md).
+
+## Accept one occurrence timing counterproposal and notify
+
+[Accepted ADR 0200](adr/0200-accept-occurrence-counterproposal.md) covers
+an explicit native timing change, detached REQUEST for the fixed roster,
+and subsequent explicit full REQUEST absorption.
+
+- [x] Obtain explicit agreement on scope, new checkpoint, exact host authorization and absorption.
+- [x] Implement atomic proposal acceptance, native change and durable delivery.
+- [x] Validate [synthetic loopback with explicit recipient Apply, recovery, and full REQUEST absorption](occurrence-counter-acceptance.md#validation).
+
+## Pure recurring occurrence REPLY batch
+
+[Accepted ADR 0201](adr/0201-bounded-occurrence-reply-projection.md)
+covers an explicitly bounded finite suffix and a single REPLY with one
+component for each exact original and its controlling invitation version.
+
+- [x] Obtain explicit agreement on the finite-suffix proof and component profile.
+- [x] Implement and [validate the pure projection on VM and Chrome](bounded-occurrence-reply-projection.md#validation).
+- [x] Draft the separate [organizer intake design](adr/0202-atomic-finite-suffix-reply-intake.md).
+
+## Verified organizer intake for a finite-suffix REPLY
+
+[Accepted ADR 0202](adr/0202-atomic-finite-suffix-reply-intake.md)
+covers dedicated organizer receipt, authorization and atomic update of
+every exact target in one valid bounded batch.
+
+- [x] Obtain explicit agreement on target proof, receipt storage and retention.
+- [ ] Implement and validate the grouped organizer intake.
+- [ ] Review authorized attendee sending separately.

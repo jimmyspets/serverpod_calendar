@@ -45,7 +45,21 @@ Future<void> main(List<String> args) async {
   final root = Directory.current.absolute.path, probes = <_Probe>[];
   final fixtures = <Map<String, dynamic>>[];
   final informationOccurrences = args.contains('--information-occurrences');
-  final compiled = informationOccurrences || args.contains('--compiled');
+  final recurringRefresh = args.contains('--recurring-refresh');
+  final instanceRefresh = args.contains('--instance-refresh');
+  final refresh =
+      args.contains('--refresh') || recurringRefresh || instanceRefresh;
+  final acceptsInstance = args.contains('--accept-instance-counter');
+  final instanceCounter =
+      args.contains('--instance-counter') || acceptsInstance;
+  final counter = args.contains('--counter') || instanceCounter;
+  final organizerAdd = args.contains('--organizer-add');
+  final compiled =
+      informationOccurrences ||
+      args.contains('--compiled') ||
+      refresh ||
+      counter ||
+      organizerAdd;
   final compiledProbe =
       '$root/.local/scheduling-work-probe${Platform.isWindows ? '.exe' : ''}';
   if (compiled) {
@@ -79,6 +93,8 @@ Future<void> main(List<String> args) async {
         'SERVERPOD_API_SERVER_PORT': '$port',
         'SERVERPOD_INSIGHTS_SERVER_PORT': '${port + 1}',
         'SERVERPOD_WEB_SERVER_PORT': '${port + 2}',
+        if (counter || organizerAdd || recurringRefresh || instanceRefresh)
+          'CALENDAR_SCHEDULING_COUNTER_PROBE': 'true',
       },
     );
     final log = File('$root/.local/scheduling-worker-$name.log').openWrite();
@@ -118,8 +134,312 @@ Future<void> main(List<String> args) async {
   }
 
   try {
-    var a = await start('a', 18580);
-    final b = await start('b', 18680);
+    final firstPort = counter || recurringRefresh
+        ? 19580
+        : refresh
+        ? 18780
+        : 18580;
+    var a = await start('a', firstPort);
+    final b = await start(
+      'b',
+      counter || recurringRefresh
+          ? 19680
+          : refresh
+          ? 18880
+          : 18680,
+    );
+    if (organizerAdd) {
+      for (final pause in ['before', 'after']) {
+        final fixture = (await b.command({
+          'command': 'seed',
+          'plainRecurring': true,
+        })) as Map<String, dynamic>;
+        fixtures.add(fixture);
+        await drainPublication(b, fixture);
+        Future<Map> inspect({bool expire = false}) async => (await b.command({
+          'command': 'inspect-organizer-add',
+          ...fixture,
+          'expireLease': expire,
+        })) as Map;
+        Future<void> lose(
+          String stage,
+          Map<String, Object?> packet,
+          Future<void> Function() check,
+        ) async {
+          a.submitted = Completer<void>();
+          final lost = a
+              .command({...packet, 'pause': pause})
+              .then<void>((_) {}, onError: (Object _, StackTrace _) {});
+          await a.submitted!.future.timeout(const Duration(seconds: 40));
+          await check();
+          await a.stop();
+          await lost;
+          a = await start('organizer-add-$stage-$pause', firstPort);
+        }
+
+        final input = {
+          'command': 'organizer-add',
+          ...fixture,
+          'key': Uuid().v4(),
+        };
+        await lose('commit', input, () async {
+          final view = await inspect();
+          if (view['originals'] != (pause == 'after' ? 1 : 0) ||
+              (view['addition'] != null) != (pause == 'after') ||
+              view['publication'] != fixture['publicationId']) {
+            throw StateError(
+              'ADD native, basis and outbox changes became partially visible',
+            );
+          }
+        });
+        final responses = (await Future.wait([
+          a.command(input),
+          b.command(input),
+        ])).cast<Map>();
+        final stable = responses.first['additionId'];
+        if (stable == null || stable != responses.last['additionId']) {
+          throw StateError(
+            'Competing organizer ADD commands lost the same receipt',
+          );
+        }
+        await lose(
+          'submit',
+          {'command': 'work', 'organizerAdd': true},
+          () async {
+            await b.command({'command': 'work'});
+            final row = await inspect();
+            if (row['state'] != 'claimed' || row['attempts'] != 1) {
+              throw StateError('A competing host bypassed the ADD lease');
+            }
+          },
+        );
+        await inspect(expire: true);
+        await b.command({'command': 'work'});
+        final row = await inspect();
+        if (row['state'] != 'accepted' || row['attempts'] != 2) {
+          throw StateError(
+            'ADD delivery did not recover after actual process loss',
+          );
+        }
+        final evidence = [
+          for (final line in await File(
+            '$root/.local/scheduling-worker-organizer-add-acceptance.jsonl',
+          ).readAsLines())
+            if ((jsonDecode(line) as Map)['publication'] == stable)
+              jsonDecode(line) as Map,
+        ];
+        if (evidence.length != (pause == 'after' ? 2 : 1) ||
+            evidence.any(
+              (item) =>
+                  item['key'] != row['key'] ||
+                  item['digest'] != item['decodedDigest'] ||
+                  item['digest'] != evidence.first['digest'] ||
+                  item['mimeDigest'] != evidence.first['mimeDigest'],
+            )) {
+          throw StateError(
+            'ADD transport changed its stable delivery identity or MIME',
+          );
+        }
+      }
+      stdout.writeln(
+        'PASS: organizer ADD recovered atomic commit and fenced submission across two independent hosts.',
+      );
+      return;
+    }
+    if (counter) {
+      for (final pause in ['before', 'after']) {
+        final fixture = (await b.command({
+          'command': 'seed',
+          'method': instanceCounter ? 'REQUEST' : 'REPLY',
+          if (acceptsInstance) 'nativeInstanceCounter': true,
+        })) as Map<String, dynamic>;
+        fixtures.add(fixture);
+        await drainPublication(b, fixture);
+        Future<Map> inspect([Map<String, Object?> fields = const {}]) async =>
+            (await b.command({
+              'command': 'inspect-counter',
+              ...fixture,
+              ...fields,
+            })) as Map;
+        Future<void> lose(
+          String name,
+          Map<String, Object?> input,
+          Future<void> Function() during,
+        ) async {
+          a.submitted = Completer<void>();
+          final lost = a
+              .command({...input, 'pause': pause})
+              .then<void>((_) {}, onError: (Object _, StackTrace _) {});
+          await a.submitted!.future.timeout(const Duration(seconds: 40));
+          await during();
+          await a.stop();
+          await lost;
+          a = await start('counter-$name-$pause', firstPort);
+        }
+
+        final after = pause == 'after';
+        final intake = {
+          'command': 'counter',
+          ...fixture,
+          'key': Uuid().v4(),
+          if (instanceCounter) 'original': '20261103T090000Z',
+          if (instanceCounter) 'point': '20261103T110000Z',
+        };
+        await lose('intake', intake, () async {
+          if ((await inspect())['proposals'] != (after ? 1 : 0)) {
+            throw StateError('COUNTER receipt became partially visible');
+          }
+        });
+        final raced = (await Future.wait([
+          a.command(intake),
+          b.command(intake),
+        ])).cast<Map>();
+        if (raced.first['id'] == null ||
+            raced.first['id'] != raced.last['id']) {
+          throw StateError('Cross-host COUNTER receipt race did not converge');
+        }
+        final decline = {
+          ...intake,
+          'key': Uuid().v4(),
+          'proposalId': raced.first['id'],
+        };
+        await lose('decision', decline, () async {
+          final state = await inspect();
+          if ((state['status'] as List).single !=
+                  (after ? 'declined' : 'pending') ||
+              state['publication'] != fixture['publicationId']) {
+            throw StateError(
+              'Decline commit changed the publication or lost atomicity',
+            );
+          }
+        });
+        final resolution = (await b.command(decline)) as Map;
+        if (resolution['unchanged'] != after ||
+            resolution['declineDeliveryId'] == null) {
+          throw StateError('COUNTER decline receipt did not recover');
+        }
+        final delivery = {'declineId': resolution['declineDeliveryId']};
+        await lose('transport', {'command': 'work', 'counter': true}, () async {
+          await b.command({'command': 'work'});
+          final claimed = await inspect(delivery);
+          if (claimed['state'] != 'claimed' ||
+              (claimed['attempts'] as List).length != 1) {
+            throw StateError(
+              'Competing host bypassed the COUNTER decline lease',
+            );
+          }
+        });
+        await inspect({...delivery, 'expireLease': true});
+        await b.command({'command': 'work'});
+        final recovered = await inspect(delivery);
+        if (recovered['state'] != 'accepted' ||
+            recovered['instance'] != instanceCounter ||
+            jsonEncode(recovered['attempts']) !=
+                jsonEncode(['uncertain', 'accepted'])) {
+          throw StateError(
+            'COUNTER decline did not recover one fenced transport',
+          );
+        }
+        final evidence = [
+          for (final line in await File(
+            '$root/.local/scheduling-worker-counter-acceptance.jsonl',
+          ).readAsLines())
+            if ((jsonDecode(line) as Map)['key'] ==
+                resolution['declineDeliveryId'])
+              jsonDecode(line) as Map,
+        ];
+        if (evidence.length != (after ? 2 : 1) ||
+            evidence.any(
+              (row) =>
+                  row['digest'] != row['decodedDigest'] ||
+                  row['digest'] != evidence.first['digest'] ||
+                  row['mimeDigest'] != evidence.first['mimeDigest'],
+            )) {
+          throw StateError('COUNTER decline recovery changed immutable bytes');
+        }
+        if (instanceCounter && !acceptsInstance) continue;
+        final second = (await b.command({
+          ...intake,
+          'key': Uuid().v4(),
+          'point': '20261104T090000Z',
+        })) as Map;
+        final accept = {
+          ...intake,
+          'key': Uuid().v4(),
+          'proposalId': second['id'],
+          'accept': true,
+        };
+        await lose('acceptance', accept, () async {
+          final state = await inspect();
+          if (((state['status'] as List).contains('accepted')) != after ||
+              (state['publication'] != fixture['publicationId']) != after) {
+            throw StateError(
+              'Acceptance did not expose the REQUEST and decision together',
+            );
+          }
+        });
+        final accepted = (await b.command(accept)) as Map;
+        if (accepted['unchanged'] != after ||
+            accepted['publicationId'] == fixture['publicationId'] ||
+            accepted['publicationId'] == null) {
+          throw StateError(
+            'COUNTER acceptance did not recover its committed REQUEST',
+          );
+        }
+        final publication = {
+          ...fixture,
+          'publicationId': accepted['publicationId'],
+        };
+        if (!acceptsInstance) {
+          await drainPublication(b, publication);
+          continue;
+        }
+        final inspectPublication = {'command': 'inspect', ...publication};
+        await lose('request-transport', {'command': 'work'}, () async {
+          await b.command({'command': 'work'});
+          final state = (await b.command(inspectPublication)) as Map;
+          if (state['state'] != 'claimed' ||
+              (state['attempts'] as List).length != 1) {
+            throw StateError(
+              'Competing host bypassed the detached REQUEST lease',
+            );
+          }
+        });
+        await Future<void>.delayed(const Duration(seconds: 7));
+        await drainPublication(b, publication);
+        final recoveredRequest = (await b.command(inspectPublication)) as Map;
+        final requestEvidence = [
+          for (final line in await File(
+            '$root/.local/scheduling-worker-acceptance.jsonl',
+          ).readAsLines())
+            if ((jsonDecode(line) as Map)['publication'] ==
+                accepted['publicationId'])
+              jsonDecode(line) as Map,
+        ];
+        if (jsonEncode(recoveredRequest['attempts']) !=
+                jsonEncode(['uncertain', 'accepted']) ||
+            requestEvidence.length != (after ? 2 : 1) ||
+            requestEvidence.any(
+              (row) =>
+                  row['key'] != recoveredRequest['key'] ||
+                  row['digest'] != row['decodedDigest'] ||
+                  row['digest'] != requestEvidence.first['digest'] ||
+                  row['mimeDigest'] != requestEvidence.first['mimeDigest'],
+            )) {
+          throw StateError(
+            'Detached REQUEST recovery changed immutable bytes or identity',
+          );
+        }
+      }
+      stdout.writeln(
+        acceptsInstance
+            ? 'PASS: two-host occurrence COUNTER intake, decline and acceptance recover across actual commit and detached REQUEST transport loss.'
+            : instanceCounter
+            ? 'PASS: two-host single-occurrence COUNTER intake and decline recover across actual commit and transport loss.'
+            : 'PASS: two-host COUNTER intake and decision races, actual commit and transport loss, atomic accepted REQUEST and exact single-recipient decline recovery.',
+      );
+      return;
+    }
     if (args.contains('--information') ||
         informationOccurrences ||
         args.contains('--information-commands')) {
@@ -233,6 +553,134 @@ Future<void> main(List<String> args) async {
             : args.contains('--recurring')
             ? 'recurring-master'
             : 'non-recurring'} reply hosts, raced stable keys, actual loss before commit and after commit, atomic three-table recovery.',
+      );
+      return;
+    }
+    if (refresh) {
+      final fixture = (await b.command({
+        'command': 'seed',
+        'method': recurringRefresh || instanceRefresh ? 'REQUEST' : 'REPLY',
+        'plainRecurring': recurringRefresh,
+      })) as Map<String, dynamic>;
+      fixtures.add(fixture);
+      await drainPublication(b, fixture);
+      final intake = {
+        'command': 'refresh',
+        ...fixture,
+        'key': Uuid().v4(),
+        if (instanceRefresh) 'original': '20261103T090000Z',
+      };
+      final raced = (await Future.wait([a.command(intake), b.command(intake)]))
+          .cast<Map>();
+      if (raced.first['id'] != raced.last['id'] ||
+          raced.any((row) => row['count'] != 1)) {
+        throw StateError(
+          'Competing REFRESH intake did not converge on one request',
+        );
+      }
+      Future<void> lose(String name, Map<String, Object?> command) async {
+        a.submitted = Completer<void>();
+        final lost = a
+            .command(command)
+            .then<void>((_) {}, onError: (Object _, StackTrace _) {});
+        await a.submitted!.future.timeout(const Duration(seconds: 30));
+        await a.stop();
+        await lost;
+        a = await start('refresh-$name', firstPort);
+      }
+
+      for (final pause in ['before', 'after']) {
+        final next = {...intake, 'key': Uuid().v4()};
+        await lose('intake-$pause', {...next, 'pause': pause});
+        final request = (await b.command(next)) as Map;
+        final resend = {
+          ...next,
+          'requestId': request['id'],
+          'key': Uuid().v4(),
+        };
+        await lose('resend-$pause', {...resend, 'pause': pause});
+        final receipt = (await b.command(resend)) as Map;
+        if (receipt['unchanged'] != (pause == 'after')) {
+          throw StateError(
+            'REFRESH resend receipt did not recover across hosts',
+          );
+        }
+        await lose('transport-$pause', {'command': 'work', 'pause': pause});
+        final inspect = {
+          'command': 'inspect-refresh',
+          'resendId': receipt['id'],
+        };
+        final interrupted =
+            (await b.command({...inspect, 'expireLease': true})) as Map;
+        if (interrupted['state'] != 'claimed') {
+          throw StateError(
+            'REFRESH resend did not retain its interrupted lease',
+          );
+        }
+        await b.command({'command': 'work'});
+        final recovered = (await b.command(inspect)) as Map;
+        if (recovered['state'] != 'accepted' ||
+            recovered['instance'] != instanceRefresh ||
+            jsonEncode(recovered['attempts']) !=
+                jsonEncode(['uncertain', 'accepted'])) {
+          throw StateError(
+            'REFRESH resend did not recover one fenced delivery',
+          );
+        }
+      }
+      stdout.writeln(
+        'PASS: two-host REFRESH intake race, receipt and resend recovery, and fenced synthetic transport recovery.',
+      );
+      return;
+    }
+    if (args.contains('--cutoff-lifecycle')) {
+      for (final pause in ['before', 'after']) {
+        final fixture = (await b.command({
+          'command': 'seed',
+          'method': 'REQUEST',
+          'exceptionalRange': pause == 'after',
+        })) as Map<String, dynamic>;
+        fixtures.add(fixture);
+        await drainPublication(b, fixture);
+        var revision = 2;
+        var expectedPublications = 1;
+        for (final action in ['range', 'cancel', 'reopen', 'restore']) {
+          final command = {
+            'command': 'range-command',
+            ...fixture,
+            'wholeAction': action == 'cancel' || action == 'reopen'
+                ? action
+                : null,
+            'restore': action == 'restore',
+            'revision': revision,
+            'key': Uuid().v4(),
+          };
+          if (action != 'range') {
+            a.submitted = Completer<void>();
+            final lost = a
+                .command({...command, 'pause': pause})
+                .then<void>((_) {}, onError: (Object _, StackTrace _) {});
+            await a.submitted!.future.timeout(const Duration(seconds: 30));
+            await a.stop();
+            await lost;
+          }
+          final receipt = (await b.command(command)) as Map;
+          if (receipt['publications'] != ++expectedPublications ||
+              receipt['revision'] != ++revision ||
+              receipt['unchanged'] != (action != 'range' && pause == 'after')) {
+            throw StateError('Cutoff lifecycle recovery violated atomicity');
+          }
+          await drainPublication(b, {
+            ...fixture,
+            'publicationId': receipt['publicationId'],
+          });
+          if (action != 'range') {
+            a = await start('a-cutoff-$action-$pause', 18580);
+          }
+        }
+      }
+      stdout.writeln(
+        'PASS: cutoff whole-series cancel, reopening and range restoration recover on another host after actual process loss.',
       );
       return;
     }

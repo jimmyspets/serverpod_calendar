@@ -1,0 +1,16 @@
+class: CalendarCounterIngressRecord
+serverOnly: true
+table: serverpod_calendar_counter_ingress
+fields:
+  id: UuidValue?, defaultPersist=random
+  scopeKey: String
+  proposalId: UuidValue, relation(parent=serverpod_calendar_counter_proposal)
+  deliveryDigest: String
+  originDigest: String
+  receivedAt: DateTime
+indexes:
+  calendar_counter_ingress_delivery_unique:
+    fields: scopeKey, deliveryDigest
+    unique: true
+  calendar_counter_ingress_proposal_idx:
+    fields: proposalId

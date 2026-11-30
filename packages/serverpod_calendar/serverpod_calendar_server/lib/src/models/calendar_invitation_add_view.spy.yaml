@@ -1,0 +1,21 @@
+class: CalendarInvitationAddView
+immutable: true
+fields:
+  noticeId: UuidValue
+  invitationId: UuidValue
+  linkId: UuidValue
+  eventId: UuidValue
+  summary: String?
+  organizer: String
+  sourceDigest: String
+  original: CalendarEventTiming
+  sequence: int
+  stamp: DateTime
+  receivedAt: DateTime
+  resolvedAt: DateTime?
+  applied: bool
+  canApply: bool
+  eventRevision: int
+  calendarRevision: int
+  applicationRevision: int
+  invitationRevision: int

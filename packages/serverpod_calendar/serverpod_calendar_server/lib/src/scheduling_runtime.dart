@@ -5,6 +5,8 @@ import 'calendar_authorization.dart';
 import 'generated/calendar_event_timing.dart';
 import 'generated/calendar_scheduling_binding_purpose.dart';
 import 'inbound_reply_runtime.dart';
+import 'refresh_runtime.dart';
+import 'event_counter_runtime.dart';
 
 /// Trusted routing result. Neither the stored reference nor address grants access.
 final class CalendarSchedulingRoute {
@@ -20,6 +22,25 @@ final class CalendarSchedulingAuthority {
   }) : routes = List.unmodifiable(routes);
   final String organizerAddress, authorityRef;
   final List<CalendarSchedulingRoute> routes;
+}
+
+/// Generated publication-only suffix masks, independent of individual masks.
+final class CalendarSchedulingSuffixMask {
+  CalendarSchedulingSuffixMask(
+    CalendarEventTiming cutoff,
+    Iterable<CalendarEventTiming> exclusions,
+  ) : _cutoff = cutoff.toJson(),
+      _exclusions = List.unmodifiable(
+        exclusions.map((point) => point.toJson()),
+      );
+
+  final Map<String, dynamic> _cutoff;
+  final List<Map<String, dynamic>> _exclusions;
+
+  CalendarEventTiming get cutoff => CalendarEventTiming.fromJson(_cutoff);
+  List<CalendarEventTiming> get exclusions => List.unmodifiable(
+    _exclusions.map(CalendarEventTiming.fromJson),
+  );
 }
 
 /// Dedicated execution context; background work never fabricates a login.
@@ -39,6 +60,7 @@ final class CalendarSchedulingPolicyContext {
     this.recipient,
     this.publishedRequest,
     this.exactNativeMatch,
+    this.suffixMask,
     Iterable<CalendarEventTiming> publicationExclusions = const [],
   }) : publicationExclusions = List.unmodifiable(publicationExclusions);
   final CalendarSchedulingBindingPurpose purpose;
@@ -71,6 +93,7 @@ final class CalendarSchedulingPolicyContext {
   /// Module-created exclusions in the last complete published REQUEST. These
   /// are publication state, never canonical recurrence exclusions or authority.
   final List<CalendarEventTiming> publicationExclusions;
+  final CalendarSchedulingSuffixMask? suffixMask;
 }
 
 abstract interface class CalendarSchedulingHost {
@@ -195,10 +218,16 @@ final class CalendarSchedulingRuntime {
     required this.host,
     required this.transport,
     this.replies,
+    this.refresh,
+    this.counters,
+    this.addTransport,
     CalendarSchedulingOptions? options,
   }) : options = options ?? CalendarSchedulingOptions();
   final CalendarSchedulingHost host;
   final CalendarSchedulingTransport transport;
   final CalendarSchedulingOptions options;
   final CalendarSchedulingReplyRuntime? replies;
+  final CalendarRefreshHost? refresh;
+  final CalendarEventCounterRuntime? counters;
+  final CalendarSchedulingTransport? addTransport;
 }
