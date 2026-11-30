@@ -60,6 +60,11 @@ final class DemoInvitationHost implements CalendarInvitationHost {
       final organizerId = organizer == null ? null : demoOrganizerId(organizer);
       final scope = record?.scopeKey ?? resend?.scopeKey;
       final payload = resend?.instancePayload ?? publication?.payload;
+      final timingPublication =
+          record != null &&
+          publication != null &&
+          (jsonDecode(publication.snapshot) as Map)['kind'] ==
+              CalendarSchedulingPublicationKind.occurrenceTimingUpdate.name;
       if (publication != null &&
           organizerId != null &&
           scope == 'demo:user:$organizerId' &&
@@ -72,7 +77,7 @@ final class DemoInvitationHost implements CalendarInvitationHost {
               resend.payloadDigest == publication.payloadDigest) &&
           publication.protocolUid == message.uid &&
           message.events.single.isOverride ==
-              (resend?.instancePayload != null) &&
+              (resend?.instancePayload != null || timingPublication) &&
           (resend?.instancePayload == null
               ? resend?.instancePayloadDigest == null
               : resend!.instancePayloadDigest ==

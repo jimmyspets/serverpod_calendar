@@ -14,6 +14,11 @@ Checked items describe only the stated implemented slice or explicitly selected 
 
 ## Current delivery position
 
+The maintainer paused hosted Repository checks on 2026-11-30 while
+roadmap implementation continues. Local validation remains active.
+Full hosted readiness gates are deferred during the pause.
+[Repository CI status](continuous-integration.md)
+
 **Baseline reviewed 2026-11-28.** Main includes Flutter 3.50.1/Dart 3.14.0 and
 Serverpod 4.1.2. The upgrade PR's hosted inspection and runtime jobs passed
 with the maintainer-approved feed-test exception. The run records PR head
@@ -59,6 +64,18 @@ full hosted check is tracked below.
 [ADR 0197 single-occurrence REFRESH](adr/0197-single-occurrence-event-refresh.md)
 implements recovery of one retained detached component.
 [Local validation](single-occurrence-refresh.md#validation) passed.
+[ADR 0198 single-occurrence COUNTER](adr/0198-single-occurrence-event-counter.md)
+implements timing proposals and correlated declines for a known detached
+occurrence. [Local validation](single-occurrence-counterproposals.md#validation)
+passed.
+[ADR 0199 detached timing REQUEST projection](adr/0199-detached-counter-timing-projection.md)
+implements the [pure projection](detached-counter-timing-projection.md)
+required for a later durable acceptance action.
+[ADR 0200 durable occurrence COUNTER acceptance](adr/0200-accept-occurrence-counterproposal.md)
+implements an [atomic timing change and detached invitation](occurrence-counter-acceptance.md)
+for the published roster.
+[Proposed ADR 0201](adr/0201-bounded-occurrence-reply-projection.md)
+defines a pure REPLY projection for a proved finite recurring suffix.
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -1203,3 +1220,44 @@ in an adopted ordinary series.
 - [x] Implement both directions, exact detached-component selection and immutable retries, and validate compatibility with master recovery.
 - [x] Validate fresh and populated migrations, synthetic loopback, two-host process loss and connected Flutter. See the [validation record](single-occurrence-refresh.md#validation).
 - [ ] Verify full exact-head hosted inspection and runtime.
+
+## Single-occurrence VEVENT COUNTER and explicit decline
+
+[Accepted ADR 0198](adr/0198-single-occurrence-event-counter.md) covers
+an explicit attendee timing proposal, private organizer review and
+explicit decline for one known published detached original.
+
+- [x] Obtain explicit agreement on source scope, typed version proof, decline and nullable private storage.
+- [x] Implement and validate exact attendee origination, verified organizer review and decline, and private correlated receipt.
+- [x] Validate fresh and populated migrations, two-host process loss, generated clients and connected Flutter. See the [validation record](single-occurrence-counterproposals.md#validation).
+- [ ] Verify full exact-head hosted inspection and runtime.
+
+## Pure detached timing REQUEST projection
+
+[Accepted ADR 0199](adr/0199-detached-counter-timing-projection.md) covers
+one newer detached REQUEST and its corresponding complete REQUEST
+projection for an existing ordinary published original.
+
+- [x] Obtain explicit agreement on eligible source, timing and supplied version validation, and complete projection evidence.
+- [x] Implement and validate the pure bounded projection on VM and Chrome. See the [validation record](detached-counter-timing-projection.md#validation).
+- [x] Draft the separate [durable organizer acceptance design](adr/0200-accept-occurrence-counterproposal.md).
+
+## Accept one occurrence timing counterproposal and notify
+
+[Accepted ADR 0200](adr/0200-accept-occurrence-counterproposal.md) covers
+an explicit native timing change, detached REQUEST for the fixed roster,
+and subsequent explicit full REQUEST absorption.
+
+- [x] Obtain explicit agreement on scope, new checkpoint, exact host authorization and absorption.
+- [x] Implement atomic proposal acceptance, native change and durable delivery.
+- [x] Validate [synthetic loopback with explicit recipient Apply, recovery, and full REQUEST absorption](occurrence-counter-acceptance.md#validation).
+
+## Pure recurring occurrence REPLY batch
+
+[Proposed ADR 0201](adr/0201-bounded-occurrence-reply-projection.md)
+covers an explicitly bounded finite suffix and a single REPLY with one
+component for each exact original and its controlling invitation version.
+
+- [ ] Obtain explicit agreement on the finite-suffix proof and component profile.
+- [ ] Implement and validate the pure projection on VM and Chrome.
+- [ ] Review authorized durable intake, delivery and per-original state separately.

@@ -72,7 +72,9 @@ String composeSyntheticInvitationResponseMime(
     final event = message.events.single;
     final zone = counter ? event.startTime?.zoneId : event.originalTime?.zoneId;
     if (event.isThisAndFuture ||
-        counter && event.isOverride ||
+        counter &&
+            event.isOverride &&
+            event.originalTime?.zoneId != event.startTime?.zoneId ||
         counter && event.recurrence != null ||
         message.timeZones.length != (zone == null ? 0 : 1) ||
         zone != null && !message.timeZones.containsKey(zone)) {
@@ -124,6 +126,7 @@ String composeSyntheticInvitationResponseMime(
                           'DTSTART',
                           'DTEND',
                           'DURATION',
+                          'RECURRENCE-ID',
                           'SUMMARY',
                           'ORGANIZER',
                           'ATTENDEE',
@@ -149,7 +152,7 @@ String composeSyntheticInvitationResponseMime(
               field.parameters.any(
                 (p) => (counter
                     ? switch (field.canonicalName) {
-                        'DTSTART' || 'DTEND' => !{
+                        'DTSTART' || 'DTEND' || 'RECURRENCE-ID' => !{
                           'VALUE',
                           'TZID',
                         }.contains(p.canonicalName),

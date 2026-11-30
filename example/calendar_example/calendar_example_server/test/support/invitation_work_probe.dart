@@ -434,6 +434,7 @@ Future<void> main(List<String> args) async {
     'calendar_example_test_attendee_counter',
     'calendar_example_test_recurring_refresh',
     'calendar_example_test_single_refresh',
+    'calendar_example_test_single_counter',
   }.contains(database)) {
     throw StateError('Synthetic test storage required');
   }
@@ -696,7 +697,8 @@ Future<void> main(List<String> args) async {
               'BEGIN:VEVENT',
               'UID:invitation:$caseId',
               'DTSTAMP:20260101T000000Z',
-              'SEQUENCE:0',
+              'SEQUENCE:${input['instance'] == true ? 2 : 0}',
+              if (input['instance'] == true) 'RECURRENCE-ID:20300103T090000Z',
               'ORGANIZER:mailto:organizer@example.invalid',
               'ATTENDEE:${host.recipient.calendarAddress}',
               'END:VEVENT',

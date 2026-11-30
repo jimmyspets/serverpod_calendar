@@ -33,6 +33,7 @@ abstract class CalendarCounterProposalRecord
     required this.sourceDigest,
     this.sourceSequence,
     required this.sourceStamp,
+    this.originalStart,
     required this.timing,
     required this.receivedAt,
     required this.expiresAt,
@@ -60,6 +61,7 @@ abstract class CalendarCounterProposalRecord
     required String sourceDigest,
     int? sourceSequence,
     required DateTime sourceStamp,
+    _ieswiaty.CalendarEventTiming? originalStart,
     required _ieswiaty.CalendarEventTiming timing,
     required DateTime receivedAt,
     required DateTime expiresAt,
@@ -97,6 +99,11 @@ abstract class CalendarCounterProposalRecord
       sourceStamp: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['sourceStamp'],
       ),
+      originalStart: jsonSerialization['originalStart'] == null
+          ? null
+          : _ix00hwbf.Protocol().deserialize<_ieswiaty.CalendarEventTiming>(
+              jsonSerialization['originalStart'],
+            ),
       timing: _ix00hwbf.Protocol().deserialize<_ieswiaty.CalendarEventTiming>(
         jsonSerialization['timing'],
       ),
@@ -163,6 +170,8 @@ abstract class CalendarCounterProposalRecord
 
   DateTime sourceStamp;
 
+  _ieswiaty.CalendarEventTiming? originalStart;
+
   _ieswiaty.CalendarEventTiming timing;
 
   DateTime receivedAt;
@@ -205,6 +214,8 @@ abstract class CalendarCounterProposalRecord
     String? sourceDigest,
     int? sourceSequence,
     DateTime? sourceStamp,
+    _ieswiaty.CalendarEventTiming? originalStart =
+        const _UndefinedCalendarCounterProposalRecord$originalStart(),
     _ieswiaty.CalendarEventTiming? timing,
     DateTime? receivedAt,
     DateTime? expiresAt,
@@ -233,6 +244,7 @@ abstract class CalendarCounterProposalRecord
       'sourceDigest': sourceDigest,
       if (sourceSequence != null) 'sourceSequence': sourceSequence,
       'sourceStamp': sourceStamp.toJson(),
+      if (originalStart != null) 'originalStart': originalStart?.toJson(),
       'timing': timing.toJson(),
       'receivedAt': receivedAt.toJson(),
       'expiresAt': expiresAt.toJson(),
@@ -285,6 +297,12 @@ abstract class CalendarCounterProposalRecord
 
 class _Undefined {}
 
+class _UndefinedCalendarCounterProposalRecord$originalStart
+    extends _is.UndefinedSentinel
+    implements _ieswiaty.CalendarEventTiming {
+  const _UndefinedCalendarCounterProposalRecord$originalStart();
+}
+
 class _CalendarCounterProposalRecordImpl extends CalendarCounterProposalRecord {
   _CalendarCounterProposalRecordImpl({
     _is.UuidValue? id,
@@ -298,6 +316,7 @@ class _CalendarCounterProposalRecordImpl extends CalendarCounterProposalRecord {
     required String sourceDigest,
     int? sourceSequence,
     required DateTime sourceStamp,
+    _ieswiaty.CalendarEventTiming? originalStart,
     required _ieswiaty.CalendarEventTiming timing,
     required DateTime receivedAt,
     required DateTime expiresAt,
@@ -322,6 +341,7 @@ class _CalendarCounterProposalRecordImpl extends CalendarCounterProposalRecord {
          sourceDigest: sourceDigest,
          sourceSequence: sourceSequence,
          sourceStamp: sourceStamp,
+         originalStart: originalStart,
          timing: timing,
          receivedAt: receivedAt,
          expiresAt: expiresAt,
@@ -352,6 +372,8 @@ class _CalendarCounterProposalRecordImpl extends CalendarCounterProposalRecord {
     String? sourceDigest,
     Object? sourceSequence = _Undefined,
     DateTime? sourceStamp,
+    _ieswiaty.CalendarEventTiming? originalStart =
+        const _UndefinedCalendarCounterProposalRecord$originalStart(),
     _ieswiaty.CalendarEventTiming? timing,
     DateTime? receivedAt,
     DateTime? expiresAt,
@@ -379,6 +401,9 @@ class _CalendarCounterProposalRecordImpl extends CalendarCounterProposalRecord {
           ? sourceSequence
           : this.sourceSequence,
       sourceStamp: sourceStamp ?? this.sourceStamp,
+      originalStart: originalStart is _is.UndefinedSentinel
+          ? this.originalStart?.copyWith()
+          : originalStart,
       timing: timing ?? this.timing.copyWith(),
       receivedAt: receivedAt ?? this.receivedAt,
       expiresAt: expiresAt ?? this.expiresAt,
@@ -469,6 +494,12 @@ class CalendarCounterProposalRecordUpdateTable
         table.sourceStamp,
         value,
       );
+
+  _is.ColumnValue<_ieswiaty.CalendarEventTiming, _ieswiaty.CalendarEventTiming>
+  originalStart(_ieswiaty.CalendarEventTiming? value) => _is.ColumnValue(
+    table.originalStart,
+    value,
+  );
 
   _is.ColumnValue<_ieswiaty.CalendarEventTiming, _ieswiaty.CalendarEventTiming>
   timing(_ieswiaty.CalendarEventTiming value) => _is.ColumnValue(
@@ -593,6 +624,10 @@ class CalendarCounterProposalRecordTable extends _is.Table<_is.UuidValue?> {
       'sourceStamp',
       this,
     );
+    originalStart = _is.ColumnSerializable<_ieswiaty.CalendarEventTiming>(
+      'originalStart',
+      this,
+    );
     timing = _is.ColumnSerializable<_ieswiaty.CalendarEventTiming>(
       'timing',
       this,
@@ -667,6 +702,9 @@ class CalendarCounterProposalRecordTable extends _is.Table<_is.UuidValue?> {
 
   late final _is.ColumnDateTime sourceStamp;
 
+  late final _is.ColumnSerializable<_ieswiaty.CalendarEventTiming>
+  originalStart;
+
   late final _is.ColumnSerializable<_ieswiaty.CalendarEventTiming> timing;
 
   late final _is.ColumnDateTime receivedAt;
@@ -705,6 +743,7 @@ class CalendarCounterProposalRecordTable extends _is.Table<_is.UuidValue?> {
     sourceDigest,
     sourceSequence,
     sourceStamp,
+    originalStart,
     timing,
     receivedAt,
     expiresAt,

@@ -85,12 +85,14 @@ String composeSyntheticSchedulingMime(
     ).eventMessage!;
     if (declineCounter) {
       if (message.method != IcalendarSchedulingMethod.declineCounter ||
-          message.events.length != 1 ||
-          message.timeZones.isNotEmpty) {
+          message.events.length != 1) {
         _fail(SyntheticSchedulingMimeError.profile);
       }
       final event = message.events.single;
-      if (event.isOverride ||
+      final zone = event.originalTime?.zoneId;
+      if (event.isThisAndFuture ||
+          message.timeZones.length != (zone == null ? 0 : 1) ||
+          zone != null && !message.timeZones.containsKey(zone) ||
           event.participants.attendees.singleOrNull?.address !=
               submission.recipient.address ||
           event.source.entries.any(
@@ -102,8 +104,13 @@ String composeSyntheticSchedulingMime(
                   'SEQUENCE',
                   'ORGANIZER',
                   'ATTENDEE',
+                  'RECURRENCE-ID',
                 }.contains(field.canonicalName) ||
-                field.parameters.isNotEmpty,
+                (field.canonicalName == 'RECURRENCE-ID'
+                    ? field.parameters.any(
+                        (p) => !{'VALUE', 'TZID'}.contains(p.canonicalName),
+                      )
+                    : field.parameters.isNotEmpty),
           )) {
         _fail(SyntheticSchedulingMimeError.profile);
       }

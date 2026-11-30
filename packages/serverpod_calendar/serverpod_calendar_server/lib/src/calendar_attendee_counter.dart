@@ -1,6 +1,24 @@
 part of 'calendar_module.dart';
 
 extension CalendarAttendeeCounterOperations on CalendarService {
+  void _acProfile(CalendarInvitationRecord entry) => _arProfile(
+    entry,
+    allowRecurring: entry.originalStart != null,
+    allowInstance: true,
+  );
+
+  IcalendarSchedulingMessage _acSource(
+    CalendarInvitationSourceRecord source,
+    CalendarInvitationRecord entry,
+    CalendarInvitationRecipient recipient,
+  ) => _arSource(
+    source,
+    entry,
+    recipient,
+    allowRecurring: entry.originalStart != null,
+    allowInstance: true,
+  );
+
   CalendarAttendeeCounterRuntime get _acRuntime =>
       _invitations.attendeeCounter ??
       (throw _failure(CalendarFailureCode.unavailable));
@@ -52,7 +70,7 @@ extension CalendarAttendeeCounterOperations on CalendarService {
     sourceId: source?.id,
     sourceRevision: revision,
     sourceDigest: source?.digest,
-    sourceMessage: source == null ? null : _arSource(source, entry, recipient),
+    sourceMessage: source == null ? null : _acSource(source, entry, recipient),
     outgoingMessage: outgoing,
     payloadDigest: payloadDigest,
     authority: authority,
@@ -86,6 +104,19 @@ extension CalendarAttendeeCounterOperations on CalendarService {
     if (summary == null) throw _failure(CalendarFailureCode.validation);
     final writer = EventComponentWriter();
     final span = writer.span(timing);
+    final original = _counterOriginalProperty(source);
+    final event = IcalendarSyntaxComponent('VEVENT', [
+      writer.text('UID', basis.uid),
+      writer.property('DTSTAMP', writer.utc(stamp)),
+      writer.property('ORGANIZER', authority.organizer.address),
+      writer.property('ATTENDEE', authority.attendeeAddress),
+      if (source.sequence != null)
+        writer.property('SEQUENCE', source.sequence.toString()),
+      ?original,
+      summary,
+      ...span,
+      if (comment != null) writer.text('COMMENT', comment),
+    ]);
     final document = IcalendarSyntaxDocument([
       IcalendarSyntaxComponent('VCALENDAR', [
         writer.property('VERSION', '2.0'),
@@ -94,25 +125,22 @@ extension CalendarAttendeeCounterOperations on CalendarService {
           '-//Serverpod Calendar//Attendee Counter//EN',
         ),
         writer.property('METHOD', 'COUNTER'),
-        for (final zone in writer.zones) createIcalendarTimeZone(zone),
-        IcalendarSyntaxComponent('VEVENT', [
-          writer.text('UID', basis.uid),
-          writer.property('DTSTAMP', writer.utc(stamp)),
-          writer.property('ORGANIZER', authority.organizer.address),
-          writer.property('ATTENDEE', authority.attendeeAddress),
-          if (source.sequence != null)
-            writer.property('SEQUENCE', source.sequence.toString()),
-          summary,
-          ...span,
-          if (comment != null) writer.text('COMMENT', comment),
-        ]),
+        if (original == null)
+          for (final zone in writer.zones) createIcalendarTimeZone(zone)
+        else
+          ..._refreshZones(basis, event),
+        event,
       ]),
     ]);
     final bytes = serializeIcalendarSyntax(
       document,
       limits: const IcalendarSyntaxLimits(maxBytes: _counterMaxBytes),
     );
-    _counterParse(bytes, IcalendarSchedulingMethod.counter);
+    _counterParse(
+      bytes,
+      IcalendarSchedulingMethod.counter,
+      allowInstance: original != null,
+    );
     return utf8.decode(bytes);
   });
 
@@ -130,7 +158,7 @@ extension CalendarAttendeeCounterOperations on CalendarService {
     CalendarInvitationRecord entry,
     CalendarInvitationRecipient recipient,
   ) {
-    final basis = _arSource(source, entry, recipient);
+    final basis = _acSource(source, entry, recipient);
     final authority = _irAuthority(_acStoredAuthority(row), recipient, basis);
     if (row.scopeKey != recipient.scopeKey ||
         row.recipientKey != recipient.key ||
@@ -151,6 +179,7 @@ extension CalendarAttendeeCounterOperations on CalendarService {
     return _counterParse(
       utf8.encode(row.payload),
       IcalendarSchedulingMethod.counter,
+      allowInstance: entry.originalStart != null,
     );
   }
 
@@ -181,7 +210,7 @@ extension CalendarAttendeeCounterOperations on CalendarService {
   Future<CalendarAttendeeCounterReview> attendeeCounters(UuidValue id) =>
       _invNative((actor, recipient, tx) async {
         final entry = await _invEntry(id, recipient, tx);
-        _arProfile(entry);
+        _acProfile(entry);
         await _irSourceRead(actor, recipient, entry, null, tx);
         final currentId = entry.kind == CalendarInvitationSourceKind.request
             ? entry.currentSourceId
@@ -231,7 +260,9 @@ extension CalendarAttendeeCounterOperations on CalendarService {
         }
         return CalendarAttendeeCounterReview(
           canPropose:
-              current != null && !rows.any((row) => _acHolds(row, entry, now)),
+              current != null &&
+              !rows.any((row) => _acHolds(row, entry, now)) &&
+              await _arCurrentEligible(entry, recipient, tx),
           proposals: views,
         );
       });
@@ -241,7 +272,7 @@ extension CalendarAttendeeCounterOperations on CalendarService {
     UuidValue proposalId,
   ) => _invNative((actor, recipient, tx) async {
     final entry = await _invEntry(id, recipient, tx);
-    _arProfile(entry);
+    _acProfile(entry);
     await _irSourceRead(actor, recipient, entry, null, tx);
     final row = await CalendarAttendeeCounterRecord.db.findById(
       _session,
@@ -282,7 +313,12 @@ extension CalendarAttendeeCounterOperations on CalendarService {
     final decline = await _acStoredDecline(row, tx);
     final declineMessage = decline == null
         ? null
-        : _acParseDecline(decline.payload, row, outgoing.uid);
+        : _acParseDecline(
+            decline.payload,
+            row,
+            outgoing.uid,
+            entry.originalStart,
+          );
     if (declineMessage?.events.single.stamp != decline?.stamp) {
       throw _failure(CalendarFailureCode.unavailable);
     }
@@ -313,7 +349,7 @@ extension CalendarAttendeeCounterOperations on CalendarService {
     final command = input.copyWith(timing: input.timing.copyWith());
     return _invNative((actor, recipient, tx) async {
       final entry = await _invEntry(command.invitationId, recipient, tx);
-      _arProfile(entry);
+      _acProfile(entry);
       await _irSourceRead(actor, recipient, entry, null, tx);
       await _acAuthorize(
         await _acContext(
@@ -362,7 +398,10 @@ extension CalendarAttendeeCounterOperations on CalendarService {
         retry: prior != null,
         phase: CalendarAuthorizationPhase.preliminaryWrite,
       );
-      final basis = _arSource(source, entry, recipient);
+      if (prior == null && !await _arCurrentEligible(entry, recipient, tx)) {
+        throw _failure(CalendarFailureCode.dependencyConflict);
+      }
+      final basis = _acSource(source, entry, recipient);
       final initial = await _acContext(
         CalendarAttendeeCounterOperation.send,
         entry,

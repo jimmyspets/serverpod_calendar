@@ -369,7 +369,8 @@ class _InvitationScreenState extends State<InvitationScreen> {
                                 : 'Request current occurrence invitation',
                           ),
                         ),
-                      if (!entry.recurring && entry.originalStart == null)
+                      if (!entry.recurring ||
+                          entry.originalStart != null && !entry.isThisAndFuture)
                         TextButton(
                           key: ValueKey('invitation-counter-${entry.id}'),
                           onPressed: _busy

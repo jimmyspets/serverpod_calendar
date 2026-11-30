@@ -13,6 +13,7 @@ fields:
   sourceDigest: String
   sourceSequence: int?
   sourceStamp: DateTime
+  originalStart: CalendarEventTiming?
   timing: CalendarEventTiming
   receivedAt: DateTime
   expiresAt: DateTime

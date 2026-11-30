@@ -1314,12 +1314,73 @@ $preserved$;
     print("PASS: Single occurrence REFRESH nullable fields match fresh and populated upgrade schemas and preserve master review and resend rows.")
 
 
+def verify_instance_counter_upgrade(database):
+    verify_instance_refresh_upgrade(database)
+    current = SERVER / "migrations/20261129191033955-single-occurrence-counter"
+    sql(database, """
+INSERT INTO serverpod_calendar_counter_proposal
+(id,"scopeKey","meetingId","publicationId",generation,"attendeeAddress","originReference",
+ source,"sourceDigest","sourceStamp",timing,"receivedAt","expiresAt")
+VALUES ('19800000-0000-4000-8000-000000000001','add-upgrade',
+ '19500000-0000-4000-8000-000000000003','19500000-0000-4000-8000-000000000004',
+ 1,'mailto:attendee@example.invalid','fixture','fixture counter',repeat('4',64),
+ '2026-11-29','{"kind":"date","start":{"year":2030,"month":1,"day":1}}',
+ '2026-11-29','2026-12-06');
+CREATE TABLE before_instance_counter AS SELECT to_jsonb(p) AS proposal
+FROM serverpod_calendar_counter_proposal p;
+""")
+    sql(database, (current / "migration.sql").read_text(encoding="utf-8"))
+    check = """
+DO $instance_counter$
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+     WHERE table_schema='public' AND is_nullable='YES'
+       AND table_name='serverpod_calendar_counter_proposal'
+       AND column_name='originalStart' AND data_type='json')
+ THEN RAISE EXCEPTION 'Single occurrence COUNTER original differs'; END IF;
+END;
+$instance_counter$;
+"""
+    sql(database, check)
+    sql(database, """
+DO $preserved$
+BEGIN
+ IF (SELECT count(*) FROM serverpod_calendar_counter_proposal) <> 1 OR
+    (SELECT to_jsonb(p)-'originalStart' FROM serverpod_calendar_counter_proposal p)
+      IS DISTINCT FROM (SELECT proposal FROM before_instance_counter) OR
+    EXISTS (SELECT 1 FROM serverpod_calendar_counter_proposal WHERE "originalStart" IS NOT NULL)
+ THEN RAISE EXCEPTION 'Single occurrence COUNTER upgrade altered scalar history'; END IF;
+END;
+$preserved$;
+""")
+    fresh = f"{database}_instance_counter_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_instance_counter_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (current / "definition.sql").read_text(encoding="utf-8"))
+        sql(fresh, check)
+        sql(fresh, """
+DO $empty$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_counter_proposal)
+ THEN RAISE EXCEPTION 'Fresh single occurrence COUNTER inventory is populated'; END IF;
+END;
+$empty$;
+""")
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: Single occurrence COUNTER fresh and populated upgrade schemas preserve scalar proposals and use one nullable typed original.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--instance-counter-upgrade-only" in __import__("sys").argv:
+            verify_instance_counter_upgrade(database)
+            return
         if "--instance-refresh-upgrade-only" in __import__("sys").argv:
             verify_instance_refresh_upgrade(database)
             return

@@ -151,6 +151,7 @@ by the original attendee. The example correlates the decline through
 trusted persisted delivery metadata. External scheduling-client
 and real-provider evidence remain pending.
 [Attendee counterproposal profile and evidence](attendee-event-counterproposals.md)
+[Single-occurrence counterproposal profile and evidence](single-occurrence-counterproposals.md)
 
 Validate iTIP/iMIP methods independently from feeds with protocol fixtures, host Flutter scheduling journeys and trusted test mail adapters. Choose external scheduling client/account targets separately; the feed target list does not automatically require every listed client to implement all scheduling methods or task assignment. Record invitation/reply/update/cancellation and recurring-instance directions/results for selected targets, plus server tests for all supported methods. Include spoof/stale/duplicate messages, MIME variants/mismatches, provider retries and crash recovery.
 

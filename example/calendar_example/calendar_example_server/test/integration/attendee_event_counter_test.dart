@@ -146,6 +146,8 @@ void main() {
       String key = 'decline',
       int sequence = 0,
       String origin = 'trusted-correlation',
+      String? recurrenceId,
+      String? zone,
     }) => CalendarModule.receiveAttendeeDecline(
       session,
       CalendarAttendeeDeclineDelivery(
@@ -158,10 +160,21 @@ void main() {
               'VERSION:2.0',
               'PRODID:-//Synthetic decline//EN',
               'METHOD:DECLINECOUNTER',
+              if (zone != null)
+                utf8
+                    .decode(
+                      serializeIcalendarSyntax(
+                        IcalendarSyntaxDocument([
+                          createIcalendarTimeZone(zone),
+                        ]),
+                      ),
+                    )
+                    .trimRight(),
               'BEGIN:VEVENT',
               'UID:meeting',
               'DTSTAMP:20260101T000000Z',
               'SEQUENCE:$sequence',
+              ?recurrenceId,
               'ORGANIZER:mailto:organizer@example.invalid',
               'ATTENDEE:mailto:alice@example.invalid',
               'END:VEVENT',
@@ -204,6 +217,111 @@ void main() {
       );
       service = CalendarModule.service(session);
     });
+
+    for (final profile in ['DATE', 'UTC', 'Europe/Stockholm']) {
+      test(
+        'detached $profile proposal and correlated decline preserve the original',
+        () async {
+          final date = profile == 'DATE';
+          final zone = profile == 'Europe/Stockholm' ? profile : null;
+          final int? version = date ? null : 0;
+          String rid(int day) => date
+              ? 'RECURRENCE-ID;VALUE=DATE:2030010$day'
+              : zone == null
+              ? 'RECURRENCE-ID:2030010${day}T090000Z'
+              : 'RECURRENCE-ID;TZID=$zone:2030010${day}T090000';
+          final master = await CalendarModule.receiveSchedulingInvitation(
+            session,
+            invitationDelivery(
+              key: 'master',
+              bytes: invitationBytes(
+                zone: zone,
+                date: date,
+                sequence: 1,
+                extra: ['RRULE:FREQ=DAILY;COUNT=3'],
+              ),
+            ),
+          );
+          final instance = await CalendarModule.receiveSchedulingInvitation(
+            session,
+            invitationDelivery(
+              key: 'detached',
+              bytes: invitationBytes(
+                zone: zone,
+                date: date,
+                sequence: version,
+                extra: [rid(2)],
+              ),
+            ),
+          );
+          expect(
+            (await service.attendeeCounters(instance.entryId)).canPropose,
+            isFalse,
+          );
+          final calendar = (await service.create(createInput()))!;
+          final link = await service.adoptInvitation(
+            CalendarInvitationAdoptionRequest(
+              invitationId: master.entryId,
+              expectedRevision: master.entryRevision,
+              sourceId: master.sourceId,
+              calendarId: calendar.calendarId,
+              expectedCalendarRevision: calendar.revision,
+            ),
+          );
+          final input = command(instance, date: date, zone: zone);
+          final proposal = await service.proposeAttendeeCounter(input);
+          expect(proposal.sourceSequence, version);
+          await work();
+          final submission = transport.submissions.single;
+          final outgoing = parseIcalendarSchedulingMessage(
+            utf8.encode(submission.payload),
+          );
+          expect(outgoing.events.single.sequence, version);
+          expect(outgoing.events.single.isOverride, isTrue);
+          expect(outgoing.timeZones.keys, zone == null ? isEmpty : [zone]);
+          expect(submission.payload, contains(rid(2)));
+          expect(
+            composeSyntheticInvitationResponseMime(
+              submission,
+              requireProtection: false,
+              counter: true,
+            ),
+            contains('method=COUNTER'),
+          );
+          host.correlated = proposal.proposalId;
+          await expectLater(
+            decline(recurrenceId: rid(3), zone: zone),
+            failure(CalendarFailureCode.validation),
+          );
+          expect(
+            await decline(recurrenceId: rid(2), zone: zone),
+            proposal.proposalId,
+          );
+          expect(
+            await decline(recurrenceId: rid(2), zone: zone),
+            proposal.proposalId,
+          );
+          expect(
+            (await service.attendeeCounters(instance.entryId))
+                .proposals
+                .single
+                .declinedAt,
+            isNotNull,
+          );
+          expect(
+            (await service.getInvitation(instance.entryId)).revision,
+            instance.entryRevision,
+          );
+          expect(
+            (await service.getEvent(
+              link.eventId,
+              CalendarEventFieldGroup.values,
+            )).revision,
+            link.eventRevision,
+          );
+        },
+      );
+    }
 
     test('sole proposal, exact authorized retries and decline keep invitation state independent', () async {
       final request = await receive();

@@ -344,10 +344,14 @@ final class _SchedulingCheckpoint {
     this.cutoffPredecessor,
     this.suffixExclusions,
     this.cutoffRequest,
+    this.counterProposalId,
+    this.counterProposalDigest,
   });
   final CalendarSchedulingPublicationRecord? cutoffPredecessor;
   final List<CalendarEventTiming>? suffixExclusions;
   final CalendarEventPolicySnapshot? cutoffRequest;
+  final UuidValue? counterProposalId;
+  final String? counterProposalDigest;
   final ExceptionalRangeProof? exceptionalRangeProof;
   final Map<String, dynamic>? exceptionalFrozen;
   final _SchedulingRangeControl? rangeControl;
@@ -397,6 +401,12 @@ _SchedulingCheckpoint _schedulingReadCheckpoint(
           p,
           sharedWorkBudget ??
               RecurrenceWorkBudget(maxWork: eventMaxCandidateWork),
+        );
+      case 10:
+        return _schedulingReadV10(
+          p,
+          header,
+          sharedWorkBudget: sharedWorkBudget,
         );
     }
     if (p.payload.length > _schedulingCheckpointBytes ||

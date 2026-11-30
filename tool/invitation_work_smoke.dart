@@ -98,7 +98,9 @@ Future<void> main(List<String> args) async {
       args.contains('--attendee-refresh') ||
       recurringRefresh ||
       instanceRefresh;
-  final attendeeCounter = args.contains('--attendee-counter');
+  final instanceCounter = args.contains('--instance-counter');
+  final attendeeCounter =
+      args.contains('--attendee-counter') || instanceCounter;
   final recurringResponses = args.contains('--recurring-responses');
   _recurringResponseMode = recurringResponses;
   final bundles = args.contains('--bundles');
@@ -135,6 +137,7 @@ Future<void> main(List<String> args) async {
       knownAdd ||
       recurringRefresh ||
       instanceRefresh ||
+      instanceCounter ||
       bundles ||
       recurringResponses ||
       bundleResponses ||
@@ -178,6 +181,39 @@ Future<void> main(List<String> args) async {
     final id = const cal.Uuid().v4obj().toString();
     cases.add(id);
     return id;
+  }
+
+  Future<Map> receiveProposalSource(
+    _Probe probe,
+    String id,
+    String key, {
+    required bool detached,
+  }) async {
+    if (detached) {
+      final master = await probe.command({
+        'command': 'receive',
+        'caseId': id,
+        'key': '$key-master',
+      }) as Map;
+      final parent = await probe.command({'command': 'calendar', 'caseId': id});
+      await probe.command({
+        'command': 'adopt',
+        'caseId': id,
+        'request': {
+          'invitationId': master['entryId'],
+          'sourceId': master['sourceId'],
+          'expectedRevision': master['entryRevision'],
+          'calendarId': parent,
+          'expectedCalendarRevision': 1,
+        },
+      });
+    }
+    return await probe.command({
+      'command': 'receive',
+      'caseId': id,
+      'key': key,
+      if (detached) ...{'instance': true, 'restore': true, 'sequence': 2},
+    }) as Map;
   }
 
   try {
@@ -313,11 +349,12 @@ Future<void> main(List<String> args) async {
         final id = nextCase();
         Future<dynamic> run(_Probe process, String name) =>
             process.command({'command': name, 'caseId': id});
-        final incoming = await b.command({
-          'command': 'receive',
-          'caseId': id,
-          'key': 'counter',
-        }) as Map;
+        final incoming = await receiveProposalSource(
+          b,
+          id,
+          'counter',
+          detached: instanceCounter,
+        );
         final request = cal.CalendarAttendeeCounterCommand(
           invitationId: cal.UuidValue.fromString(incoming['entryId'] as String),
           expectedInvitationRevision: incoming['entryRevision'] as int,
@@ -354,6 +391,7 @@ Future<void> main(List<String> args) async {
           'command': 'attendee-decline',
           'caseId': id,
           'proposalId': first?['proposalId'],
+          if (instanceCounter) 'instance': true,
         };
         final packet = duringCommit
             ? input
@@ -415,8 +453,8 @@ Future<void> main(List<String> args) async {
           row['declined'] == true &&
               row['state'] == 'accepted' &&
               row['attempts'] == (duringCommit || duringDecline ? 1 : 2) &&
-              state['events'] == 0 &&
-              state['links'] == 0 &&
+              state['events'] == (instanceCounter ? 1 : 0) &&
+              state['links'] == (instanceCounter ? 1 : 0) &&
               (state['responses'] as List).isEmpty,
           'Recovery altered delivery, calendar or participation state',
         );
@@ -455,35 +493,12 @@ Future<void> main(List<String> args) async {
         final id = nextCase();
         Future<dynamic> probe(_Probe probe, String command) =>
             probe.command({'command': command, 'caseId': id});
-        if (instanceRefresh) {
-          final master = await b.command({
-            'command': 'receive',
-            'caseId': id,
-            'key': 'refresh-master',
-          }) as Map;
-          final parent = await probe(b, 'calendar');
-          await b.command({
-            'command': 'adopt',
-            'caseId': id,
-            'request': {
-              'invitationId': master['entryId'],
-              'sourceId': master['sourceId'],
-              'expectedRevision': master['entryRevision'],
-              'calendarId': parent,
-              'expectedCalendarRevision': 1,
-            },
-          });
-        }
-        final incoming = await b.command({
-          'command': 'receive',
-          'caseId': id,
-          'key': 'refresh',
-          if (instanceRefresh) ...{
-            'instance': true,
-            'restore': true,
-            'sequence': 2,
-          },
-        }) as Map;
+        final incoming = await receiveProposalSource(
+          b,
+          id,
+          'refresh',
+          detached: instanceRefresh,
+        );
         final request = cal.CalendarAttendeeRefreshCommand(
           invitationId: cal.UuidValue.fromString(incoming['entryId'] as String),
           expectedInvitationRevision: incoming['entryRevision'] as int,
