@@ -69,7 +69,8 @@ implements timing proposals and correlated declines for a known detached
 occurrence. [Local validation](single-occurrence-counterproposals.md#validation)
 passed.
 [ADR 0199 detached timing REQUEST projection](adr/0199-detached-counter-timing-projection.md)
-is the next design for explicit approval.
+implements the [pure projection](detached-counter-timing-projection.md)
+required for a later durable acceptance action.
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -1228,10 +1229,10 @@ explicit decline for one known published detached original.
 
 ## Pure detached timing REQUEST projection
 
-[Proposed ADR 0199](adr/0199-detached-counter-timing-projection.md) covers
+[Accepted ADR 0199](adr/0199-detached-counter-timing-projection.md) covers
 one newer detached REQUEST and its corresponding complete REQUEST
 projection for an existing ordinary published original.
 
-- [ ] Obtain explicit agreement on eligible source, timing and supplied version validation, and complete projection evidence.
-- [ ] Implement and validate the pure bounded projection on VM and Chrome.
+- [x] Obtain explicit agreement on eligible source, timing and supplied version validation, and complete projection evidence.
+- [x] Implement and validate the pure bounded projection on VM and Chrome. See the [validation record](detached-counter-timing-projection.md#validation).
 - [ ] Design durable organizer acceptance and exact-host publication separately.

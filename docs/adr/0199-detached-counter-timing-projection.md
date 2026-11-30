@@ -1,6 +1,8 @@
 # ADR 0199: Project a detached timing REQUEST for an occurrence counterproposal
 
-Status: **Proposed. Explicit maintainer approval is required before implementation.**
+Status: **Accepted by explicit maintainer agreement on 2026-11-30. Pure projection implemented.**
+
+See the [projection and validation guide](../detached-counter-timing-projection.md).
 
 ## Context
 
