@@ -12,3 +12,4 @@ values:
   - informationCancel
   - informationReopen
   - occurrenceAdd
+  - occurrenceTimingUpdate

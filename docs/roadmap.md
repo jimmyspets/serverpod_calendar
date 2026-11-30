@@ -72,7 +72,8 @@ passed.
 implements the [pure projection](detached-counter-timing-projection.md)
 required for a later durable acceptance action.
 [ADR 0200 durable occurrence COUNTER acceptance](adr/0200-accept-occurrence-counterproposal.md)
-is the next design for explicit approval.
+implements an [atomic timing change and detached invitation](occurrence-counter-acceptance.md)
+for the published roster.
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -1241,10 +1242,10 @@ projection for an existing ordinary published original.
 
 ## Accept one occurrence timing counterproposal and notify
 
-[Proposed ADR 0200](adr/0200-accept-occurrence-counterproposal.md) covers
+[Accepted ADR 0200](adr/0200-accept-occurrence-counterproposal.md) covers
 an explicit native timing change, detached REQUEST for the fixed roster,
 and subsequent explicit full REQUEST absorption.
 
-- [ ] Obtain explicit agreement on scope, new checkpoint, exact host authorization and absorption.
-- [ ] Implement atomic proposal acceptance, native change and durable delivery.
-- [ ] Validate synthetic loopback with explicit recipient Apply, recovery, and full REQUEST absorption.
+- [x] Obtain explicit agreement on scope, new checkpoint, exact host authorization and absorption.
+- [x] Implement atomic proposal acceptance, native change and durable delivery.
+- [x] Validate [synthetic loopback with explicit recipient Apply, recovery, and full REQUEST absorption](occurrence-counter-acceptance.md#validation).

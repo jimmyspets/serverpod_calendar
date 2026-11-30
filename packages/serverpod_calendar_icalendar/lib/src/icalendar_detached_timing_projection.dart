@@ -65,27 +65,30 @@ IcalendarDetachedTimingProjection projectIcalendarDetachedTimingRequest({
         (span.start, span.end, span.duration),
       _ => componentFail(IcalendarComponentError.invalidValue),
     };
-    return [
-      IcalendarSyntaxProperty('DTSTAMP', stampValue),
-      IcalendarSyntaxProperty('SEQUENCE', '$sequence'),
-      _detachedTimingProperty('DTSTART', start),
-      if (end != null) _detachedTimingProperty('DTEND', end),
-      if (duration != null)
-        IcalendarSyntaxProperty(
-          'DURATION',
-          serializeIcalendarDuration(duration),
-        ),
-    ];
+    return (
+      stampValue,
+      [
+        _detachedTimingProperty('DTSTART', start),
+        if (end != null) _detachedTimingProperty('DTEND', end),
+        if (duration != null)
+          IcalendarSyntaxProperty(
+            'DURATION',
+            serializeIcalendarDuration(duration),
+          ),
+      ],
+    );
   });
 
   const replaced = {'DTSTART', 'DTEND', 'DURATION', 'SEQUENCE', 'DTSTAMP'};
   final updated = IcalendarSyntaxComponent(selected.source.name, [
-    ...selected.source.entries.where(
-      (entry) =>
-          entry is! IcalendarSyntaxProperty ||
-          !replaced.contains(entry.canonicalName),
-    ),
-    ...timing,
+    for (final entry in selected.source.entries)
+      if (entry is IcalendarSyntaxProperty && entry.canonicalName == 'DTSTART')
+        ...timing.$2
+      else if (entry is! IcalendarSyntaxProperty ||
+          !replaced.contains(entry.canonicalName))
+        entry,
+    IcalendarSyntaxProperty('SEQUENCE', '$sequence'),
+    IcalendarSyntaxProperty('DTSTAMP', timing.$1),
   ]);
   final envelope = published.source.components.single;
   IcalendarSchedulingMessage validate(Iterable<IcalendarSyntaxEntry> entries) =>

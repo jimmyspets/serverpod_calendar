@@ -461,6 +461,16 @@ extension CalendarSchedulingOperations on CalendarService {
       final previousCheckpoint = last == null
           ? null
           : _schedulingReadCheckpoint(last);
+      final absorbingTiming =
+          retry == null && previousCheckpoint?.kind == _occurrenceTimingKind;
+      if (absorbingTiming &&
+          (cancellation ||
+              addition != null ||
+              !await _timingPublicationIdle(meeting!, tx) ||
+              _schedulingCanonicalKey(e.snapshot) !=
+                  _schedulingCanonicalKey(previousCheckpoint!.canonical))) {
+        throw _failure(CalendarFailureCode.dependencyConflict);
+      }
       if (previousCheckpoint != null &&
           (previousCheckpoint.canonical.eventId != e.identity.id ||
               previousCheckpoint.canonical.calendarId !=
@@ -483,6 +493,10 @@ extension CalendarSchedulingOperations on CalendarService {
       } else if (jsonEncode(content.textParameters!.toJson()) !=
           jsonEncode(retainedParameters?.toJson())) {
         throw _failure(CalendarFailureCode.validation);
+      }
+      if (absorbingTiming &&
+          jsonEncode(content.toJson()) != jsonEncode(e.data.content.toJson())) {
+        throw _failure(CalendarFailureCode.dependencyConflict);
       }
 
       if (e.data.origin != CalendarEventOrigin.native ||
@@ -716,7 +730,9 @@ extension CalendarSchedulingOperations on CalendarService {
           publicationSequence > eventMaxSequence) {
         throw _failure(CalendarFailureCode.limitExceeded);
       }
-      final outgoingState = upgrading && receiptPublication == null
+      final outgoingState = absorbingTiming
+          ? previousPublished!.protocolState!
+          : upgrading && receiptPublication == null
           ? state.copyWith(
               version: state.version.copyWith(
                 sequence: publicationSequence,
@@ -812,6 +828,11 @@ extension CalendarSchedulingOperations on CalendarService {
       final components = _schedulingValue(
         () => _schedulingComponents(outgoingMessage),
       );
+      if (absorbingTiming &&
+          _schedulingBundleProjection(components) !=
+              _schedulingBundleProjection(previousCheckpoint!.ledger)) {
+        throw _failure(CalendarFailureCode.unavailable);
+      }
       final ledger = cancellation ? previousCheckpoint!.ledger : components;
       // Validate/bound private storage before policy callbacks or any write.
       var checkpoint =

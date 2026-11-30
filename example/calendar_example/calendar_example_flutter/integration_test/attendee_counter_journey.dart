@@ -7,10 +7,13 @@ import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
 
 Future<void> runInstanceCounterJourney(
   WidgetTester tester,
-  Client client,
-) async {
+  Client client, {
+  bool accept = false,
+}) async {
   final id = cal.UuidValue.fromString(
-    const String.fromEnvironment('INSTANCE_COUNTER_INVITATION'),
+    accept
+        ? const String.fromEnvironment('ACCEPTED_INSTANCE_COUNTER_INVITATION')
+        : const String.fromEnvironment('INSTANCE_COUNTER_INVITATION'),
   );
   final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
   navigator.push(
