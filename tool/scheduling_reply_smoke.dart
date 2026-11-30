@@ -61,6 +61,54 @@ Future<void> _replySmoke(List<Client> clients, bool recurring) async {
   if (published.recurring != recurring) {
     throw StateError('Wrong reply target scope');
   }
+  if (recurring) {
+    final key = const Uuid().v4obj();
+    final receipts = await Future.wait([
+      for (final client in [a, b])
+        client.schedulingDemo.simulateReplyBatch(
+          event.eventId,
+          key,
+          'mailto:bob@example.invalid',
+          DateTime.utc(2026, 11, 3, 9),
+          DateTime.utc(2026, 11, 5, 9),
+          DateTime.utc(2026, 10, 27, 12),
+        ),
+    ]);
+    final read = b.modules.serverpod_calendar.calendarEvent;
+    if (receipts.first != receipts.last ||
+        (await read.schedulingResponses(event.eventId))
+                .responses
+                .single
+                .sourceId !=
+            null) {
+      throw StateError(
+        'Grouped receipt changed master participation or retry identity',
+      );
+    }
+    for (final day in [3, 4, 5]) {
+      final state = await read.schedulingInstanceResponses(
+        event.eventId,
+        cal.CalendarEventTiming(
+          kind: cal.CalendarEventTimeKind.utc,
+          start: cal.CalendarEventCivil(
+            year: 2026,
+            month: 11,
+            day: day,
+            hour: 9,
+          ),
+        ),
+      );
+      final row = state.responses.single;
+      if (!row.isCurrent ||
+          row.effectiveParticipation !=
+              cal.CalendarSchedulingParticipation.accepted) {
+        throw StateError('Grouped organizer response missing on peer host');
+      }
+    }
+    print(
+      'PASS: two authenticated generated clients verified one synthetic REPLY batch and three private responses.',
+    );
+  }
   final command = const Uuid().v4obj();
   final stamp = DateTime.utc(2026, 10, 27, 12);
   Future<cal.CalendarSchedulingReplyReceipt> submit(

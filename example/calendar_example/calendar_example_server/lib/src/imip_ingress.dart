@@ -177,6 +177,34 @@ Future<CalendarSchedulingReplyReceipt> receiveHostImipReply(
   );
 }
 
+/// Dedicated batch path. The host verifies the exact route and sender for
+/// the complete packet. Component count never selects an ingress handler.
+Future<CalendarSchedulingReplyBatchReceipt> receiveHostImipReplyBatch(
+  Session session, {
+  required List<int> raw,
+  required ImipProtection outerProtection,
+  required String scopeKey,
+  required UuidValue eventId,
+  required String namespace,
+  required String deliveryKey,
+  required String originReference,
+}) async {
+  final bytes = _calendar(raw, outerProtection, const {
+    IcalendarSchedulingMethod.reply,
+  }, 32768);
+  return CalendarModule.receiveSchedulingReplyBatch(
+    session,
+    CalendarSchedulingReplyDelivery(
+      scopeKey: scopeKey,
+      eventId: eventId,
+      namespace: namespace,
+      deliveryKey: deliveryKey,
+      originReference: originReference,
+      bytes: Uint8List.fromList(bytes),
+    ),
+  );
+}
+
 /// Explicit publication-purpose bridge. Neither MIME headers nor lack of
 /// ATTENDEE chooses this handler; the host must verify its actual route/purpose.
 Future<CalendarIncomingPublicationIngressReceipt> receiveHostImipPublication(

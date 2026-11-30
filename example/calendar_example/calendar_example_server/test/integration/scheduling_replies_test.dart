@@ -9,9 +9,11 @@ import 'calendar_test.dart' show TestPolicy, createInput, eventInput, failure;
 import 'scheduling_test.dart' show SchedulingHost, SchedulingTransport;
 import 'test_tools/serverpod_test_tools.dart';
 
-final class ReplyHost implements CalendarSchedulingReplyHost {
+final class ReplyHost implements CalendarSchedulingReplyBatchHost {
   bool denied = false, denyFinal = false;
   final contexts = <CalendarSchedulingReplyPolicyContext>[];
+  final batchContexts = <CalendarSchedulingReplyBatchPolicyContext>[];
+  bool denyBatchLastTarget = false;
   @override
   CalendarAuthorizationGuarantee get guarantee =>
       CalendarAuthorizationGuarantee.freshCheck;
@@ -26,6 +28,25 @@ final class ReplyHost implements CalendarSchedulingReplyHost {
     return denied ||
             context.delivery.originReference != 'verified-bob' ||
             denyFinal && phase == CalendarAuthorizationPhase.finalWrite
+        ? CalendarAuthorizationVerdict.deny
+        : CalendarAuthorizationVerdict.allow;
+  }
+
+  @override
+  Future<CalendarAuthorizationVerdict> authorizeReplyBatch(
+    Session session,
+    CalendarSchedulingReplyBatchPolicyContext context,
+    Transaction transaction,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    batchContexts.add(context);
+    return denied ||
+            context.attendeeAddress != 'mailto:bob@example.invalid' ||
+            context.delivery.originReference != 'verified-bob' ||
+            phase == CalendarAuthorizationPhase.finalWrite &&
+                (denyFinal ||
+                    denyBatchLastTarget &&
+                        context.targets.last.proposedResponse != null)
         ? CalendarAuthorizationVerdict.deny
         : CalendarAuthorizationVerdict.allow;
   }

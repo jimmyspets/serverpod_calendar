@@ -791,6 +791,57 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'schedulingDemo',
       endpoint: endpoints['schedulingDemo']!,
       methodConnectors: {
+        'simulateReplyBatch': _is.MethodConnector(
+          name: 'simulateReplyBatch',
+          params: {
+            'eventId': _is.ParameterDescription(
+              name: 'eventId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'deliveryId': _is.ParameterDescription(
+              name: 'deliveryId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'attendeeAddress': _is.ParameterDescription(
+              name: 'attendeeAddress',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'firstOriginal': _is.ParameterDescription(
+              name: 'firstOriginal',
+              type: _is.getType<DateTime>(),
+              nullable: false,
+            ),
+            'lastOriginal': _is.ParameterDescription(
+              name: 'lastOriginal',
+              type: _is.getType<DateTime>(),
+              nullable: false,
+            ),
+            'sourceStamp': _is.ParameterDescription(
+              name: 'sourceStamp',
+              type: _is.getType<DateTime>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['schedulingDemo']
+                          as _ik68ors2.SchedulingDemoEndpoint)
+                      .simulateReplyBatch(
+                        session,
+                        params['eventId'],
+                        params['deliveryId'],
+                        params['attendeeAddress'],
+                        params['firstOriginal'],
+                        params['lastOriginal'],
+                        params['sourceStamp'],
+                      ),
+        ),
         'processSchedulingForDemo': _is.MethodConnector(
           name: 'processSchedulingForDemo',
           params: {

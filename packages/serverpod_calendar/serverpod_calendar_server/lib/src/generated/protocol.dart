@@ -327,6 +327,7 @@ import 'calendar_scheduling_publication_kind.dart' as _il38fbb4;
 import 'calendar_scheduling_publication_record.dart' as _ivo2647b;
 import 'calendar_scheduling_receipt.dart' as _izftntkw;
 import 'calendar_scheduling_reopen_request.dart' as _iv2f51nm;
+import 'calendar_scheduling_reply_batch_record.dart' as _iqqo8rik;
 import 'calendar_scheduling_reply_document.dart' as _iqen8jmy;
 import 'calendar_scheduling_reply_outcome.dart' as _ikqvfn4d;
 import 'calendar_scheduling_reply_receipt.dart' as _iwdevo6h;
@@ -683,6 +684,7 @@ export 'calendar_scheduling_publication_kind.dart';
 export 'calendar_scheduling_publication_record.dart';
 export 'calendar_scheduling_receipt.dart';
 export 'calendar_scheduling_reopen_request.dart';
+export 'calendar_scheduling_reply_batch_record.dart';
 export 'calendar_scheduling_reply_document.dart';
 export 'calendar_scheduling_reply_outcome.dart';
 export 'calendar_scheduling_reply_receipt.dart';
@@ -1057,6 +1059,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<_ivo2647b.CalendarSchedulingPublicationRecord>,
       _is.getType<_izftntkw.CalendarSchedulingReceipt>,
       _is.getType<_iv2f51nm.CalendarSchedulingReopenRequest>,
+      _is.getType<_iqqo8rik.CalendarSchedulingReplyBatchRecord>,
       _is.getType<_iqen8jmy.CalendarSchedulingReplyDocument>,
       _is.getType<_ikqvfn4d.CalendarSchedulingReplyOutcome>,
       _is.getType<_iwdevo6h.CalendarSchedulingReplyReceipt>,
@@ -1417,6 +1420,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<_ivo2647b.CalendarSchedulingPublicationRecord?>,
       _is.getType<_izftntkw.CalendarSchedulingReceipt?>,
       _is.getType<_iv2f51nm.CalendarSchedulingReopenRequest?>,
+      _is.getType<_iqqo8rik.CalendarSchedulingReplyBatchRecord?>,
       _is.getType<_iqen8jmy.CalendarSchedulingReplyDocument?>,
       _is.getType<_ikqvfn4d.CalendarSchedulingReplyOutcome?>,
       _is.getType<_iwdevo6h.CalendarSchedulingReplyReceipt?>,
@@ -1889,6 +1893,7 @@ class Protocol extends _is.DatabaseSerializationManager
       'CalendarSchedulingPublicationRecord',
       'CalendarSchedulingReceipt',
       'CalendarSchedulingReopenRequest',
+      'CalendarSchedulingReplyBatchRecord',
       'CalendarSchedulingReplyDocument',
       'CalendarSchedulingReplyOutcome',
       'CalendarSchedulingReplyReceipt',
@@ -10868,6 +10873,175 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'serverpod_calendar_scheduling_reply_batch',
+      dartName: 'CalendarSchedulingReplyBatchRecord',
+      schema: 'public',
+      module: 'serverpod_calendar',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue?',
+          columnDefault: 'random',
+        ),
+        _isp.ColumnDefinition(
+          name: 'scopeKey',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'meetingId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'publicationId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'publicationDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'ingressDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'wireDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'originDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sourceDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'normalizedSource',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'attendeeAddress',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'receivedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'decisionVector',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'decisionDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_scheduling_reply_batch_fk_0',
+          columns: ['meetingId'],
+          referenceTable: 'serverpod_calendar_scheduling_meeting',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_scheduling_reply_batch_fk_1',
+          columns: ['publicationId'],
+          referenceTable: 'serverpod_calendar_scheduling_publication',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'calendar_reply_batch_ingress_unique',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'scopeKey',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'meetingId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'ingressDigest',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_reply_batch_scope_received_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'scopeKey',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'receivedAt',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_reply_batch_publication_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'publicationId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'serverpod_calendar_scheduling_reply_receipt',
       dartName: 'CalendarSchedulingReplyReceiptRecord',
       schema: 'public',
@@ -11111,12 +11285,28 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'DateTime?',
         ),
+        _isp.ColumnDefinition(
+          name: 'batchReceiptId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: true,
+          dartType: 'UuidValue?',
+        ),
       ],
       foreignKeys: [
         _isp.ForeignKeyDefinition(
           constraintName: 'serverpod_calendar_scheduling_reply_source_fk_0',
           columns: ['meetingId'],
           referenceTable: 'serverpod_calendar_scheduling_meeting',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_scheduling_reply_source_fk_1',
+          columns: ['batchReceiptId'],
+          referenceTable: 'serverpod_calendar_scheduling_reply_batch',
           referenceTableSchema: 'public',
           referenceColumns: ['id'],
           onUpdate: _isp.ForeignKeyAction.noAction,
@@ -11157,6 +11347,19 @@ class Protocol extends _is.DatabaseSerializationManager
             _isp.IndexElementDefinition(
               type: _isp.IndexElementDefinitionType.column,
               definition: 'inactiveAt',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_reply_source_batch_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'batchReceiptId',
             ),
           ],
           type: 'btree',
@@ -12650,6 +12853,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _iv2f51nm.CalendarSchedulingReopenRequest) {
       return _iv2f51nm.CalendarSchedulingReopenRequest.fromJson(data) as T;
+    }
+    if (t == _iqqo8rik.CalendarSchedulingReplyBatchRecord) {
+      return _iqqo8rik.CalendarSchedulingReplyBatchRecord.fromJson(data) as T;
     }
     if (t == _iqen8jmy.CalendarSchedulingReplyDocument) {
       return _iqen8jmy.CalendarSchedulingReplyDocument.fromJson(data) as T;
@@ -14649,6 +14855,12 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == _is.getType<_iqqo8rik.CalendarSchedulingReplyBatchRecord?>()) {
+      return (data != null
+              ? _iqqo8rik.CalendarSchedulingReplyBatchRecord.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _is.getType<_iqen8jmy.CalendarSchedulingReplyDocument?>()) {
       return (data != null
               ? _iqen8jmy.CalendarSchedulingReplyDocument.fromJson(data)
@@ -16407,6 +16619,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _izftntkw.CalendarSchedulingReceipt => 'CalendarSchedulingReceipt',
       _iv2f51nm.CalendarSchedulingReopenRequest =>
         'CalendarSchedulingReopenRequest',
+      _iqqo8rik.CalendarSchedulingReplyBatchRecord =>
+        'CalendarSchedulingReplyBatchRecord',
       _iqen8jmy.CalendarSchedulingReplyDocument =>
         'CalendarSchedulingReplyDocument',
       _ikqvfn4d.CalendarSchedulingReplyOutcome =>
@@ -17084,6 +17298,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'CalendarSchedulingReceipt';
       case _iv2f51nm.CalendarSchedulingReopenRequest():
         return 'CalendarSchedulingReopenRequest';
+      case _iqqo8rik.CalendarSchedulingReplyBatchRecord():
+        return 'CalendarSchedulingReplyBatchRecord';
       case _iqen8jmy.CalendarSchedulingReplyDocument():
         return 'CalendarSchedulingReplyDocument';
       case _ikqvfn4d.CalendarSchedulingReplyOutcome():
@@ -18351,6 +18567,11 @@ class Protocol extends _is.DatabaseSerializationManager
         data['data'],
       );
     }
+    if (dataClassName == 'CalendarSchedulingReplyBatchRecord') {
+      return deserialize<_iqqo8rik.CalendarSchedulingReplyBatchRecord>(
+        data['data'],
+      );
+    }
     if (dataClassName == 'CalendarSchedulingReplyDocument') {
       return deserialize<_iqen8jmy.CalendarSchedulingReplyDocument>(
         data['data'],
@@ -18810,6 +19031,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ihlqfuoo.CalendarSchedulingMeetingRecord.t;
       case _ivo2647b.CalendarSchedulingPublicationRecord:
         return _ivo2647b.CalendarSchedulingPublicationRecord.t;
+      case _iqqo8rik.CalendarSchedulingReplyBatchRecord:
+        return _iqqo8rik.CalendarSchedulingReplyBatchRecord.t;
       case _i0njii35.CalendarSchedulingReplyReceiptRecord:
         return _i0njii35.CalendarSchedulingReplyReceiptRecord.t;
       case _ia855khw.CalendarSchedulingReplySourceRecord:

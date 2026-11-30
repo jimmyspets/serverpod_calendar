@@ -179,7 +179,7 @@ DROP TABLE information_upgrade_guard;
     print("PASS: information-purpose upgrade preserves every populated legacy row and initializes existing bindings as invitation without modifying receipts, leases or history.")
 
 
-def verify_instance_reply_upgrade(database):
+def seed_scalar_reply_upgrade(database):
     # Only synthetic rows in this process-owned upgrade database.
     sql(database, """
 INSERT INTO serverpod_calendar_identity (id,"scopeKey",revision)
@@ -211,6 +211,10 @@ CREATE TABLE instance_source_guard AS SELECT id,to_jsonb(t) AS payload FROM serv
 CREATE TABLE instance_response_guard AS SELECT id,to_jsonb(t) AS payload FROM serverpod_calendar_scheduling_attendee_response t;
 CREATE TABLE instance_receipt_guard AS SELECT id,to_jsonb(t) AS payload FROM serverpod_calendar_scheduling_reply_receipt t;
 """)
+
+
+def verify_instance_reply_upgrade(database):
+    seed_scalar_reply_upgrade(database)
     sql(database, (SERVER / "migrations/20261028072139405-instance-replies/migration.sql").read_text(encoding="utf-8"))
     sql(database, """
 DO $verify_instance_replies$
@@ -1372,12 +1376,67 @@ $empty$;
     print("PASS: Single occurrence COUNTER fresh and populated upgrade schemas preserve scalar proposals and use one nullable typed original.")
 
 
+def verify_reply_batch_upgrade(database):
+    migrations = SERVER / "migrations"
+    before = migrations / "20261129191033955-single-occurrence-counter"
+    after = migrations / "20261130150108049-finite-suffix-reply-intake"
+    sql(database, (before / "definition.sql").read_text(encoding="utf-8"))
+    seed_scalar_reply_upgrade(database)
+    sql(database, (after / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, """
+DO $verify_reply_batch$
+BEGIN
+ IF EXISTS (SELECT 1 FROM instance_source_guard g
+    LEFT JOIN serverpod_calendar_scheduling_reply_source s USING(id)
+    WHERE s.id IS NULL OR to_jsonb(s)-'batchReceiptId' IS DISTINCT FROM g.payload
+       OR s."batchReceiptId" IS NOT NULL)
+ OR EXISTS (SELECT 1 FROM instance_response_guard g
+    LEFT JOIN serverpod_calendar_scheduling_attendee_response r USING(id)
+    WHERE r.id IS NULL OR to_jsonb(r) IS DISTINCT FROM g.payload)
+ OR EXISTS (SELECT 1 FROM instance_receipt_guard g
+    LEFT JOIN serverpod_calendar_scheduling_reply_receipt r USING(id)
+    WHERE r.id IS NULL OR to_jsonb(r) IS DISTINCT FROM g.payload)
+ OR EXISTS (SELECT 1 FROM serverpod_calendar_scheduling_reply_batch)
+ THEN RAISE EXCEPTION 'Grouped REPLY upgrade altered scalar evidence'; END IF;
+END;
+$verify_reply_batch$;
+""")
+    fresh = f"{database}_reply_batch_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_reply_batch_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (after / "definition.sql").read_text(encoding="utf-8"))
+        schema = """
+DO $reply_batch_schema$
+BEGIN
+ IF EXISTS (SELECT 1 FROM serverpod_calendar_scheduling_reply_batch)
+ OR NOT EXISTS (SELECT 1 FROM information_schema.columns
+    WHERE table_name='serverpod_calendar_scheduling_reply_source'
+      AND column_name='batchReceiptId' AND data_type='uuid' AND is_nullable='YES')
+ OR (SELECT count(*) FROM pg_constraint WHERE lower(conname) IN (
+      'serverpod_calendar_scheduling_reply_batch_fk_0',
+      'serverpod_calendar_scheduling_reply_batch_fk_1',
+      'serverpod_calendar_scheduling_reply_source_fk_1')) <> 3
+ THEN RAISE EXCEPTION 'Grouped REPLY private schema differs'; END IF;
+END;
+$reply_batch_schema$;
+"""
+        sql(fresh, schema)
+        sql(database, schema)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: Grouped REPLY fresh and populated schemas preserve scalar source, response and receipt evidence.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--reply-batch-upgrade-only" in __import__("sys").argv:
+            verify_reply_batch_upgrade(database)
+            return
         if "--instance-counter-upgrade-only" in __import__("sys").argv:
             verify_instance_counter_upgrade(database)
             return

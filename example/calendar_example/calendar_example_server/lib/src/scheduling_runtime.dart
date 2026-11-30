@@ -148,7 +148,8 @@ final class DemoSchedulingHost implements CalendarSchedulingHost {
 }
 
 /// A development simulation, never proof of ownership of an external mailbox.
-final class DemoSchedulingReplyHost implements CalendarSchedulingReplyHost {
+final class DemoSchedulingReplyHost
+    implements CalendarSchedulingReplyBatchHost {
   @override
   CalendarAuthorizationGuarantee get guarantee =>
       CalendarAuthorizationGuarantee.freshCheck;
@@ -176,6 +177,29 @@ final class DemoSchedulingReplyHost implements CalendarSchedulingReplyHost {
               scope,
               transaction,
             )
+        ? CalendarAuthorizationVerdict.allow
+        : CalendarAuthorizationVerdict.deny;
+  }
+
+  @override
+  Future<CalendarAuthorizationVerdict> authorizeReplyBatch(
+    Session session,
+    CalendarSchedulingReplyBatchPolicyContext context,
+    Transaction transaction,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    final id = session.authenticated?.userIdentifier;
+    final scope = 'demo:user:$id';
+    final attendee = context.attendeeAddress;
+    final host = DemoSchedulingHost();
+    return {'development', 'test'}.contains(session.serverpod.runMode) &&
+            id != null &&
+            context.delivery.namespace == 'demo-synthetic-reply-batch' &&
+            context.delivery.scopeKey == scope &&
+            context.delivery.eventId == context.currentEvent.eventId &&
+            context.delivery.originReference == 'demo-owner:$id:$attendee' &&
+            host._synthetic(attendee) &&
+            await host._active(session, scope, scope, transaction)
         ? CalendarAuthorizationVerdict.allow
         : CalendarAuthorizationVerdict.deny;
   }

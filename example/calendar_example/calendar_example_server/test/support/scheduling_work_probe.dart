@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:serverpod/serverpod.dart';
+import 'package:serverpod_calendar_core/serverpod_calendar_core.dart'
+    show TimedValue;
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:serverpod_calendar_server/src/event_protocol_values.dart';
 import 'package:serverpod_calendar_server/src/event_wire_output.dart';
@@ -195,7 +197,7 @@ final class _CounterProbeHost implements CalendarEventCounterHost {
   }
 }
 
-final class _ReplyHost implements CalendarSchedulingReplyHost {
+final class _ReplyHost implements CalendarSchedulingReplyBatchHost {
   String pause = '';
   @override
   CalendarAuthorizationGuarantee get guarantee =>
@@ -213,6 +215,24 @@ final class _ReplyHost implements CalendarSchedulingReplyHost {
     }
     return c.delivery.scopeKey.startsWith('scheduling-work-probe:') &&
             c.delivery.originReference == 'synthetic-verified-bob'
+        ? CalendarAuthorizationVerdict.allow
+        : CalendarAuthorizationVerdict.deny;
+  }
+
+  @override
+  Future<CalendarAuthorizationVerdict> authorizeReplyBatch(
+    Session s,
+    CalendarSchedulingReplyBatchPolicyContext c,
+    Transaction tx,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    if (pause == 'before' && phase == CalendarAuthorizationPhase.finalWrite) {
+      stdout.writeln('SCHEDULING_SUBMITTED');
+      await Completer<void>().future;
+    }
+    return c.delivery.scopeKey.startsWith('scheduling-work-probe:') &&
+            c.delivery.originReference == 'synthetic-verified-bob' &&
+            c.attendeeAddress == 'mailto:bob@example.invalid'
         ? CalendarAuthorizationVerdict.allow
         : CalendarAuthorizationVerdict.deny;
   }
@@ -783,6 +803,67 @@ Future<void> main(List<String> args) async {
           }
           final publication = (await CalendarSchedulingPublicationRecord.db
               .findById(s, meeting.latestPublicationId!))!;
+          if (input['batch'] == true) {
+            final batch = projectIcalendarOccurrenceReplyBatch(
+              request: parseIcalendarSchedulingMessage(
+                utf8.encode(publication.payload),
+              ),
+              firstOriginal: TimedValue.utc(DateTime.utc(2026, 11, 3, 9)),
+              lastOriginal: TimedValue.utc(DateTime.utc(2026, 11, 5, 9)),
+              attendee: 'mailto:bob@example.invalid',
+              choice: IcalendarOccurrenceReplyChoice.accepted,
+              stamp: DateTime.utc(2026, 10, 27, 12),
+            );
+            late final CalendarSchedulingReplyBatchReceipt receipt;
+            try {
+              receipt = await receiveHostImipReplyBatch(
+                s,
+                scopeKey: meeting.scopeKey,
+                eventId: eventId,
+                namespace: 'process-loss-fixture',
+                deliveryKey: input['key'] as String,
+                originReference: 'synthetic-verified-bob',
+                outerProtection: ImipProtection.none,
+                raw: composeSyntheticIngressMime(
+                  batch.bytes,
+                  method: IcalendarSchedulingMethod.reply,
+                ),
+              );
+            } on CalendarException catch (error) {
+              if (input['allowConflict'] != true) rethrow;
+              result = {'error': error.code.name};
+              break;
+            }
+            if (replies.pause == 'after') {
+              stdout.writeln('SCHEDULING_SUBMITTED');
+              await Completer<void>().future;
+            }
+            result = {
+              'receiptId': receipt.receiptId.toString(),
+              'unchanged': receipt.unchanged,
+              'outcome':
+                  receipt.targets.every(
+                    (r) => r.outcome == CalendarSchedulingReplyOutcome.applied,
+                  )
+                  ? 'applied'
+                  : 'unexpected',
+              'instance': true,
+              'sources': await CalendarSchedulingReplySourceRecord.db.count(
+                s,
+                where: (t) => t.meetingId.equals(meeting.id!),
+              ),
+              'responses': await CalendarSchedulingAttendeeResponseRecord.db
+                  .count(
+                    s,
+                    where: (t) => t.meetingId.equals(meeting.id!),
+                  ),
+              'receipts': await CalendarSchedulingReplyBatchRecord.db.count(
+                s,
+                where: (t) => t.meetingId.equals(meeting.id!),
+              ),
+            };
+            break;
+          }
           final body = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
@@ -954,6 +1035,10 @@ Future<void> main(List<String> args) async {
             where: (t) => t.meetingId.equals(meeting.id!),
           );
           await CalendarSchedulingReplySourceRecord.db.deleteWhere(
+            s,
+            where: (t) => t.meetingId.equals(meeting.id!),
+          );
+          await CalendarSchedulingReplyBatchRecord.db.deleteWhere(
             s,
             where: (t) => t.meetingId.equals(meeting.id!),
           );
