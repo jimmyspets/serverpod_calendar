@@ -161,7 +161,10 @@ class _EventCounterScreenState extends State<EventCounterScreen> {
                       _pending?.proposalId == row.proposalId)
                     Wrap(
                       children: [
-                        if (row.originalStart == null)
+                        if (row.originalStart == null ||
+                            row.canAccept ||
+                            _pending?.proposalId == row.proposalId &&
+                                _pending!.accept)
                           FilledButton(
                             key: ValueKey('accept-counter-${row.proposalId}'),
                             onPressed: _enabled(row, true)

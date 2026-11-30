@@ -121,6 +121,9 @@ extension CalendarSchedulingRangeOperations on CalendarService {
           : null;
       if (retry == null) {
         await _guardOrganizerAdd(meeting, tx);
+        if (active.kind == _occurrenceTimingKind) {
+          throw _failure(CalendarFailureCode.dependencyConflict);
+        }
         _eventRevision(e, expectedRevision);
         if (!_schedulingRecurring(previous.outgoing.content) ||
             e.data.content.status == CalendarEventStatus.cancelled ||

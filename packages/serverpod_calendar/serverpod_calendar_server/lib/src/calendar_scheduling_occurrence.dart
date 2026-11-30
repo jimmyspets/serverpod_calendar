@@ -133,6 +133,9 @@ extension CalendarSchedulingOccurrenceOperations on CalendarService {
         );
       }
       final previous = _schedulingReadCheckpoint(last);
+      if (retry == null && previous.kind == _occurrenceTimingKind) {
+        throw _failure(CalendarFailureCode.dependencyConflict);
+      }
       if (previous.canonical.eventId != e.identity.id ||
           previous.canonical.calendarId != e.identity.calendarId ||
           previous.outgoing.protocolUid != e.data.protocolUid) {

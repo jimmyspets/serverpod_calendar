@@ -87,6 +87,7 @@ final class DemoSchedulingHost implements CalendarSchedulingHost {
     if ({
           CalendarSchedulingPublicationKind.occurrenceCancel,
           CalendarSchedulingPublicationKind.occurrenceRestore,
+          CalendarSchedulingPublicationKind.occurrenceTimingUpdate,
         }.contains(context.intent.publicationKind) &&
         (context.publishedRequest == null ||
             context.exactNativeMatch == null ||
