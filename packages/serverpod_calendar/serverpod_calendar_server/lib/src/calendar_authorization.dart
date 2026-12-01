@@ -52,6 +52,8 @@ enum CalendarPermission {
   createTask,
   updateTask,
   changeTaskProgress,
+  cancelTaskFuture,
+  restoreTaskFuture,
   changeTaskAssignments,
   deleteTask,
   exportEvents,
@@ -222,6 +224,8 @@ final class CalendarAuthorizationRequest {
     this.taskOccurrenceProgressChange,
     this.taskOccurrenceTimingChange,
     this.taskOccurrenceContentChange,
+    this.taskOccurrenceCutoffChange,
+    this.proposedTaskCancelledFrom,
     this.taskHistoryQuery,
     this.currentTaskOccurrence,
     this.proposedTaskOccurrence,
@@ -298,6 +302,8 @@ final class CalendarAuthorizationRequest {
   final CalendarTaskOccurrenceProgressRequest? taskOccurrenceProgressChange;
   final CalendarTaskOccurrenceTimingRequest? taskOccurrenceTimingChange;
   final CalendarTaskOccurrenceContentRequest? taskOccurrenceContentChange;
+  final CalendarTaskOccurrenceCutoffRequest? taskOccurrenceCutoffChange;
+  final CalendarEventTiming? proposedTaskCancelledFrom;
   final CalendarTaskHistoryQuery? taskHistoryQuery;
   final CalendarTaskOccurrence? currentTaskOccurrence, proposedTaskOccurrence;
   final List<CalendarTaskOccurrence> recordedTaskOccurrences;
@@ -779,6 +785,7 @@ final class CalendarTaskPolicySnapshot {
     required this.protocolVersion,
     required this.updatedAt,
     required this.hasRecordedProgress,
+    this.cancelledFrom,
     CalendarTaskSourceState? sourceState,
   }) : sourceState = sourceState == null
            ? null
@@ -788,6 +795,7 @@ final class CalendarTaskPolicySnapshot {
   final int revision;
   final bool? hasRecordedProgress;
   final CalendarTaskSourceState? sourceState;
+  final CalendarEventTiming? cancelledFrom;
   final CalendarTaskContent content;
   final CalendarTaskProgress progress;
   final List<CalendarTaskAssignee> assignees;

@@ -178,7 +178,9 @@ extension CalendarTaskReplacementOperations on CalendarService {
         final task = tasks[i], proposal = proposals[task.data.protocolUid]!;
         final baseline = task.data.importBaseline,
             source = task.data.sourceState;
-        if (baseline == null || source == null) {
+        if (baseline == null ||
+            source == null ||
+            task.data.cancelledFrom != null) {
           throw _failure(CalendarFailureCode.dependencyConflict);
         }
         // _task validates the private baseline and source projection fail-closed.

@@ -36,7 +36,8 @@ abstract class CalendarTaskOccurrence
     this.dueDate,
     this.dueUtc,
     required this.progress,
-  });
+    bool? cancelledByCutoff,
+  }) : cancelledByCutoff = cancelledByCutoff ?? false;
 
   const factory CalendarTaskOccurrence({
     required _ieswiaty.CalendarEventTiming originalStart,
@@ -50,6 +51,7 @@ abstract class CalendarTaskOccurrence
     _i1bb5k1r.CalendarEventCivil? dueDate,
     DateTime? dueUtc,
     required _ikcsq95s.CalendarTaskProgress progress,
+    bool? cancelledByCutoff,
   }) = _CalendarTaskOccurrenceImpl;
 
   factory CalendarTaskOccurrence.fromJson(
@@ -107,6 +109,11 @@ abstract class CalendarTaskOccurrence
           .deserialize<_ikcsq95s.CalendarTaskProgress>(
             jsonSerialization['progress'],
           ),
+      cancelledByCutoff: jsonSerialization['cancelledByCutoff'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(
+              jsonSerialization['cancelledByCutoff'],
+            ),
     );
   }
 
@@ -132,6 +139,8 @@ abstract class CalendarTaskOccurrence
 
   final _ikcsq95s.CalendarTaskProgress progress;
 
+  final bool cancelledByCutoff;
+
   /// Returns a shallow copy of this [CalendarTaskOccurrence]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -154,6 +163,7 @@ abstract class CalendarTaskOccurrence
         const _UndefinedCalendarTaskOccurrence$dueDate(),
     DateTime? dueUtc = const _is.$UndefinedDateTime(),
     _ikcsq95s.CalendarTaskProgress? progress,
+    bool? cancelledByCutoff,
   });
   @override
   bool operator ==(Object other) {
@@ -217,7 +227,12 @@ abstract class CalendarTaskOccurrence
                   other.progress,
                   progress,
                 ) ||
-                other.progress == progress);
+                other.progress == progress) &&
+            (identical(
+                  other.cancelledByCutoff,
+                  cancelledByCutoff,
+                ) ||
+                other.cancelledByCutoff == cancelledByCutoff);
   }
 
   @override
@@ -235,6 +250,7 @@ abstract class CalendarTaskOccurrence
       dueDate,
       dueUtc,
       progress,
+      cancelledByCutoff,
     );
   }
 
@@ -255,6 +271,7 @@ abstract class CalendarTaskOccurrence
       if (dueDate != null) 'dueDate': dueDate?.toJson(),
       if (dueUtc != null) 'dueUtc': dueUtc?.toJson(),
       'progress': progress.toJson(),
+      'cancelledByCutoff': cancelledByCutoff,
     };
   }
 
@@ -276,6 +293,7 @@ abstract class CalendarTaskOccurrence
       if (dueDate != null) 'dueDate': dueDate?.toJsonForProtocol(),
       if (dueUtc != null) 'dueUtc': dueUtc?.toJson(),
       'progress': progress.toJsonForProtocol(),
+      'cancelledByCutoff': cancelledByCutoff,
     };
   }
 
@@ -324,6 +342,7 @@ class _CalendarTaskOccurrenceImpl extends CalendarTaskOccurrence {
     _i1bb5k1r.CalendarEventCivil? dueDate,
     DateTime? dueUtc,
     required _ikcsq95s.CalendarTaskProgress progress,
+    bool? cancelledByCutoff,
   }) : super._(
          originalStart: originalStart,
          actualStart: actualStart,
@@ -336,6 +355,7 @@ class _CalendarTaskOccurrenceImpl extends CalendarTaskOccurrence {
          dueDate: dueDate,
          dueUtc: dueUtc,
          progress: progress,
+         cancelledByCutoff: cancelledByCutoff,
        );
 
   /// Returns a shallow copy of this [CalendarTaskOccurrence]
@@ -361,6 +381,7 @@ class _CalendarTaskOccurrenceImpl extends CalendarTaskOccurrence {
         const _UndefinedCalendarTaskOccurrence$dueDate(),
     DateTime? dueUtc = const _is.$UndefinedDateTime(),
     _ikcsq95s.CalendarTaskProgress? progress,
+    bool? cancelledByCutoff,
   }) {
     return CalendarTaskOccurrence(
       originalStart: originalStart ?? this.originalStart.copyWith(),
@@ -388,6 +409,7 @@ class _CalendarTaskOccurrenceImpl extends CalendarTaskOccurrence {
           : dueDate,
       dueUtc: dueUtc is _is.UndefinedSentinel ? this.dueUtc : dueUtc,
       progress: progress ?? this.progress.copyWith(),
+      cancelledByCutoff: cancelledByCutoff ?? this.cancelledByCutoff,
     );
   }
 }

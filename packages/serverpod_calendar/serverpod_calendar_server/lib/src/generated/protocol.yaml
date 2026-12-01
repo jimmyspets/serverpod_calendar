@@ -150,6 +150,8 @@ calendarInvitation:
   - occurrenceSuffixResponse:
   - sendOccurrenceSuffixResponse:
 calendarTask:
+  - cancelFuture:
+  - restoreFuture:
   - updateTextMetadata:
   - replaceFromImport:
   - exportTasks:

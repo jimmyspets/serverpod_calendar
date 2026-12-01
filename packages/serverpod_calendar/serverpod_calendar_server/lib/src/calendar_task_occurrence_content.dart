@@ -99,7 +99,9 @@ extension CalendarTaskOccurrenceContentOperations on CalendarService {
           taskSourceJson(candidate) != taskSourceJson(task.data.sourceState!)) {
         changed = true;
       }
-      if (changed && row == null && rows.length >= 1000) {
+      if (changed &&
+          row == null &&
+          rows.length >= _taskOccurrenceCapacity(task)) {
         throw _failure(CalendarFailureCode.limitExceeded);
       }
       final version = changed

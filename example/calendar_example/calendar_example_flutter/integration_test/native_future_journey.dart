@@ -1,5 +1,6 @@
 import 'package:calendar_example_client/calendar_example_client.dart';
 import 'package:calendar_example_flutter/event_occurrence_screen.dart';
+import 'package:calendar_example_flutter/task_occurrence_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
@@ -113,6 +114,93 @@ Future<void> runNativeFutureJourney(WidgetTester tester, Client client) async {
   } finally {
     final saved = await api.calendarEvent.getEvent(event.eventId, []);
     await api.calendarEvent.deleteEvent(event.eventId, saved.revision);
+    await api.calendar.delete(calendar, 1);
+  }
+  await _runTaskFutureJourney(tester, client, navigator, tap);
+}
+
+Future<void> _runTaskFutureJourney(
+  WidgetTester tester,
+  Client client,
+  NavigatorState navigator,
+  Future<void> Function(String) tap,
+) async {
+  final api = client.modules.serverpod_calendar;
+  final calendar = (await api.calendar.create(
+    cal.CalendarCreateRequest(
+      displayName: 'Native task cutoff journey',
+      availabilityZoneId: 'UTC',
+      noRuleFallback: cal.CalendarNoRuleFallback.free,
+    ),
+  ))!.calendarId;
+  final task = (await api.calendarTask.create(
+    cal.CalendarTaskCreateRequest(
+      calendarId: calendar,
+      assignees: [],
+      content: cal.CalendarTaskContent(
+        summary: 'Native task cutoff',
+        timing: cal.CalendarTaskTiming(
+          kind: cal.CalendarTaskTimeKind.date,
+          start: cal.CalendarEventCivil(year: 2026, month: 2, day: 1),
+          duration: cal.CalendarEventDuration(days: 1),
+        ),
+        recurrence: cal.CalendarEventRecurrence(
+          rule: cal.CalendarEventRule(
+            frequency: cal.CalendarEventFrequency.daily,
+            count: 4,
+            byDay: [],
+            byMonthDay: [],
+            byYearDay: [],
+            byWeekNo: [],
+            byMonth: [],
+            byHour: [],
+            byMinute: [],
+            bySetPosition: [],
+          ),
+          inclusions: [],
+          exclusions: [],
+        ),
+      ),
+    ),
+  ))!;
+  final view = await api.calendarTask.getTask(
+    task.taskId,
+    cal.CalendarTaskFieldGroup.values,
+  );
+  try {
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => TaskOccurrenceScreen(client: client, task: view),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap('task-preview-load');
+    await tap('task-occurrence-1-complete');
+    await tap('task-occurrence-1-cancel-future');
+    expect(find.byKey(const Key('task-restore-future')), findsOneWidget);
+    await tap('task-preview-include-cancelled');
+    expect(find.byKey(const Key('task-occurrence-cutoff-1')), findsOneWidget);
+    await tap('task-restore-future');
+    expect(find.byKey(const Key('task-restore-future')), findsNothing);
+    final preview = await api.calendarTask.previewOccurrences(
+      cal.CalendarTaskOccurrenceQuery(
+        taskId: task.taskId,
+        expectedRevision: 4,
+        fromDate: cal.CalendarEventCivil(year: 2026, month: 2, day: 1),
+        untilDate: cal.CalendarEventCivil(year: 2026, month: 2, day: 5),
+      ),
+    );
+    expect(preview.cancelledFrom, isNull);
+    expect(preview.occurrences, hasLength(4));
+    expect(
+      preview.occurrences[1].progress.status,
+      cal.CalendarTaskStatus.completed,
+    );
+    navigator.pop();
+    await tester.pumpAndSettle();
+  } finally {
+    final saved = await api.calendarTask.getTask(task.taskId, []);
+    await api.calendarTask.deleteTask(task.taskId, saved.revision);
     await api.calendar.delete(calendar, 1);
   }
 }

@@ -175,4 +175,101 @@ Future<void> nativeFutureSmoke(List<Client> clients) async {
     await a.calendarEvent.deleteEvent(event.eventId, current.revision);
     await a.calendar.delete(calendar, 1);
   }
+  await nativeTaskFutureSmoke(clients);
+}
+
+Future<void> nativeTaskFutureSmoke(List<Client> clients) async {
+  final a = clients.first.modules.serverpod_calendar;
+  final b = clients.last.modules.serverpod_calendar;
+  final calendar = (await a.calendar.create(
+    cal.CalendarCreateRequest(
+      displayName: 'Synthetic task cutoff race',
+      availabilityZoneId: 'UTC',
+      noRuleFallback: cal.CalendarNoRuleFallback.free,
+    ),
+  ))!.calendarId;
+  cal.CalendarEventCivil day(int n) =>
+      cal.CalendarEventCivil(year: 2026, month: 3, day: n, hour: 9);
+  final task = (await a.calendarTask.create(
+    cal.CalendarTaskCreateRequest(
+      calendarId: calendar,
+      assignees: [],
+      content: cal.CalendarTaskContent(
+        timing: cal.CalendarTaskTiming(
+          kind: cal.CalendarTaskTimeKind.utc,
+          start: day(1),
+        ),
+        recurrence: cal.CalendarEventRecurrence(
+          rule: cal.CalendarEventRule(
+            frequency: cal.CalendarEventFrequency.daily,
+            count: 4,
+            byDay: [],
+            byMonthDay: [],
+            byYearDay: [],
+            byWeekNo: [],
+            byMonth: [],
+            byHour: [],
+            byMinute: [],
+            bySetPosition: [],
+          ),
+          inclusions: [],
+          exclusions: [],
+        ),
+      ),
+    ),
+  ))!;
+  final command = cal.CalendarTaskOccurrenceCutoffRequest(
+    taskId: task.taskId,
+    expectedRevision: 1,
+    originalStart: cal.CalendarEventTiming(
+      kind: cal.CalendarEventTimeKind.utc,
+      start: day(2),
+    ),
+  );
+  cal.CalendarTaskOccurrenceQuery query(int revision) =>
+      cal.CalendarTaskOccurrenceQuery(
+        taskId: task.taskId,
+        expectedRevision: revision,
+        includeCancelled: true,
+        fromUtc: DateTime.utc(2026, 3),
+        untilUtc: DateTime.utc(2026, 3, 5),
+      );
+  try {
+    final outcomes = await Future.wait([
+      for (final host in [a, b])
+        (() async {
+          try {
+            await host.calendarTask.cancelFuture(command);
+            return true;
+          } on cal.CalendarException catch (error) {
+            if (error.code != cal.CalendarFailureCode.staleRevision) rethrow;
+            return false;
+          }
+        })(),
+    ]);
+    final masked = await b.calendarTask.previewOccurrences(query(2));
+    if (outcomes.where((outcome) => outcome).length != 1 ||
+        masked.cancelledFrom != command.originalStart ||
+        masked.occurrences
+                .where((occurrence) => occurrence.cancelledByCutoff)
+                .length !=
+            3) {
+      throw StateError(
+        'Two-host task cutoff did not serialize exact originals',
+      );
+    }
+    await b.calendarTask.restoreFuture(command.copyWith(expectedRevision: 2));
+    final restored = await a.calendarTask.previewOccurrences(query(3));
+    if (restored.cancelledFrom != null ||
+        restored.occurrences.any((o) => o.cancelledByCutoff)) {
+      throw StateError('Task cutoff restoration did not return on peer host');
+    }
+    stdout.writeln(
+      'PASS: task cutoff and restoration serialize across two authenticated generated clients.',
+    );
+  } finally {
+    final current = await a.calendarTask.getTask(task.taskId, []);
+    await a.calendarTask.deleteTask(task.taskId, current.revision);
+    await a.calendar.delete(calendar, 1);
+  }
 }

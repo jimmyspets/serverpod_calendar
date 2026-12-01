@@ -289,6 +289,7 @@ import 'calendar_task_occurrence.dart' as _isgg83d3;
 import 'calendar_task_occurrence_content.dart' as _irmu5f0n;
 import 'calendar_task_occurrence_content_change.dart' as _isfljanw;
 import 'calendar_task_occurrence_content_request.dart' as _iw338tmt;
+import 'calendar_task_occurrence_cutoff_request.dart' as _i9bpqwwt;
 import 'calendar_task_occurrence_preview.dart' as _id9j5e7y;
 import 'calendar_task_occurrence_progress_request.dart' as _irw24ank;
 import 'calendar_task_occurrence_query.dart' as _ixy579wj;
@@ -558,6 +559,7 @@ export 'calendar_task_occurrence.dart';
 export 'calendar_task_occurrence_content.dart';
 export 'calendar_task_occurrence_content_change.dart';
 export 'calendar_task_occurrence_content_request.dart';
+export 'calendar_task_occurrence_cutoff_request.dart';
 export 'calendar_task_occurrence_preview.dart';
 export 'calendar_task_occurrence_progress_request.dart';
 export 'calendar_task_occurrence_query.dart';
@@ -846,6 +848,7 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_irmu5f0n.CalendarTaskOccurrenceContent>,
       _isc.getType<_isfljanw.CalendarTaskOccurrenceContentChange>,
       _isc.getType<_iw338tmt.CalendarTaskOccurrenceContentRequest>,
+      _isc.getType<_i9bpqwwt.CalendarTaskOccurrenceCutoffRequest>,
       _isc.getType<_id9j5e7y.CalendarTaskOccurrencePreview>,
       _isc.getType<_irw24ank.CalendarTaskOccurrenceProgressRequest>,
       _isc.getType<_ixy579wj.CalendarTaskOccurrenceQuery>,
@@ -1121,6 +1124,7 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_irmu5f0n.CalendarTaskOccurrenceContent?>,
       _isc.getType<_isfljanw.CalendarTaskOccurrenceContentChange?>,
       _isc.getType<_iw338tmt.CalendarTaskOccurrenceContentRequest?>,
+      _isc.getType<_i9bpqwwt.CalendarTaskOccurrenceCutoffRequest?>,
       _isc.getType<_id9j5e7y.CalendarTaskOccurrencePreview?>,
       _isc.getType<_irw24ank.CalendarTaskOccurrenceProgressRequest?>,
       _isc.getType<_ixy579wj.CalendarTaskOccurrenceQuery?>,
@@ -1488,6 +1492,7 @@ class Protocol extends _isc.SerializationManager
       'CalendarTaskOccurrenceContent',
       'CalendarTaskOccurrenceContentChange',
       'CalendarTaskOccurrenceContentRequest',
+      'CalendarTaskOccurrenceCutoffRequest',
       'CalendarTaskOccurrencePreview',
       'CalendarTaskOccurrenceProgressRequest',
       'CalendarTaskOccurrenceQuery',
@@ -2336,6 +2341,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iw338tmt.CalendarTaskOccurrenceContentRequest) {
       return _iw338tmt.CalendarTaskOccurrenceContentRequest.fromJson(data) as T;
+    }
+    if (t == _i9bpqwwt.CalendarTaskOccurrenceCutoffRequest) {
+      return _i9bpqwwt.CalendarTaskOccurrenceCutoffRequest.fromJson(data) as T;
     }
     if (t == _id9j5e7y.CalendarTaskOccurrencePreview) {
       return _id9j5e7y.CalendarTaskOccurrencePreview.fromJson(data) as T;
@@ -3954,6 +3962,12 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == _isc.getType<_i9bpqwwt.CalendarTaskOccurrenceCutoffRequest?>()) {
+      return (data != null
+              ? _i9bpqwwt.CalendarTaskOccurrenceCutoffRequest.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _isc.getType<_id9j5e7y.CalendarTaskOccurrencePreview?>()) {
       return (data != null
               ? _id9j5e7y.CalendarTaskOccurrencePreview.fromJson(data)
@@ -5193,6 +5207,8 @@ class Protocol extends _isc.SerializationManager
         'CalendarTaskOccurrenceContentChange',
       _iw338tmt.CalendarTaskOccurrenceContentRequest =>
         'CalendarTaskOccurrenceContentRequest',
+      _i9bpqwwt.CalendarTaskOccurrenceCutoffRequest =>
+        'CalendarTaskOccurrenceCutoffRequest',
       _id9j5e7y.CalendarTaskOccurrencePreview =>
         'CalendarTaskOccurrencePreview',
       _irw24ank.CalendarTaskOccurrenceProgressRequest =>
@@ -5730,6 +5746,8 @@ class Protocol extends _isc.SerializationManager
         return 'CalendarTaskOccurrenceContentChange';
       case _iw338tmt.CalendarTaskOccurrenceContentRequest():
         return 'CalendarTaskOccurrenceContentRequest';
+      case _i9bpqwwt.CalendarTaskOccurrenceCutoffRequest():
+        return 'CalendarTaskOccurrenceCutoffRequest';
       case _id9j5e7y.CalendarTaskOccurrencePreview():
         return 'CalendarTaskOccurrencePreview';
       case _irw24ank.CalendarTaskOccurrenceProgressRequest():
@@ -6731,6 +6749,11 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CalendarTaskOccurrenceContentRequest') {
       return deserialize<_iw338tmt.CalendarTaskOccurrenceContentRequest>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarTaskOccurrenceCutoffRequest') {
+      return deserialize<_i9bpqwwt.CalendarTaskOccurrenceCutoffRequest>(
         data['data'],
       );
     }

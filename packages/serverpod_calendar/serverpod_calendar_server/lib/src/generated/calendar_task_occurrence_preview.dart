@@ -15,6 +15,7 @@ import 'package:serverpod_calendar_server/src/generated/protocol.dart'
     as _ix00hwbf;
 import 'package:serverpod_serialization/serverpod_serialization.dart' as _iss;
 
+import 'calendar_event_timing.dart' as _ieswiaty;
 import 'calendar_task_field_group.dart' as _isemqyyv;
 import 'calendar_task_occurrence.dart' as _isgg83d3;
 
@@ -25,6 +26,7 @@ abstract class CalendarTaskOccurrencePreview
     required this.taskId,
     required this.revision,
     required this.disclosedGroups,
+    this.cancelledFrom,
     required this.occurrences,
   });
 
@@ -32,6 +34,7 @@ abstract class CalendarTaskOccurrencePreview
     required _is.UuidValue taskId,
     required int revision,
     required List<_isemqyyv.CalendarTaskFieldGroup> disclosedGroups,
+    _ieswiaty.CalendarEventTiming? cancelledFrom,
     required List<_isgg83d3.CalendarTaskOccurrence> occurrences,
   }) = _CalendarTaskOccurrencePreviewImpl;
 
@@ -45,6 +48,11 @@ abstract class CalendarTaskOccurrencePreview
           .deserialize<List<_isemqyyv.CalendarTaskFieldGroup>>(
             jsonSerialization['disclosedGroups'],
           ),
+      cancelledFrom: jsonSerialization['cancelledFrom'] == null
+          ? null
+          : _ix00hwbf.Protocol().deserialize<_ieswiaty.CalendarEventTiming>(
+              jsonSerialization['cancelledFrom'],
+            ),
       occurrences: _ix00hwbf.Protocol()
           .deserialize<List<_isgg83d3.CalendarTaskOccurrence>>(
             jsonSerialization['occurrences'],
@@ -58,6 +66,8 @@ abstract class CalendarTaskOccurrencePreview
 
   final List<_isemqyyv.CalendarTaskFieldGroup> disclosedGroups;
 
+  final _ieswiaty.CalendarEventTiming? cancelledFrom;
+
   final List<_isgg83d3.CalendarTaskOccurrence> occurrences;
 
   /// Returns a shallow copy of this [CalendarTaskOccurrencePreview]
@@ -67,6 +77,8 @@ abstract class CalendarTaskOccurrencePreview
     _is.UuidValue? taskId,
     int? revision,
     List<_isemqyyv.CalendarTaskFieldGroup>? disclosedGroups,
+    _ieswiaty.CalendarEventTiming? cancelledFrom =
+        const _UndefinedCalendarTaskOccurrencePreview$cancelledFrom(),
     List<_isgg83d3.CalendarTaskOccurrence>? occurrences,
   });
   @override
@@ -91,6 +103,11 @@ abstract class CalendarTaskOccurrencePreview
               other.disclosedGroups,
               disclosedGroups,
             ) &&
+            (identical(
+                  other.cancelledFrom,
+                  cancelledFrom,
+                ) ||
+                other.cancelledFrom == cancelledFrom) &&
             const _iss.DeepCollectionEquality().equals(
               other.occurrences,
               occurrences,
@@ -104,6 +121,7 @@ abstract class CalendarTaskOccurrencePreview
       taskId,
       revision,
       const _iss.DeepCollectionEquality().hash(disclosedGroups),
+      cancelledFrom,
       const _iss.DeepCollectionEquality().hash(occurrences),
     );
   }
@@ -115,6 +133,7 @@ abstract class CalendarTaskOccurrencePreview
       'taskId': taskId.toJson(),
       'revision': revision,
       'disclosedGroups': disclosedGroups.toJson(valueToJson: (v) => v.toJson()),
+      if (cancelledFrom != null) 'cancelledFrom': cancelledFrom?.toJson(),
       'occurrences': occurrences.toJson(valueToJson: (v) => v.toJson()),
     };
   }
@@ -126,6 +145,8 @@ abstract class CalendarTaskOccurrencePreview
       'taskId': taskId.toJson(),
       'revision': revision,
       'disclosedGroups': disclosedGroups.toJson(valueToJson: (v) => v.toJson()),
+      if (cancelledFrom != null)
+        'cancelledFrom': cancelledFrom?.toJsonForProtocol(),
       'occurrences': occurrences.toJson(
         valueToJson: (v) => v.toJsonForProtocol(),
       ),
@@ -138,16 +159,24 @@ abstract class CalendarTaskOccurrencePreview
   }
 }
 
+class _UndefinedCalendarTaskOccurrencePreview$cancelledFrom
+    extends _is.UndefinedSentinel
+    implements _ieswiaty.CalendarEventTiming {
+  const _UndefinedCalendarTaskOccurrencePreview$cancelledFrom();
+}
+
 class _CalendarTaskOccurrencePreviewImpl extends CalendarTaskOccurrencePreview {
   const _CalendarTaskOccurrencePreviewImpl({
     required _is.UuidValue taskId,
     required int revision,
     required List<_isemqyyv.CalendarTaskFieldGroup> disclosedGroups,
+    _ieswiaty.CalendarEventTiming? cancelledFrom,
     required List<_isgg83d3.CalendarTaskOccurrence> occurrences,
   }) : super._(
          taskId: taskId,
          revision: revision,
          disclosedGroups: disclosedGroups,
+         cancelledFrom: cancelledFrom,
          occurrences: occurrences,
        );
 
@@ -159,6 +188,8 @@ class _CalendarTaskOccurrencePreviewImpl extends CalendarTaskOccurrencePreview {
     _is.UuidValue? taskId,
     int? revision,
     List<_isemqyyv.CalendarTaskFieldGroup>? disclosedGroups,
+    _ieswiaty.CalendarEventTiming? cancelledFrom =
+        const _UndefinedCalendarTaskOccurrencePreview$cancelledFrom(),
     List<_isgg83d3.CalendarTaskOccurrence>? occurrences,
   }) {
     return CalendarTaskOccurrencePreview(
@@ -166,6 +197,9 @@ class _CalendarTaskOccurrencePreviewImpl extends CalendarTaskOccurrencePreview {
       revision: revision ?? this.revision,
       disclosedGroups:
           disclosedGroups ?? this.disclosedGroups.map((e0) => e0).toList(),
+      cancelledFrom: cancelledFrom is _is.UndefinedSentinel
+          ? this.cancelledFrom?.copyWith()
+          : cancelledFrom,
       occurrences:
           occurrences ?? this.occurrences.map((e0) => e0.copyWith()).toList(),
     );

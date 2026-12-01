@@ -4,8 +4,15 @@ library;
 import 'package:test/test.dart';
 import 'package:serverpod/serverpod.dart' show UuidValue;
 import 'package:serverpod_calendar_core/serverpod_calendar_core.dart'
-    show RecurrenceLimitException;
+    show
+        AlarmAnchor,
+        AlarmTiming,
+        CalendarDuration,
+        RecurrenceLimitException,
+        UtcWindow;
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
+import 'package:serverpod_calendar_server/src/task_recurrence_values.dart'
+    show taskAlarmCandidates, taskAnchor, taskOriginalKey;
 import 'package:serverpod_calendar_server/src/task_values.dart';
 
 CalendarEventCivil civil(int day, {int hour = 0, int microsecond = 0}) =>
@@ -19,6 +26,89 @@ CalendarEventCivil civil(int day, {int hour = 0, int microsecond = 0}) =>
 CalendarTaskContent content(CalendarTaskTiming timing) =>
     CalendarTaskContent(timing: timing);
 void main() {
+  for (final kind in [
+    CalendarTaskTimeKind.date,
+    CalendarTaskTimeKind.utc,
+    CalendarTaskTimeKind.zoned,
+  ]) {
+    test(
+      'task $kind relative reminders use the cutoff original and preserve absolute intent',
+      () {
+        final timing = CalendarTaskTiming(
+          kind: kind,
+          start: civil(28, hour: kind == CalendarTaskTimeKind.date ? 0 : 9),
+          zoneId: kind == CalendarTaskTimeKind.zoned
+              ? 'Europe/Stockholm'
+              : null,
+        );
+        final task = CalendarTaskContent(
+          timing: timing,
+          recurrence: CalendarEventRecurrence(
+            rule: CalendarEventRule(
+              frequency: CalendarEventFrequency.daily,
+              count: 3,
+              byDay: [],
+              byMonthDay: [],
+              byYearDay: [],
+              byWeekNo: [],
+              byMonth: [],
+              byHour: [],
+              byMinute: [],
+              bySetPosition: [],
+            ),
+            inclusions: [],
+            exclusions: [],
+          ),
+        );
+        final first = taskAnchor(timing);
+        final cutoff = first.copyWith(start: first.start.copyWith(day: 29));
+        final moved = CalendarTaskOccurrence(
+          originalStart: cutoff,
+          replacementTiming: timing.copyWith(
+            start: timing.start!.copyWith(day: 27),
+          ),
+          progress: CalendarTaskProgress(
+            status: CalendarTaskStatus.needsAction,
+            percentComplete: 0,
+          ),
+        );
+        final range = UtcWindow(
+          start: DateTime.utc(2026, 3, 26),
+          end: DateTime.utc(2026, 4),
+        );
+        final relative = AlarmTiming.relative(
+          offset: CalendarDuration(sign: -1, minutes: 5),
+          anchor: AlarmAnchor.start,
+          dateZoneId: kind == CalendarTaskTimeKind.date
+              ? 'Europe/Stockholm'
+              : null,
+        );
+        final baseline = taskAlarmCandidates(
+          task,
+          [moved],
+          relative,
+          range,
+        ).toList();
+        expect(baseline, hasLength(3));
+        final masked = taskAlarmCandidates(
+          task,
+          [moved],
+          relative,
+          range,
+          cancelledFrom: cutoff,
+        );
+        expect(masked.map((r) => r.originalKey), [taskOriginalKey(first)]);
+        final absolute = taskAlarmCandidates(
+          task,
+          [moved],
+          AlarmTiming.absolute(utc: DateTime.utc(2026, 3, 29)),
+          range,
+          cancelledFrom: cutoff,
+        );
+        expect(absolute.single.originalKey, 'item');
+      },
+    );
+  }
   test(
     'undated and independent start-only due-only task values remain milestones',
     () {

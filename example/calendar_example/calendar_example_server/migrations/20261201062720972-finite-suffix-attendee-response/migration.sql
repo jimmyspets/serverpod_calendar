@@ -93,9 +93,9 @@ ALTER TABLE ONLY "calendar_inv_suffix_response"
 -- MIGRATION VERSION FOR calendar_example
 --
 INSERT INTO "serverpod_migrations" ("module", "version", "timestamp")
-    VALUES ('calendar_example', '20261201052825755-finite-suffix-attendee-response', now())
+    VALUES ('calendar_example', '20261201062720972-finite-suffix-attendee-response', now())
     ON CONFLICT ("module")
-    DO UPDATE SET "version" = '20261201052825755-finite-suffix-attendee-response', "timestamp" = now();
+    DO UPDATE SET "version" = '20261201062720972-finite-suffix-attendee-response', "timestamp" = now();
 
 --
 -- MIGRATION VERSION FOR serverpod
@@ -117,9 +117,9 @@ INSERT INTO "serverpod_migrations" ("module", "version", "timestamp")
 -- MIGRATION VERSION FOR serverpod_calendar
 --
 INSERT INTO "serverpod_migrations" ("module", "version", "timestamp")
-    VALUES ('serverpod_calendar', '20261201052816695-finite-suffix-attendee-response', now())
+    VALUES ('serverpod_calendar', '20261201062714253-finite-suffix-attendee-response', now())
     ON CONFLICT ("module")
-    DO UPDATE SET "version" = '20261201052816695-finite-suffix-attendee-response', "timestamp" = now();
+    DO UPDATE SET "version" = '20261201062714253-finite-suffix-attendee-response', "timestamp" = now();
 
 --
 -- MIGRATION VERSION FOR serverpod_calendar_feed

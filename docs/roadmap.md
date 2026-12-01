@@ -14,6 +14,23 @@ Checked items describe only the stated implemented slice or explicitly selected 
 
 ## Current delivery position
 
+The maintainer prioritized a first working version on 2026-12-01.
+Integrate the approved task cutoff and attendee suffix workflows in
+migration order, then verify the pinned build and synthetic host on
+the combined schema. Keep new feature proposals separate from getting
+that baseline running. The selected first-release acceptance criteria
+remain in [release evidence](#release-evidence).
+[Task cutoff PR](https://github.com/jimmyspets/serverpod_calendar/pull/243)
+· [Attendee suffix PR](https://github.com/jimmyspets/serverpod_calendar/pull/244)
+
+The combined candidate passed both fresh and populated migration
+probes, 13 focused database cases, fatal-info analysis, the Windows
+host build and the Flutter Web release build. Two-host feed smoke
+confirmed withdrawal against the isolated database and used the
+documented Relic 304 exception. Full repository validation and
+first-release acceptance remain open.
+[Feed compatibility record](feed-304-compatibility.md)
+
 The maintainer paused hosted Repository checks on 2026-11-30 while
 roadmap implementation continues. Local validation remains active.
 Full hosted readiness gates are deferred during the pause.
@@ -263,7 +280,7 @@ Pure-core task timing and recurrence projections are complete. [ADR 0083](adr/00
 - [x] Add selected single-task content fields, explicit clear/inherit and protected previews under ADR 0103.
 - [ ] Add extended metadata profiles, disclosure-safe task filters, future content and cancellation.
 - [x] Obtain maintainer approval for [ADR 0203](adr/0203-native-task-future-cancellation.md).
-- [ ] Implement native recurring task cancellation and restoration with protected previews and reminder invalidation.
+- [x] Implement native recurring task cancellation and restoration with protected previews and reminder invalidation. [Validation](native-task-future-cancellation.md#validation)
 - [ ] Review [ADR 0205](adr/0205-native-task-future-content.md) for native future task content with per-field precedence and independent single overrides.
 - [x] Define and test independent per-occurrence progress/history, original identity, safe pattern edits, due/duration semantics and bounded queries under ADR 0086.
 - [ ] Finish future content exceptions, restart/recovery evidence, alarm invalidation and remaining standalone VTODO profile/reconciliation evidence; selected single content and single/future timing now work, and undated tasks remain supported.

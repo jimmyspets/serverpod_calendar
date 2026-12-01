@@ -138,6 +138,9 @@ extension CalendarTaskExportOperations on CalendarService {
       }
 
       await authorize();
+      if (members.any((m) => m.data.cancelledFrom != null)) {
+        throw _failure(CalendarFailureCode.dependencyConflict);
+      }
       if (parent.identity.revision != input.expectedRevision ||
           members.any(
             (m) =>

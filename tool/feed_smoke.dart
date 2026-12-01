@@ -204,7 +204,8 @@ Future<void> feedSmoke(
       final packages = lock['packages'] as YamlMap;
       knownRelicZeroLength =
           packages['serverpod']?['version'] == '4.1.2' &&
-          packages['relic_io']?['version'] == '2.0.1';
+          packages['relic_io']?['version'] == '2.0.1' &&
+          packages['relic_io']?['source'] == 'hosted';
       if (knownRelicZeroLength) {
         stdout.writeln(
           'Known Relic 304 Content-Length exception (calendar issue #209).',

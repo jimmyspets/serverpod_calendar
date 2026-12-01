@@ -12612,6 +12612,14 @@
           "columnType": 8,
           "isNullable": true,
           "dartType": "protocol:CalendarTaskImportBaseline?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "cancelledFrom",
+          "fieldName": "cancelledFrom",
+          "columnType": 8,
+          "isNullable": true,
+          "dartType": "protocol:CalendarEventTiming?"
         }
       ],
       "foreignKeys": [

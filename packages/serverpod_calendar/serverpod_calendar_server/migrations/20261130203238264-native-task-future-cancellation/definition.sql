@@ -53,62 +53,6 @@ CREATE UNIQUE INDEX "inv_response_selection_pin_unique" ON "calendar_inv_respons
 CREATE INDEX "inv_response_selection_pin_source" ON "calendar_inv_response_selection_pin" USING btree ("sourceId");
 
 --
--- Class CalendarInvitationSuffixAttemptRecord as table calendar_inv_suffix_attempt
---
-CREATE TABLE "calendar_inv_suffix_attempt" (
-    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    "responseId" uuid NOT NULL,
-    "attemptNumber" bigint NOT NULL,
-    "leaseToken" uuid NOT NULL,
-    "leaseFence" bigint NOT NULL,
-    "startedAt" timestamp without time zone NOT NULL,
-    "finishedAt" timestamp without time zone,
-    "outcome" text NOT NULL,
-    "adapterReceipt" text
-);
-
--- Indexes
-CREATE UNIQUE INDEX "cal_inv_suffix_attempt_number" ON "calendar_inv_suffix_attempt" USING btree ("responseId", "attemptNumber");
-
---
--- Class CalendarInvitationSuffixResponseRecord as table calendar_inv_suffix_response
---
-CREATE TABLE "calendar_inv_suffix_response" (
-    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    "scopeKey" text NOT NULL,
-    "recipientKey" text NOT NULL,
-    "entryId" uuid NOT NULL,
-    "sourceId" uuid NOT NULL,
-    "evidenceId" uuid,
-    "commandId" uuid NOT NULL,
-    "criteriaDigest" text NOT NULL,
-    "request" json NOT NULL,
-    "receipt" json NOT NULL,
-    "recipientAddress" text NOT NULL,
-    "organizerAddress" text NOT NULL,
-    "authorityRef" text NOT NULL,
-    "routeRef" text NOT NULL,
-    "payload" text NOT NULL,
-    "payloadDigest" text NOT NULL,
-    "byteCount" bigint NOT NULL,
-    "state" text NOT NULL DEFAULT 'queued'::text,
-    "attemptCount" bigint NOT NULL DEFAULT 0,
-    "expiresAt" timestamp without time zone NOT NULL,
-    "nextAttemptAt" timestamp without time zone NOT NULL,
-    "leaseOwner" uuid,
-    "leaseToken" uuid,
-    "leaseFence" bigint NOT NULL DEFAULT 0,
-    "leaseUntil" timestamp without time zone,
-    "terminalAt" timestamp without time zone,
-    "resultCode" text
-);
-
--- Indexes
-CREATE UNIQUE INDEX "cal_inv_suffix_response_command" ON "calendar_inv_suffix_response" USING btree ("scopeKey", "recipientKey", "commandId");
-CREATE INDEX "cal_inv_suffix_response_due" ON "calendar_inv_suffix_response" USING btree ("terminalAt", "nextAttemptAt", "leaseUntil");
-CREATE INDEX "cal_inv_suffix_response_scope" ON "calendar_inv_suffix_response" USING btree ("scopeKey", "recipientKey", "entryId");
-
---
 -- Class CalendarAlarmRecord as table serverpod_calendar_alarm
 --
 CREATE TABLE "serverpod_calendar_alarm" (
@@ -1593,7 +1537,8 @@ CREATE TABLE "serverpod_calendar_task_data" (
     "updatedAt" timestamp without time zone NOT NULL,
     "hasRecordedProgress" boolean,
     "sourceState" json,
-    "importBaseline" json
+    "importBaseline" json,
+    "cancelledFrom" json
 );
 
 -- Indexes
@@ -1989,38 +1934,6 @@ ALTER TABLE ONLY "calendar_inv_response_selection_pin"
     ADD CONSTRAINT "calendar_inv_response_selection_pin_fk_1"
     FOREIGN KEY("sourceId")
     REFERENCES "serverpod_calendar_invitation_source"("id")
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION;
-
---
--- Foreign relations for "calendar_inv_suffix_attempt" table
---
-ALTER TABLE ONLY "calendar_inv_suffix_attempt"
-    ADD CONSTRAINT "calendar_inv_suffix_attempt_fk_0"
-    FOREIGN KEY("responseId")
-    REFERENCES "calendar_inv_suffix_response"("id")
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION;
-
---
--- Foreign relations for "calendar_inv_suffix_response" table
---
-ALTER TABLE ONLY "calendar_inv_suffix_response"
-    ADD CONSTRAINT "calendar_inv_suffix_response_fk_0"
-    FOREIGN KEY("entryId")
-    REFERENCES "serverpod_calendar_invitation"("id")
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION;
-ALTER TABLE ONLY "calendar_inv_suffix_response"
-    ADD CONSTRAINT "calendar_inv_suffix_response_fk_1"
-    FOREIGN KEY("sourceId")
-    REFERENCES "serverpod_calendar_invitation_source"("id")
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION;
-ALTER TABLE ONLY "calendar_inv_suffix_response"
-    ADD CONSTRAINT "calendar_inv_suffix_response_fk_2"
-    FOREIGN KEY("evidenceId")
-    REFERENCES "calendar_inv_response_selection_evidence"("id")
     ON DELETE NO ACTION
     ON UPDATE NO ACTION;
 
@@ -2811,9 +2724,9 @@ ALTER TABLE ONLY "serverpod_query_log"
 -- MIGRATION VERSION FOR serverpod_calendar
 --
 INSERT INTO "serverpod_migrations" ("module", "version", "timestamp")
-    VALUES ('serverpod_calendar', '20261201052816695-finite-suffix-attendee-response', now())
+    VALUES ('serverpod_calendar', '20261130203238264-native-task-future-cancellation', now())
     ON CONFLICT ("module")
-    DO UPDATE SET "version" = '20261201052816695-finite-suffix-attendee-response', "timestamp" = now();
+    DO UPDATE SET "version" = '20261130203238264-native-task-future-cancellation', "timestamp" = now();
 
 --
 -- MIGRATION VERSION FOR serverpod

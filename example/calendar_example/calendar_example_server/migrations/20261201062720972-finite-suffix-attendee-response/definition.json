@@ -15448,6 +15448,14 @@
           "columnType": 8,
           "isNullable": true,
           "dartType": "protocol:CalendarTaskImportBaseline?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "cancelledFrom",
+          "fieldName": "cancelledFrom",
+          "columnType": 8,
+          "isNullable": true,
+          "dartType": "protocol:CalendarEventTiming?"
         }
       ],
       "foreignKeys": [
@@ -17119,7 +17127,7 @@
     {
       "__className__": "serverpod.DatabaseMigrationVersionModel",
       "module": "calendar_example",
-      "version": "20261201052825755-finite-suffix-attendee-response"
+      "version": "20261201062720972-finite-suffix-attendee-response"
     },
     {
       "__className__": "serverpod.DatabaseMigrationVersion",
@@ -17134,7 +17142,7 @@
     {
       "__className__": "serverpod.DatabaseMigrationVersion",
       "module": "serverpod_calendar",
-      "version": "20261201052816695-finite-suffix-attendee-response"
+      "version": "20261201062714253-finite-suffix-attendee-response"
     },
     {
       "__className__": "serverpod.DatabaseMigrationVersion",

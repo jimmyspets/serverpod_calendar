@@ -407,8 +407,9 @@ Iterable<AlarmFiringCandidate> taskAlarmCandidates(
   CalendarTaskContent content,
   List<CalendarTaskOccurrence> records,
   AlarmTiming alarm,
-  UtcWindow anchorWindow,
-) sync* {
+  UtcWindow anchorWindow, {
+  CalendarEventTiming? cancelledFrom,
+}) sync* {
   if (alarm.absoluteUtc != null) {
     final values = alarm.resolveUndatedTask();
     for (var i = 0; i < values.length; i++) {
@@ -443,7 +444,9 @@ Iterable<AlarmFiringCandidate> taskAlarmCandidates(
     for (final r in records)
       if (r.futureTiming != null) r.originalStart: r.futureTiming!,
   };
+  if (cancelledFrom != null) requireTaskOriginals(content, [cancelledFrom]);
   if (content.timing.kind == CalendarTaskTimeKind.date) {
+    final cutoff = cancelledFrom == null ? null : _date(cancelledFrom.start);
     CalendarDate date(DateTime v) =>
         CalendarDate(year: v.year, month: v.month, day: v.day);
     final first = DateTime.utc(1970), last = DateTime.utc(2099, 12, 31);
@@ -467,6 +470,9 @@ Iterable<AlarmFiringCandidate> taskAlarmCandidates(
     )) {
       final original = taskAnchor(content.timing)
           .copyWith(start: eventDate(occurrence.originalStart));
+      if (cutoff != null && occurrence.originalStart.compareTo(cutoff) >= 0) {
+        continue;
+      }
       final key = taskOriginalKey(original);
       // Still enumerate/calculates suppressed originals; caller counts them before suppression.
       final values = alarm.resolveDateTask(occurrence.timing);
@@ -479,6 +485,7 @@ Iterable<AlarmFiringCandidate> taskAlarmCandidates(
       }
     }
   } else {
+    final cutoff = cancelledFrom == null ? null : _timed(cancelledFrom);
     final master = _taskTimedTiming(content.timing);
     final timedSingles = {
       for (final e in singles.entries) _timed(e.key): _taskTimedTiming(e.value),
@@ -499,6 +506,9 @@ Iterable<AlarmFiringCandidate> taskAlarmCandidates(
     )) {
       final original = taskAnchor(content.timing)
           .copyWith(start: eventCivil(occurrence.originalStart.civil));
+      if (cutoff != null && occurrence.originalStart.compareTo(cutoff) >= 0) {
+        continue;
+      }
       var template = master;
       for (final change in changes) {
         if (change.key.compareTo(occurrence.originalStart) > 0) break;
