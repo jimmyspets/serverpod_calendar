@@ -48,7 +48,7 @@ final class _AlarmWorker {
         ? <CalendarTaskOccurrence>[]
         : [
             for (final r in await service._taskRecords(parent.task!, tx))
-              _taskRecordValue(r),
+              _taskRecordValue(r, task: parent.task!),
           ];
     final event = parent.event;
     final task = parent.task;
@@ -85,12 +85,13 @@ final class _AlarmWorker {
               task.data.cancelledFrom!.toJson(),
             [
               for (final r in records)
-                [
-                  r.originalStart.toJson(),
-                  r.replacementTiming?.toJson(),
-                  r.futureTiming?.toJson(),
-                  r.progress.toJson(),
-                ],
+                if (r.futureContentRules?.nativeOnly != true)
+                  [
+                    r.originalStart.toJson(),
+                    r.replacementTiming?.toJson(),
+                    r.futureTiming?.toJson(),
+                    r.progress.toJson(),
+                  ],
             ],
           ];
     final digest = sha256
@@ -989,10 +990,20 @@ final class _AlarmWorker {
               (r) => taskOriginalKey(r.originalStart) == intent.originalKey,
             )
             .firstOrNull;
-        summary = taskEffectiveOccurrenceContent(
-          task.data.content,
-          own?.contentOverrides,
-        ).summary;
+        final original = snapshot.row.definition.absoluteUtc == null
+            ? _alarmOriginal(intent.originalKey)
+            : null;
+        summary = original == null
+            ? task.data.content.summary
+            : _TaskContentRules(snapshot.records)
+                  .resolve(
+                    task.data.content,
+                    original,
+                    own?.contentOverrides,
+                    const {CalendarTaskFieldGroup.summary},
+                  )
+                  .content
+                  .summary;
       }
       final action = await CalendarAlarmActionRecord.db.findFirstRow(
         session,

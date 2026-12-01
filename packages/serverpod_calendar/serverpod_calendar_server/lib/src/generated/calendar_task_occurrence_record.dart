@@ -17,6 +17,7 @@ import 'package:serverpod_calendar_server/src/generated/protocol.dart'
     as _ix00hwbf;
 
 import 'calendar_event_timing.dart' as _ieswiaty;
+import 'calendar_task_future_content_rules.dart' as _ia1d47u3;
 import 'calendar_task_occurrence_content.dart' as _irmu5f0n;
 import 'calendar_task_progress.dart' as _ikcsq95s;
 import 'calendar_task_protocol_version.dart' as _iz9t6x1i;
@@ -32,6 +33,7 @@ abstract class CalendarTaskOccurrenceRecord
     this.replacementTiming,
     this.futureTiming,
     this.contentOverrides,
+    this.futureContentRules,
     required this.progress,
     this.protocolVersion,
   });
@@ -44,6 +46,7 @@ abstract class CalendarTaskOccurrenceRecord
     _i9h8y8lg.CalendarTaskTiming? replacementTiming,
     _i9h8y8lg.CalendarTaskTiming? futureTiming,
     _irmu5f0n.CalendarTaskOccurrenceContent? contentOverrides,
+    _ia1d47u3.CalendarTaskFutureContentRules? futureContentRules,
     required _ikcsq95s.CalendarTaskProgress progress,
     _iz9t6x1i.CalendarTaskProtocolVersion? protocolVersion,
   }) = _CalendarTaskOccurrenceRecordImpl;
@@ -74,6 +77,12 @@ abstract class CalendarTaskOccurrenceRecord
           : _ix00hwbf.Protocol()
                 .deserialize<_irmu5f0n.CalendarTaskOccurrenceContent>(
                   jsonSerialization['contentOverrides'],
+                ),
+      futureContentRules: jsonSerialization['futureContentRules'] == null
+          ? null
+          : _ix00hwbf.Protocol()
+                .deserialize<_ia1d47u3.CalendarTaskFutureContentRules>(
+                  jsonSerialization['futureContentRules'],
                 ),
       progress: _ix00hwbf.Protocol()
           .deserialize<_ikcsq95s.CalendarTaskProgress>(
@@ -107,6 +116,8 @@ abstract class CalendarTaskOccurrenceRecord
 
   _irmu5f0n.CalendarTaskOccurrenceContent? contentOverrides;
 
+  _ia1d47u3.CalendarTaskFutureContentRules? futureContentRules;
+
   _ikcsq95s.CalendarTaskProgress progress;
 
   _iz9t6x1i.CalendarTaskProtocolVersion? protocolVersion;
@@ -128,6 +139,8 @@ abstract class CalendarTaskOccurrenceRecord
         const _UndefinedCalendarTaskOccurrenceRecord$replacementTiming(),
     _irmu5f0n.CalendarTaskOccurrenceContent? contentOverrides =
         const _UndefinedCalendarTaskOccurrenceRecord$contentOverrides(),
+    _ia1d47u3.CalendarTaskFutureContentRules? futureContentRules =
+        const _UndefinedCalendarTaskOccurrenceRecord$futureContentRules(),
     _ikcsq95s.CalendarTaskProgress? progress,
     _iz9t6x1i.CalendarTaskProtocolVersion? protocolVersion =
         const _UndefinedCalendarTaskOccurrenceRecord$protocolVersion(),
@@ -145,6 +158,8 @@ abstract class CalendarTaskOccurrenceRecord
       if (futureTiming != null) 'futureTiming': futureTiming?.toJson(),
       if (contentOverrides != null)
         'contentOverrides': contentOverrides?.toJson(),
+      if (futureContentRules != null)
+        'futureContentRules': futureContentRules?.toJson(),
       'progress': progress.toJson(),
       if (protocolVersion != null) 'protocolVersion': protocolVersion?.toJson(),
     };
@@ -197,6 +212,12 @@ class _UndefinedCalendarTaskOccurrenceRecord$contentOverrides
   const _UndefinedCalendarTaskOccurrenceRecord$contentOverrides();
 }
 
+class _UndefinedCalendarTaskOccurrenceRecord$futureContentRules
+    extends _is.UndefinedSentinel
+    implements _ia1d47u3.CalendarTaskFutureContentRules {
+  const _UndefinedCalendarTaskOccurrenceRecord$futureContentRules();
+}
+
 class _UndefinedCalendarTaskOccurrenceRecord$protocolVersion
     extends _is.UndefinedSentinel
     implements _iz9t6x1i.CalendarTaskProtocolVersion {
@@ -212,6 +233,7 @@ class _CalendarTaskOccurrenceRecordImpl extends CalendarTaskOccurrenceRecord {
     _i9h8y8lg.CalendarTaskTiming? replacementTiming,
     _i9h8y8lg.CalendarTaskTiming? futureTiming,
     _irmu5f0n.CalendarTaskOccurrenceContent? contentOverrides,
+    _ia1d47u3.CalendarTaskFutureContentRules? futureContentRules,
     required _ikcsq95s.CalendarTaskProgress progress,
     _iz9t6x1i.CalendarTaskProtocolVersion? protocolVersion,
   }) : super._(
@@ -222,6 +244,7 @@ class _CalendarTaskOccurrenceRecordImpl extends CalendarTaskOccurrenceRecord {
          replacementTiming: replacementTiming,
          futureTiming: futureTiming,
          contentOverrides: contentOverrides,
+         futureContentRules: futureContentRules,
          progress: progress,
          protocolVersion: protocolVersion,
        );
@@ -241,6 +264,8 @@ class _CalendarTaskOccurrenceRecordImpl extends CalendarTaskOccurrenceRecord {
         const _UndefinedCalendarTaskOccurrenceRecord$replacementTiming(),
     _irmu5f0n.CalendarTaskOccurrenceContent? contentOverrides =
         const _UndefinedCalendarTaskOccurrenceRecord$contentOverrides(),
+    _ia1d47u3.CalendarTaskFutureContentRules? futureContentRules =
+        const _UndefinedCalendarTaskOccurrenceRecord$futureContentRules(),
     _ikcsq95s.CalendarTaskProgress? progress,
     _iz9t6x1i.CalendarTaskProtocolVersion? protocolVersion =
         const _UndefinedCalendarTaskOccurrenceRecord$protocolVersion(),
@@ -259,6 +284,9 @@ class _CalendarTaskOccurrenceRecordImpl extends CalendarTaskOccurrenceRecord {
       contentOverrides: contentOverrides is _is.UndefinedSentinel
           ? this.contentOverrides?.copyWith()
           : contentOverrides,
+      futureContentRules: futureContentRules is _is.UndefinedSentinel
+          ? this.futureContentRules?.copyWith()
+          : futureContentRules,
       progress: progress ?? this.progress.copyWith(),
       protocolVersion: protocolVersion is _is.UndefinedSentinel
           ? this.protocolVersion?.copyWith()
@@ -311,6 +339,16 @@ class CalendarTaskOccurrenceRecordUpdateTable
       );
 
   _is.ColumnValue<
+    _ia1d47u3.CalendarTaskFutureContentRules,
+    _ia1d47u3.CalendarTaskFutureContentRules
+  >
+  futureContentRules(_ia1d47u3.CalendarTaskFutureContentRules? value) =>
+      _is.ColumnValue(
+        table.futureContentRules,
+        value,
+      );
+
+  _is.ColumnValue<
     _ikcsq95s.CalendarTaskProgress,
     _ikcsq95s.CalendarTaskProgress
   >
@@ -359,6 +397,11 @@ class CalendarTaskOccurrenceRecordTable extends _is.Table<int?> {
           'contentOverrides',
           this,
         );
+    futureContentRules =
+        _is.ColumnSerializable<_ia1d47u3.CalendarTaskFutureContentRules>(
+          'futureContentRules',
+          this,
+        );
     progress = _is.ColumnSerializable<_ikcsq95s.CalendarTaskProgress>(
       'progress',
       this,
@@ -387,6 +430,9 @@ class CalendarTaskOccurrenceRecordTable extends _is.Table<int?> {
   late final _is.ColumnSerializable<_irmu5f0n.CalendarTaskOccurrenceContent>
   contentOverrides;
 
+  late final _is.ColumnSerializable<_ia1d47u3.CalendarTaskFutureContentRules>
+  futureContentRules;
+
   late final _is.ColumnSerializable<_ikcsq95s.CalendarTaskProgress> progress;
 
   late final _is.ColumnSerializable<_iz9t6x1i.CalendarTaskProtocolVersion>
@@ -401,6 +447,7 @@ class CalendarTaskOccurrenceRecordTable extends _is.Table<int?> {
     replacementTiming,
     futureTiming,
     contentOverrides,
+    futureContentRules,
     progress,
     protocolVersion,
   ];

@@ -42,7 +42,9 @@ extension CalendarTaskCutoffOperations on CalendarService {
         sourceState: source,
         cutoffChange: input,
         proposedCutoff: cutoff,
-        recordedOccurrences: [for (final r in records) _taskRecordValue(r)],
+        recordedOccurrences: [
+          for (final r in records) _taskRecordValue(r, task: task),
+        ],
       );
       await _decide(
         c,

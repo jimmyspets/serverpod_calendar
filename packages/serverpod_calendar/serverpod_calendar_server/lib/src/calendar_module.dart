@@ -120,6 +120,7 @@ part 'calendar_tasks.dart';
 part 'calendar_task_occurrences.dart';
 part 'calendar_task_cutoff.dart';
 part 'calendar_task_occurrence_content.dart';
+part 'calendar_task_future_content.dart';
 part 'calendar_event_import.dart';
 part 'calendar_task_import.dart';
 part 'calendar_task_export.dart';

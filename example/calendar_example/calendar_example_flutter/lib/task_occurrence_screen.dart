@@ -274,6 +274,45 @@ class _TaskOccurrenceScreenState extends State<TaskOccurrenceScreen> {
     });
   }
 
+  Future<void> _editFutureContent(cal.CalendarTaskOccurrence occurrence) async {
+    final original = occurrence.originalStart;
+    final changes = await showDialog<List<cal.CalendarTaskFutureContentChange>>(
+      context: context,
+      builder: (_) => TaskContentEditor(
+        occurrence: occurrence,
+        anchorLabel:
+            '${_civil(original.start)} ${original.zoneId ?? original.kind.name}',
+      ),
+    );
+    if (changes == null || !mounted) return;
+    await _run(() async {
+      final expected = _task.revision;
+      final api = widget.client.modules.serverpod_calendar.calendarTask;
+      await api.changeFutureContent(
+        cal.CalendarTaskFutureContentRequest(
+          taskId: _task.id,
+          expectedRevision: expected,
+          originalStart: occurrence.originalStart,
+          changes: changes,
+        ),
+      );
+      if (!mounted) return;
+      final fresh = await api.getTask(
+        _task.id,
+        cal.CalendarTaskFieldGroup.values,
+      );
+      if (!mounted) return;
+      if (fresh.revision != expected + 1) {
+        setState(() => _stale = true);
+        throw const FormatException(
+          'Another change was observed; reload before editing.',
+        );
+      }
+      _task = fresh;
+      await _load();
+    });
+  }
+
   Future<void> _timing(
     cal.CalendarTaskOccurrence occurrence,
     cal.CalendarTaskTiming? replacement, {
@@ -426,6 +465,12 @@ class _TaskOccurrenceScreenState extends State<TaskOccurrenceScreen> {
             Text(
               'Original: ${_civil(_preview!.occurrences[i].originalStart.start)}',
             ),
+            for (final anchor
+                in _preview!.occurrences[i].futureContentAnchors ??
+                    const <cal.CalendarTaskFutureContentAnchor>[])
+              Text(
+                '${anchor.field.name} ${anchor.followsMaster ? 'follows master from' : 'rule from'} ${_civil(anchor.originalStart.start)}',
+              ),
             Text(
               taskProgressLabel(_preview!.occurrences[i].progress),
               key: ValueKey('task-occurrence-state-$i'),
@@ -467,6 +512,18 @@ class _TaskOccurrenceScreenState extends State<TaskOccurrenceScreen> {
                       ? null
                       : () => _editContent(_preview!.occurrences[i]),
                   child: const Text('Edit occurrence content'),
+                ),
+                TextButton(
+                  key: ValueKey('task-occurrence-$i-future-content'),
+                  onPressed:
+                      _busy ||
+                          _stale ||
+                          !_preview!.disclosedGroups.toSet().containsAll(
+                            _contentGroups,
+                          )
+                      ? null
+                      : () => _editFutureContent(_preview!.occurrences[i]),
+                  child: const Text('Edit future occurrence content'),
                 ),
                 TextButton(
                   key: ValueKey('task-occurrence-$i-timing'),

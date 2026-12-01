@@ -119,9 +119,28 @@ Future<void> main(List<String> args) async {
     }
     await both[winner].stop(); // Actual process loss, not a rewritten lease.
     if (taskCutoff) {
+      final edited = (await both[survivor].command({
+        'command': 'task-future-content',
+        'fixture': fixture,
+      })) as Map;
+      final refreshed =
+          (await both[survivor].command({'command': 'claim'})) as List;
+      if (edited['saved'] != true ||
+          edited['generation'] != 1 ||
+          edited['dirty'] != true ||
+          edited['state'] != 'pending' ||
+          refreshed.length != 1 ||
+          (refreshed.single as Map)['generation'] != 1 ||
+          await both[survivor].command({'command': 'validate', 'lease': old}) !=
+              false) {
+        throw StateError(
+          'Future content failed to refresh the lost plan without withdrawing its firing',
+        );
+      }
       final masked = (await both[survivor].command({
         'command': 'task-cutoff',
         'fixture': fixture,
+        'revision': 2,
       })) as Map;
       final newClaims =
           (await both[survivor].command({'command': 'claim'})) as List;
@@ -131,6 +150,11 @@ Future<void> main(List<String> args) async {
           masked['state'] != 'suppressed' ||
           newClaims.length != 1 ||
           (newClaims.single as Map)['generation'] != 2 ||
+          await both[survivor].command({
+                'command': 'validate',
+                'lease': refreshed.single,
+              }) !=
+              false ||
           await both[survivor].command({'command': 'validate', 'lease': old}) !=
               false) {
         throw StateError('Task cutoff failed to fence the lost alarm worker');
@@ -139,6 +163,7 @@ Future<void> main(List<String> args) async {
         'command': 'task-cutoff',
         'fixture': fixture,
         'restore': true,
+        'revision': 3,
       })) as Map;
       if (restored['saved'] != true ||
           restored['generation'] != 3 ||
@@ -153,7 +178,7 @@ Future<void> main(List<String> args) async {
       await both[survivor].command({'command': 'cleanup', 'fixture': fixture});
       fixture = null;
       stdout.writeln(
-        'PASS: native task cutoff fenced a lost plan holder and restoration preserved obsolete firing suppression.',
+        'PASS: future content refreshed a lost task plan without replacing its pending firing. Cutoff and restoration preserved obsolete firing suppression.',
       );
       return;
     }

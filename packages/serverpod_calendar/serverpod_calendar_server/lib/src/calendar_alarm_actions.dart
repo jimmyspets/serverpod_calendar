@@ -28,6 +28,29 @@ CalendarAlarmFiringView _alarmFiringView(
   action: action == null ? null : _alarmActionView(action),
 );
 
+CalendarEventTiming? _alarmOriginal(String key) {
+  if (key == 'item') return null;
+  final v = jsonDecode(key) as List<dynamic>;
+  if (v.length != 9) throw ArgumentError('Invalid alarm original');
+  final original = CalendarEventTiming(
+    kind: CalendarEventTimeKind.values.byName(v[0] as String),
+    zoneId: v[1] as String?,
+    start: CalendarEventCivil(
+      year: v[2] as int,
+      month: v[3] as int,
+      day: v[4] as int,
+      hour: v[5] as int,
+      minute: v[6] as int,
+      second: v[7] as int,
+      microsecond: v[8] as int,
+    ),
+  );
+  if (taskOriginalKey(original) != key) {
+    throw ArgumentError('Invalid alarm original');
+  }
+  return original;
+}
+
 bool _alarmOriginalActive(
   _AlarmParent parent,
   String key,
@@ -37,25 +60,7 @@ bool _alarmOriginalActive(
     if (parent.event?.data.content.status == CalendarEventStatus.cancelled) {
       return false;
     }
-    CalendarEventTiming? original;
-    if (key != 'item') {
-      final v = jsonDecode(key) as List<dynamic>;
-      if (v.length != 9) return false;
-      original = CalendarEventTiming(
-        kind: CalendarEventTimeKind.values.byName(v[0] as String),
-        zoneId: v[1] as String?,
-        start: CalendarEventCivil(
-          year: v[2] as int,
-          month: v[3] as int,
-          day: v[4] as int,
-          hour: v[5] as int,
-          minute: v[6] as int,
-          second: v[7] as int,
-          microsecond: v[8] as int,
-        ),
-      );
-      if (taskOriginalKey(original) != key) return false;
-    }
+    final original = _alarmOriginal(key);
     final event = parent.event;
     if (event != null && original != null) {
       if (eventFutureCancelled(event.data.timingOverrides, original)) {

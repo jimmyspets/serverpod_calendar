@@ -281,7 +281,8 @@ Pure-core task timing and recurrence projections are complete. [ADR 0083](adr/00
 - [ ] Add extended metadata profiles, disclosure-safe task filters, future content and cancellation.
 - [x] Obtain maintainer approval for [ADR 0203](adr/0203-native-task-future-cancellation.md).
 - [x] Implement native recurring task cancellation and restoration with protected previews and reminder invalidation. [Validation](native-task-future-cancellation.md#validation)
-- [ ] Review [ADR 0205](adr/0205-native-task-future-content.md) for native future task content with per-field precedence and independent single overrides.
+- [x] Obtain maintainer approval for [ADR 0205](adr/0205-native-task-future-content.md).
+- [x] Implement and validate native future task content with per-field precedence, independent single overrides, protected preview and relative reminder projection. [Validation](native-task-future-content.md#validation)
 - [x] Define and test independent per-occurrence progress/history, original identity, safe pattern edits, due/duration semantics and bounded queries under ADR 0086.
 - [ ] Finish future content exceptions, restart/recovery evidence, alarm invalidation and remaining standalone VTODO profile/reconciliation evidence; selected single content and single/future timing now work, and undated tasks remain supported.
 - [x] Expose the first non-recurring generated-client task management in Flutter under ADR 0084.

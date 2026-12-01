@@ -65,7 +65,8 @@ Future<void> main(List<String> args) async {
     final taskProbe = args.contains('--task-cutoff');
     if (database != 'calendar_example_test' &&
         !(taskProbe &&
-            database == 'calendar_example_test_task_cutoff' &&
+            (database == 'calendar_example_test_task_cutoff' ||
+                database == 'calendar_example_test_task_content_probe_205') &&
             database == Platform.environment['SERVERPOD_DATABASE_NAME'])) {
       throw StateError('Synthetic test storage required');
     }
@@ -242,6 +243,7 @@ Future<void> main(List<String> args) async {
           result = await session.db.transaction(
             (tx) async => await store.ownedPlan(lease, tx) != null,
           );
+        case 'task-future-content':
         case 'task-cutoff':
           final fixture = input['fixture'] as Map<String, dynamic>;
           taskPolicy.scope = fixture['scopeKey'] as String;
@@ -250,12 +252,28 @@ Future<void> main(List<String> args) async {
           }
           final service = CalendarModule.service(session);
           final restore = input['restore'] == true;
+          final taskId = UuidValue.fromString(fixture['taskId']);
           final request = CalendarTaskOccurrenceCutoffRequest(
-            taskId: UuidValue.fromString(fixture['taskId']),
-            expectedRevision: restore ? 2 : 1,
+            taskId: taskId,
+            expectedRevision: input['revision'] as int? ?? (restore ? 2 : 1),
             originalStart: _cutoffOriginal(2),
           );
-          final saved = restore
+          final saved = input['command'] == 'task-future-content'
+              ? await service.changeTaskFutureContent(
+                  CalendarTaskFutureContentRequest(
+                    taskId: taskId,
+                    expectedRevision: 1,
+                    originalStart: _cutoffOriginal(2),
+                    changes: [
+                      CalendarTaskFutureContentChange(
+                        field: CalendarTaskContentField.summary,
+                        action: CalendarTaskFutureContentAction.setValue,
+                        text: 'Recovered task title',
+                      ),
+                    ],
+                  ),
+                )
+              : restore
               ? await service.restoreTaskFuture(request)
               : await service.cancelTaskFuture(request);
           final alarmId = UuidValue.fromString(fixture['alarmId']);

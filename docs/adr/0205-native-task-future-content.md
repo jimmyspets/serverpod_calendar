@@ -1,6 +1,8 @@
 # ADR 0205: Native future content for recurring tasks
 
-Status: **Proposed. Maintainer approval is required before implementation.**
+Status: **Accepted by explicit maintainer agreement on 2026-12-01. Scoped implementation validated locally.**
+
+See the [implementation guide](../native-task-future-content.md).
 
 ## Context
 
@@ -11,7 +13,7 @@ selected content local to one original, including at a timing anchor.
 native cutoff. The task roadmap also calls for selected content that
 applies to future occurrences.
 
-## Proposed native behavior
+## Accepted native behavior
 
 Add explicit future content editing for summary, description, location
 and priority. Key each change by an exact original. A move keeps the
@@ -37,8 +39,8 @@ occurrence row. It is independent of single content and future timing.
 Charge each occupied occurrence row to the existing shared ceiling.
 A saved cutoff continues to use its separately reserved slot. A master
 edit that removes an anchor requires explicit removal of its rules first.
-Active members can receive new future
-rules. An existing rule under a cutoff can be removed with the same
+Active members can receive new future rules.
+An existing rule under a cutoff can be removed with the same
 authority. Restoring a cutoff uses the rules currently stored.
 
 ## Authority, previews and reminders

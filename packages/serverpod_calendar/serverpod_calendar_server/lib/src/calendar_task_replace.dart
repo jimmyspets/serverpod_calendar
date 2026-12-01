@@ -180,7 +180,11 @@ extension CalendarTaskReplacementOperations on CalendarService {
             source = task.data.sourceState;
         if (baseline == null ||
             source == null ||
-            task.data.cancelledFrom != null) {
+            task.data.cancelledFrom != null ||
+            (await _taskRecords(
+              task,
+              tx,
+            )).any((r) => r.futureContentRules != null)) {
           throw _failure(CalendarFailureCode.dependencyConflict);
         }
         // _task validates the private baseline and source projection fail-closed.

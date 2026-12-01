@@ -110,6 +110,7 @@ extension CalendarTaskOperations on CalendarService {
     CalendarTaskOccurrenceProgressRequest? occurrenceChange,
     CalendarTaskOccurrenceTimingRequest? timingChange,
     CalendarTaskOccurrenceContentRequest? contentChange,
+    CalendarTaskFutureContentRequest? futureContentChange,
     CalendarTaskOccurrenceCutoffRequest? cutoffChange,
     CalendarEventTiming? proposedCutoff,
     CalendarTaskHistoryQuery? historyQuery,
@@ -137,6 +138,7 @@ extension CalendarTaskOperations on CalendarService {
     taskOccurrenceProgressChange: occurrenceChange,
     taskOccurrenceTimingChange: timingChange,
     taskOccurrenceContentChange: contentChange,
+    taskFutureContentChange: futureContentChange,
     taskOccurrenceCutoffChange: cutoffChange,
     proposedTaskCancelledFrom: cutoffChange == null
         ? task?.data.cancelledFrom
@@ -414,7 +416,9 @@ extension CalendarTaskOperations on CalendarService {
         version: version,
         sourceState: sourceState ?? task.data.sourceState,
         change: change,
-        recordedOccurrences: [for (final r in recorded) _taskRecordValue(r)],
+        recordedOccurrences: [
+          for (final r in recorded) _taskRecordValue(r, task: task),
+        ],
       );
       await _decide(
         c,

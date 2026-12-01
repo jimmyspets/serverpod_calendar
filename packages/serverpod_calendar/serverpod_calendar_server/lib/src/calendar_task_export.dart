@@ -38,8 +38,10 @@ extension CalendarTaskExportOperations on CalendarService {
       }
       members.sort((a, b) => a.data.protocolUid.compareTo(b.data.protocolUid));
       final projected = <CalendarTaskExportMember>[];
+      var hasFutureContent = false;
       for (final member in members) {
         final rows = await _taskRecords(member, tx);
+        hasFutureContent |= rows.any((row) => row.futureContentRules != null);
         final state =
             member.data.sourceState != null &&
                 member.data.sourceState!.nativeMetadataOnly != true
@@ -56,28 +58,29 @@ extension CalendarTaskExportOperations on CalendarService {
                     ),
                 occurrences: [
                   for (final row in rows)
-                    CalendarTaskSourceComponent(
-                      originalStart: row.originalStart,
-                      thisAndFuture: row.futureTiming != null ? true : null,
-                      version:
-                          row.protocolVersion ??
-                          (throw _failure(CalendarFailureCode.validation)),
-                      content: CalendarTaskContent(
-                        summary: row.contentOverrides?.summary,
-                        description: row.contentOverrides?.description,
-                        location: row.contentOverrides?.location,
-                        priority: row.contentOverrides?.priority,
-                        timing:
-                            row.futureTiming ??
-                            row.replacementTiming ??
-                            CalendarTaskTiming(
-                              kind: CalendarTaskTimeKind.undated,
-                            ),
+                    if (!_taskNativeContentOnly(row))
+                      CalendarTaskSourceComponent(
+                        originalStart: row.originalStart,
+                        thisAndFuture: row.futureTiming != null ? true : null,
+                        version:
+                            row.protocolVersion ??
+                            (throw _failure(CalendarFailureCode.validation)),
+                        content: CalendarTaskContent(
+                          summary: row.contentOverrides?.summary,
+                          description: row.contentOverrides?.description,
+                          location: row.contentOverrides?.location,
+                          priority: row.contentOverrides?.priority,
+                          timing:
+                              row.futureTiming ??
+                              row.replacementTiming ??
+                              CalendarTaskTiming(
+                                kind: CalendarTaskTimeKind.undated,
+                              ),
+                        ),
+                        progress: row.progress,
+                        textParameters: CalendarEventTextParameters(),
+                        metadata: emptyTaskSourceMetadata(),
                       ),
-                      progress: row.progress,
-                      textParameters: CalendarEventTextParameters(),
-                      metadata: emptyTaskSourceMetadata(),
-                    ),
                 ],
               );
         projected.add(
@@ -138,7 +141,8 @@ extension CalendarTaskExportOperations on CalendarService {
       }
 
       await authorize();
-      if (members.any((m) => m.data.cancelledFrom != null)) {
+      if (hasFutureContent ||
+          members.any((m) => m.data.cancelledFrom != null)) {
         throw _failure(CalendarFailureCode.dependencyConflict);
       }
       if (parent.identity.revision != input.expectedRevision ||

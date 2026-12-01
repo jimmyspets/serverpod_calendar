@@ -91,6 +91,11 @@ class CalendarTaskEndpoint extends Endpoint {
     Session session,
     CalendarTaskOccurrenceContentRequest request,
   ) => CalendarModule.service(session).changeTaskOccurrenceContent(request);
+
+  Future<CalendarTaskReceipt?> changeFutureContent(
+    Session session,
+    CalendarTaskFutureContentRequest request,
+  ) => CalendarModule.service(session).changeTaskFutureContent(request);
   Future<CalendarTaskHistoryPage> occurrenceHistory(
     Session session,
     CalendarTaskHistoryQuery query,

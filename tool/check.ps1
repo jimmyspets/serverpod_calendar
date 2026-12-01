@@ -87,6 +87,7 @@ try {
   finally { Pop-Location }
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--incoming-fresh-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--task-cutoff-upgrade-only')
+  Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--task-future-content-upgrade-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--refresh-upgrade-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--attendee-refresh-upgrade-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--known-add-upgrade-only')

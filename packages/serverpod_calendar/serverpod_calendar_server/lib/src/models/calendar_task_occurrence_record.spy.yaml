@@ -8,6 +8,7 @@ fields:
   replacementTiming: CalendarTaskTiming?
   futureTiming: CalendarTaskTiming?
   contentOverrides: CalendarTaskOccurrenceContent?
+  futureContentRules: CalendarTaskFutureContentRules?
   progress: CalendarTaskProgress
   protocolVersion: CalendarTaskProtocolVersion?
 indexes:

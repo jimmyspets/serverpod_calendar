@@ -1,0 +1,7 @@
+class: CalendarTaskFutureContentChange
+immutable: true
+fields:
+  field: CalendarTaskContentField
+  action: CalendarTaskFutureContentAction
+  text: String?
+  priority: int?

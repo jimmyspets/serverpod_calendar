@@ -13,10 +13,13 @@
 import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_calendar_server/src/generated/protocol.dart'
     as _ix00hwbf;
+import 'package:serverpod_serialization/serverpod_serialization.dart' as _iss;
 
 import 'calendar_event_civil.dart' as _i1bb5k1r;
 import 'calendar_event_duration.dart' as _idn2i48l;
 import 'calendar_event_timing.dart' as _ieswiaty;
+import 'calendar_task_future_content_anchor.dart' as _isfmshlq;
+import 'calendar_task_future_content_rules.dart' as _ia1d47u3;
 import 'calendar_task_occurrence_content.dart' as _irmu5f0n;
 import 'calendar_task_progress.dart' as _ikcsq95s;
 import 'calendar_task_timing.dart' as _i9h8y8lg;
@@ -31,6 +34,8 @@ abstract class CalendarTaskOccurrence
     this.futureTiming,
     this.content,
     this.contentOverrides,
+    this.futureContentRules,
+    this.futureContentAnchors,
     this.startUtc,
     this.duration,
     this.dueDate,
@@ -46,6 +51,8 @@ abstract class CalendarTaskOccurrence
     _i9h8y8lg.CalendarTaskTiming? futureTiming,
     _irmu5f0n.CalendarTaskOccurrenceContent? content,
     _irmu5f0n.CalendarTaskOccurrenceContent? contentOverrides,
+    _ia1d47u3.CalendarTaskFutureContentRules? futureContentRules,
+    List<_isfmshlq.CalendarTaskFutureContentAnchor>? futureContentAnchors,
     DateTime? startUtc,
     _idn2i48l.CalendarEventDuration? duration,
     _i1bb5k1r.CalendarEventCivil? dueDate,
@@ -89,6 +96,18 @@ abstract class CalendarTaskOccurrence
                 .deserialize<_irmu5f0n.CalendarTaskOccurrenceContent>(
                   jsonSerialization['contentOverrides'],
                 ),
+      futureContentRules: jsonSerialization['futureContentRules'] == null
+          ? null
+          : _ix00hwbf.Protocol()
+                .deserialize<_ia1d47u3.CalendarTaskFutureContentRules>(
+                  jsonSerialization['futureContentRules'],
+                ),
+      futureContentAnchors: jsonSerialization['futureContentAnchors'] == null
+          ? null
+          : _ix00hwbf.Protocol()
+                .deserialize<List<_isfmshlq.CalendarTaskFutureContentAnchor>>(
+                  jsonSerialization['futureContentAnchors'],
+                ),
       startUtc: jsonSerialization['startUtc'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['startUtc']),
@@ -129,6 +148,10 @@ abstract class CalendarTaskOccurrence
 
   final _irmu5f0n.CalendarTaskOccurrenceContent? contentOverrides;
 
+  final _ia1d47u3.CalendarTaskFutureContentRules? futureContentRules;
+
+  final List<_isfmshlq.CalendarTaskFutureContentAnchor>? futureContentAnchors;
+
   final DateTime? startUtc;
 
   final _idn2i48l.CalendarEventDuration? duration;
@@ -156,6 +179,10 @@ abstract class CalendarTaskOccurrence
         const _UndefinedCalendarTaskOccurrence$content(),
     _irmu5f0n.CalendarTaskOccurrenceContent? contentOverrides =
         const _UndefinedCalendarTaskOccurrence$content(),
+    _ia1d47u3.CalendarTaskFutureContentRules? futureContentRules =
+        const _UndefinedCalendarTaskOccurrence$futureContentRules(),
+    List<_isfmshlq.CalendarTaskFutureContentAnchor>? futureContentAnchors =
+        const _is.$UndefinedList<_isfmshlq.CalendarTaskFutureContentAnchor>(),
     DateTime? startUtc = const _is.$UndefinedDateTime(),
     _idn2i48l.CalendarEventDuration? duration =
         const _UndefinedCalendarTaskOccurrence$duration(),
@@ -204,6 +231,15 @@ abstract class CalendarTaskOccurrence
                 ) ||
                 other.contentOverrides == contentOverrides) &&
             (identical(
+                  other.futureContentRules,
+                  futureContentRules,
+                ) ||
+                other.futureContentRules == futureContentRules) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.futureContentAnchors,
+              futureContentAnchors,
+            ) &&
+            (identical(
                   other.startUtc,
                   startUtc,
                 ) ||
@@ -245,6 +281,8 @@ abstract class CalendarTaskOccurrence
       futureTiming,
       content,
       contentOverrides,
+      futureContentRules,
+      const _iss.DeepCollectionEquality().hash(futureContentAnchors),
       startUtc,
       duration,
       dueDate,
@@ -266,6 +304,12 @@ abstract class CalendarTaskOccurrence
       if (content != null) 'content': content?.toJson(),
       if (contentOverrides != null)
         'contentOverrides': contentOverrides?.toJson(),
+      if (futureContentRules != null)
+        'futureContentRules': futureContentRules?.toJson(),
+      if (futureContentAnchors != null)
+        'futureContentAnchors': futureContentAnchors?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
       if (startUtc != null) 'startUtc': startUtc?.toJson(),
       if (duration != null) 'duration': duration?.toJson(),
       if (dueDate != null) 'dueDate': dueDate?.toJson(),
@@ -288,6 +332,12 @@ abstract class CalendarTaskOccurrence
       if (content != null) 'content': content?.toJsonForProtocol(),
       if (contentOverrides != null)
         'contentOverrides': contentOverrides?.toJsonForProtocol(),
+      if (futureContentRules != null)
+        'futureContentRules': futureContentRules?.toJsonForProtocol(),
+      if (futureContentAnchors != null)
+        'futureContentAnchors': futureContentAnchors?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
       if (startUtc != null) 'startUtc': startUtc?.toJson(),
       if (duration != null) 'duration': duration?.toJsonForProtocol(),
       if (dueDate != null) 'dueDate': dueDate?.toJsonForProtocol(),
@@ -319,6 +369,12 @@ class _UndefinedCalendarTaskOccurrence$content extends _is.UndefinedSentinel
   const _UndefinedCalendarTaskOccurrence$content();
 }
 
+class _UndefinedCalendarTaskOccurrence$futureContentRules
+    extends _is.UndefinedSentinel
+    implements _ia1d47u3.CalendarTaskFutureContentRules {
+  const _UndefinedCalendarTaskOccurrence$futureContentRules();
+}
+
 class _UndefinedCalendarTaskOccurrence$duration extends _is.UndefinedSentinel
     implements _idn2i48l.CalendarEventDuration {
   const _UndefinedCalendarTaskOccurrence$duration();
@@ -337,6 +393,8 @@ class _CalendarTaskOccurrenceImpl extends CalendarTaskOccurrence {
     _i9h8y8lg.CalendarTaskTiming? futureTiming,
     _irmu5f0n.CalendarTaskOccurrenceContent? content,
     _irmu5f0n.CalendarTaskOccurrenceContent? contentOverrides,
+    _ia1d47u3.CalendarTaskFutureContentRules? futureContentRules,
+    List<_isfmshlq.CalendarTaskFutureContentAnchor>? futureContentAnchors,
     DateTime? startUtc,
     _idn2i48l.CalendarEventDuration? duration,
     _i1bb5k1r.CalendarEventCivil? dueDate,
@@ -350,6 +408,8 @@ class _CalendarTaskOccurrenceImpl extends CalendarTaskOccurrence {
          futureTiming: futureTiming,
          content: content,
          contentOverrides: contentOverrides,
+         futureContentRules: futureContentRules,
+         futureContentAnchors: futureContentAnchors,
          startUtc: startUtc,
          duration: duration,
          dueDate: dueDate,
@@ -374,6 +434,10 @@ class _CalendarTaskOccurrenceImpl extends CalendarTaskOccurrence {
         const _UndefinedCalendarTaskOccurrence$content(),
     _irmu5f0n.CalendarTaskOccurrenceContent? contentOverrides =
         const _UndefinedCalendarTaskOccurrence$content(),
+    _ia1d47u3.CalendarTaskFutureContentRules? futureContentRules =
+        const _UndefinedCalendarTaskOccurrence$futureContentRules(),
+    List<_isfmshlq.CalendarTaskFutureContentAnchor>? futureContentAnchors =
+        const _is.$UndefinedList<_isfmshlq.CalendarTaskFutureContentAnchor>(),
     DateTime? startUtc = const _is.$UndefinedDateTime(),
     _idn2i48l.CalendarEventDuration? duration =
         const _UndefinedCalendarTaskOccurrence$duration(),
@@ -400,6 +464,12 @@ class _CalendarTaskOccurrenceImpl extends CalendarTaskOccurrence {
       contentOverrides: contentOverrides is _is.UndefinedSentinel
           ? this.contentOverrides?.copyWith()
           : contentOverrides,
+      futureContentRules: futureContentRules is _is.UndefinedSentinel
+          ? this.futureContentRules?.copyWith()
+          : futureContentRules,
+      futureContentAnchors: futureContentAnchors is _is.UndefinedSentinel
+          ? this.futureContentAnchors?.map((e0) => e0.copyWith()).toList()
+          : futureContentAnchors,
       startUtc: startUtc is _is.UndefinedSentinel ? this.startUtc : startUtc,
       duration: duration is _is.UndefinedSentinel
           ? this.duration?.copyWith()

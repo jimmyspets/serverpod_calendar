@@ -363,6 +363,11 @@ import 'calendar_task_data_record.dart' as _ic8eedzw;
 import 'calendar_task_export_request.dart' as _i10340hl;
 import 'calendar_task_export_selection.dart' as _i71mi7ri;
 import 'calendar_task_field_group.dart' as _isemqyyv;
+import 'calendar_task_future_content_action.dart' as _ingny0ca;
+import 'calendar_task_future_content_anchor.dart' as _isfmshlq;
+import 'calendar_task_future_content_change.dart' as _i3tz21th;
+import 'calendar_task_future_content_request.dart' as _i7nc78ed;
+import 'calendar_task_future_content_rules.dart' as _ia1d47u3;
 import 'calendar_task_history_entry.dart' as _idhalyap;
 import 'calendar_task_history_page.dart' as _ibsdsx6x;
 import 'calendar_task_history_query.dart' as _i1vdb6de;
@@ -727,6 +732,11 @@ export 'calendar_task_data_record.dart';
 export 'calendar_task_export_request.dart';
 export 'calendar_task_export_selection.dart';
 export 'calendar_task_field_group.dart';
+export 'calendar_task_future_content_action.dart';
+export 'calendar_task_future_content_anchor.dart';
+export 'calendar_task_future_content_change.dart';
+export 'calendar_task_future_content_request.dart';
+export 'calendar_task_future_content_rules.dart';
 export 'calendar_task_history_entry.dart';
 export 'calendar_task_history_page.dart';
 export 'calendar_task_history_query.dart';
@@ -1109,6 +1119,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<_i10340hl.CalendarTaskExportRequest>,
       _is.getType<_i71mi7ri.CalendarTaskExportSelection>,
       _is.getType<_isemqyyv.CalendarTaskFieldGroup>,
+      _is.getType<_ingny0ca.CalendarTaskFutureContentAction>,
+      _is.getType<_isfmshlq.CalendarTaskFutureContentAnchor>,
+      _is.getType<_i3tz21th.CalendarTaskFutureContentChange>,
+      _is.getType<_i7nc78ed.CalendarTaskFutureContentRequest>,
+      _is.getType<_ia1d47u3.CalendarTaskFutureContentRules>,
       _is.getType<_idhalyap.CalendarTaskHistoryEntry>,
       _is.getType<_ibsdsx6x.CalendarTaskHistoryPage>,
       _is.getType<_i1vdb6de.CalendarTaskHistoryQuery>,
@@ -1477,6 +1492,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<_i10340hl.CalendarTaskExportRequest?>,
       _is.getType<_i71mi7ri.CalendarTaskExportSelection?>,
       _is.getType<_isemqyyv.CalendarTaskFieldGroup?>,
+      _is.getType<_ingny0ca.CalendarTaskFutureContentAction?>,
+      _is.getType<_isfmshlq.CalendarTaskFutureContentAnchor?>,
+      _is.getType<_i3tz21th.CalendarTaskFutureContentChange?>,
+      _is.getType<_i7nc78ed.CalendarTaskFutureContentRequest?>,
+      _is.getType<_ia1d47u3.CalendarTaskFutureContentRules?>,
       _is.getType<_idhalyap.CalendarTaskHistoryEntry?>,
       _is.getType<_ibsdsx6x.CalendarTaskHistoryPage?>,
       _is.getType<_i1vdb6de.CalendarTaskHistoryQuery?>,
@@ -1609,8 +1629,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<List<_igf45b52.CalendarImageLink>>,
       _is.getType<List<_ih5e3u6u.CalendarTaskAssignee>>,
       _is.getType<List<_i71mi7ri.CalendarTaskExportSelection>>,
+      _is.getType<List<_i3tz21th.CalendarTaskFutureContentChange>>,
       _is.getType<List<_idhalyap.CalendarTaskHistoryEntry>>,
       _is.getType<List<_im9usybn.CalendarTaskReceipt>>,
+      _is.getType<List<_isfmshlq.CalendarTaskFutureContentAnchor>>,
+      _is.getType<List<_isfmshlq.CalendarTaskFutureContentAnchor>?>,
       _is.getType<List<_isfljanw.CalendarTaskOccurrenceContentChange>>,
       _is.getType<List<_isgg83d3.CalendarTaskOccurrence>>,
       _is.getType<List<_ii3yrr21.CalendarTaskView>>,
@@ -1959,6 +1982,11 @@ class Protocol extends _is.DatabaseSerializationManager
       'CalendarTaskExportRequest',
       'CalendarTaskExportSelection',
       'CalendarTaskFieldGroup',
+      'CalendarTaskFutureContentAction',
+      'CalendarTaskFutureContentAnchor',
+      'CalendarTaskFutureContentChange',
+      'CalendarTaskFutureContentRequest',
+      'CalendarTaskFutureContentRules',
       'CalendarTaskHistoryEntry',
       'CalendarTaskHistoryPage',
       'CalendarTaskHistoryQuery',
@@ -12277,6 +12305,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'protocol:CalendarTaskOccurrenceContent?',
         ),
         _isp.ColumnDefinition(
+          name: 'futureContentRules',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:CalendarTaskFutureContentRules?',
+        ),
+        _isp.ColumnDefinition(
           name: 'progress',
           columnType: _isp.ColumnType.json,
           isNullable: false,
@@ -13378,6 +13412,21 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _isemqyyv.CalendarTaskFieldGroup) {
       return _isemqyyv.CalendarTaskFieldGroup.fromJson(data) as T;
+    }
+    if (t == _ingny0ca.CalendarTaskFutureContentAction) {
+      return _ingny0ca.CalendarTaskFutureContentAction.fromJson(data) as T;
+    }
+    if (t == _isfmshlq.CalendarTaskFutureContentAnchor) {
+      return _isfmshlq.CalendarTaskFutureContentAnchor.fromJson(data) as T;
+    }
+    if (t == _i3tz21th.CalendarTaskFutureContentChange) {
+      return _i3tz21th.CalendarTaskFutureContentChange.fromJson(data) as T;
+    }
+    if (t == _i7nc78ed.CalendarTaskFutureContentRequest) {
+      return _i7nc78ed.CalendarTaskFutureContentRequest.fromJson(data) as T;
+    }
+    if (t == _ia1d47u3.CalendarTaskFutureContentRules) {
+      return _ia1d47u3.CalendarTaskFutureContentRules.fromJson(data) as T;
     }
     if (t == _idhalyap.CalendarTaskHistoryEntry) {
       return _idhalyap.CalendarTaskHistoryEntry.fromJson(data) as T;
@@ -15514,6 +15563,36 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == _is.getType<_ingny0ca.CalendarTaskFutureContentAction?>()) {
+      return (data != null
+              ? _ingny0ca.CalendarTaskFutureContentAction.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_isfmshlq.CalendarTaskFutureContentAnchor?>()) {
+      return (data != null
+              ? _isfmshlq.CalendarTaskFutureContentAnchor.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_i3tz21th.CalendarTaskFutureContentChange?>()) {
+      return (data != null
+              ? _i3tz21th.CalendarTaskFutureContentChange.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_i7nc78ed.CalendarTaskFutureContentRequest?>()) {
+      return (data != null
+              ? _i7nc78ed.CalendarTaskFutureContentRequest.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ia1d47u3.CalendarTaskFutureContentRules?>()) {
+      return (data != null
+              ? _ia1d47u3.CalendarTaskFutureContentRules.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _is.getType<_idhalyap.CalendarTaskHistoryEntry?>()) {
       return (data != null
               ? _idhalyap.CalendarTaskHistoryEntry.fromJson(data)
@@ -16497,6 +16576,15 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i3tz21th.CalendarTaskFutureContentChange>) {
+      return (data as List)
+              .map(
+                (e) =>
+                    deserialize<_i3tz21th.CalendarTaskFutureContentChange>(e),
+              )
+              .toList()
+          as T;
+    }
     if (t == List<_idhalyap.CalendarTaskHistoryEntry>) {
       return (data as List)
               .map((e) => deserialize<_idhalyap.CalendarTaskHistoryEntry>(e))
@@ -16507,6 +16595,28 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data as List)
               .map((e) => deserialize<_im9usybn.CalendarTaskReceipt>(e))
               .toList()
+          as T;
+    }
+    if (t == List<_isfmshlq.CalendarTaskFutureContentAnchor>) {
+      return (data as List)
+              .map(
+                (e) =>
+                    deserialize<_isfmshlq.CalendarTaskFutureContentAnchor>(e),
+              )
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_isfmshlq.CalendarTaskFutureContentAnchor>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map(
+                      (e) =>
+                          deserialize<
+                            _isfmshlq.CalendarTaskFutureContentAnchor
+                          >(e),
+                    )
+                    .toList()
+              : null)
           as T;
     }
     if (t == List<_isfljanw.CalendarTaskOccurrenceContentChange>) {
@@ -17175,6 +17285,16 @@ class Protocol extends _is.DatabaseSerializationManager
       _i10340hl.CalendarTaskExportRequest => 'CalendarTaskExportRequest',
       _i71mi7ri.CalendarTaskExportSelection => 'CalendarTaskExportSelection',
       _isemqyyv.CalendarTaskFieldGroup => 'CalendarTaskFieldGroup',
+      _ingny0ca.CalendarTaskFutureContentAction =>
+        'CalendarTaskFutureContentAction',
+      _isfmshlq.CalendarTaskFutureContentAnchor =>
+        'CalendarTaskFutureContentAnchor',
+      _i3tz21th.CalendarTaskFutureContentChange =>
+        'CalendarTaskFutureContentChange',
+      _i7nc78ed.CalendarTaskFutureContentRequest =>
+        'CalendarTaskFutureContentRequest',
+      _ia1d47u3.CalendarTaskFutureContentRules =>
+        'CalendarTaskFutureContentRules',
       _idhalyap.CalendarTaskHistoryEntry => 'CalendarTaskHistoryEntry',
       _ibsdsx6x.CalendarTaskHistoryPage => 'CalendarTaskHistoryPage',
       _i1vdb6de.CalendarTaskHistoryQuery => 'CalendarTaskHistoryQuery',
@@ -17885,6 +18005,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'CalendarTaskExportSelection';
       case _isemqyyv.CalendarTaskFieldGroup():
         return 'CalendarTaskFieldGroup';
+      case _ingny0ca.CalendarTaskFutureContentAction():
+        return 'CalendarTaskFutureContentAction';
+      case _isfmshlq.CalendarTaskFutureContentAnchor():
+        return 'CalendarTaskFutureContentAnchor';
+      case _i3tz21th.CalendarTaskFutureContentChange():
+        return 'CalendarTaskFutureContentChange';
+      case _i7nc78ed.CalendarTaskFutureContentRequest():
+        return 'CalendarTaskFutureContentRequest';
+      case _ia1d47u3.CalendarTaskFutureContentRules():
+        return 'CalendarTaskFutureContentRules';
       case _idhalyap.CalendarTaskHistoryEntry():
         return 'CalendarTaskHistoryEntry';
       case _ibsdsx6x.CalendarTaskHistoryPage():
@@ -19237,6 +19367,31 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'CalendarTaskFieldGroup') {
       return deserialize<_isemqyyv.CalendarTaskFieldGroup>(data['data']);
+    }
+    if (dataClassName == 'CalendarTaskFutureContentAction') {
+      return deserialize<_ingny0ca.CalendarTaskFutureContentAction>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarTaskFutureContentAnchor') {
+      return deserialize<_isfmshlq.CalendarTaskFutureContentAnchor>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarTaskFutureContentChange') {
+      return deserialize<_i3tz21th.CalendarTaskFutureContentChange>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarTaskFutureContentRequest') {
+      return deserialize<_i7nc78ed.CalendarTaskFutureContentRequest>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarTaskFutureContentRules') {
+      return deserialize<_ia1d47u3.CalendarTaskFutureContentRules>(
+        data['data'],
+      );
     }
     if (dataClassName == 'CalendarTaskHistoryEntry') {
       return deserialize<_idhalyap.CalendarTaskHistoryEntry>(data['data']);
