@@ -50,10 +50,25 @@ Future<void> runInvitationJourney(WidgetTester tester, Client client) async {
     );
     await tester.pumpAndSettle();
     await loaded();
+    final visibleInvitations = await api.list();
     expect(
-      find.byKey(ValueKey('invitation-${receipt.entryId}')),
-      findsOneWidget,
+      visibleInvitations.any((entry) => entry.id == receipt.entryId),
+      isTrue,
     );
+    final card = find.byKey(ValueKey('invitation-${receipt.entryId}'));
+    if (card.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        card,
+        240,
+        scrollable: find
+            .descendant(
+              of: find.byType(InvitationScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+    }
+    expect(card, findsOneWidget);
     expect(find.text('Synthetic invitation review'), findsOneWidget);
     expect(
       find.byKey(ValueKey('invitation-add-${receipt.entryId}')),
