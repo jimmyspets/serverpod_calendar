@@ -158,7 +158,7 @@ Confirmed product choices and implemented interfaces are distinct from acceptanc
 - [ ] Decide deletion-marker retention/purge, global cursor/scope cleanup and publication/dependency removal for remaining item families. Existing minimal markers do not select indefinite retention or archive/restore behavior.
 - [x] Implement the confirmed timing-only single/future event actions, single cancellation/restoration and preserved-override/orphan-rejection policy under ADR 0055.
 - [x] Implement selected single-occurrence event/task content and task occurrence progress/history under their scoped ADRs. Future cancellation and broader content propagation remain separate contracts.
-- [ ] Define future cancellation and reopening interactions with later exceptions before extending those lifecycle APIs.
+- [x] Define native cutoff and reopening behavior for later exceptions. Event and task cutoffs preserve later edits and individual cancellations, and explicit restoration uses retained state. [Events](native-event-future-cancellation.md) · [Tasks](native-task-future-cancellation.md)
 - [ ] Review remaining model fields, ownership, component cardinalities, physical constraints, typed changes, identity mappings, limits and diagnostics against [ADR 0019](adr/0019-model-contracts.md) and the selected RFC tables before dependent schema/parser implementation.
 - [x] Implement the bounded imported known-zone VTIMEZONE matching profile with full-horizon comparison and earlier observance seeds.
 - [ ] Specify transactional zone upgrades, remaining publication/scheduling trust, resource blocking/exclusivity/capacity and external client variants. Existing native alias/DST/duration rules are already implemented; do not reopen them as unselected scope.
@@ -175,7 +175,7 @@ The initial workspace/authentication milestone under [ADR 0021](adr/0021-initial
 - [x] Supply local setup, synthetic database seed/reset, generation, formatting/analysis, database/upgrade and real generated-client/Flutter checks. Namespaced calendar/event tables and fresh/upgrade migrations are exercised.
 - [x] Run two independent local host processes sharing test storage with distinct ports and real cross-instance operations. This foundation now exercises calendar/event features as well as JWT.
 - [x] Add [CI orchestration](continuous-integration.md) for the existing local checks and single-/two-host topologies. Actual hosted conclusions are recorded per commit in GitHub checks; local execution alone does not establish hosted success.
-- [ ] Complete evaluation/profiles for remaining MIME/provider integration. ADR 0143 selects and pins the scoped example outbound composer with notices; bounded raw extraction and explicit native ingress wrappers are implemented under ADRs 0144/0145; complete provider trust/mail adapters remain required. Native recurrence, timezone calculation and strict iCalendar codecs have scoped validation; the optional HTTP feed pair is scaffolded under ADR 0116.
+- [ ] Complete verified mail-provider integration and remaining MIME profiles. Scoped synthetic outbound composition, bounded raw extraction, and explicit native ingress are implemented under ADRs 0143–0145.
 
 ## Temporal core
 
@@ -194,7 +194,7 @@ The **bounded pure-core calculation milestone is complete** under [ADR 0040](adr
 - [x] Validate/expand the bounded explicit/yearly known-zone VTIMEZONE profile before full-horizon comparison under ADR 0065; reject custom/mismatched/floating wire forms atomically. Calculation evidence alone does not authorize database import or unprofiled observance forms.
 - [ ] Module follow-up: implement transactional zone-data upgrade/recalculation for durable projections, bookings and future alarm work. No existing version label alone supplies that migration.
 - [x] Persist single/future occurrence timing and single cancellation/restoration with stable event identity/revisions under ADR 0055.
-- [ ] Module follow-up: implement per-occurrence content, task lifecycle and dependent alarm invalidation. Whole-series definitions/previews and native timing edits exist; service PERIOD additions and future cancellation remain separate gates.
+- [x] Implement the scoped per-occurrence content, cutoff lifecycle, and dependent alarm invalidation follow-up. Native events support selected single-occurrence content, retained PERIOD additions and future cancellation. Native tasks support future cancellation and per-field future content with reminder updates. [Event occurrence content](adr/0106-single-event-content-overrides.md) · [Event storage](event-storage.md) · [Event cutoff](native-event-future-cancellation.md) · [Task cutoff](native-task-future-cancellation.md) · [Task future content](native-task-future-content.md)
 - [x] Add bounded calendar-wide occurrence queries under ADR 0147 and scoped complete/unknown availability under ADRs 0056–0058. Detail lists never establish availability; no limit failure may be reported free.
 
 ## Persistence and authorization
@@ -211,10 +211,10 @@ The **bounded pure-core calculation milestone is complete** under [ADR 0040](adr
 - [x] Delete active calendar/event payloads while retaining only their approved minimal internal markers. Test dependency-blocked deletion, stable identities through edits and populated upgrades, including prior non-recurring JSON.
 - [x] Persist single/future timing and independent single cancellation state outside master content. Reject orphaning/incompatible master edits, preserve original identity, expose actual action/proposal context and test two-host stale writes/rollback under ADR 0055.
 - [x] Implement selected event occurrence content with clear/inherit, protected disclosure, stable timing inheritance and explicit lossy-export rejection under ADR 0106.
-- [ ] Complete future content/cancellation and remaining richer event metadata. Bounded calendar-wide occurrence queries are implemented under ADR 0147; indexed/multi-calendar expansion remains separate.
+- [ ] Complete native event future content and remaining richer event metadata. Future cancellation/restoration and bounded calendar-wide occurrence queries are implemented. Indexed and multi-calendar queries remain open. [Event cutoff](native-event-future-cancellation.md) · [Occurrence queries](calendar-occurrence-queries.md)
 - [ ] Extend durable CRUD/query authorization and active-parent dependency coordination to tasks, availability rules, imports/exports, feeds, scheduling and alarm/worker families. Existing endpoints do not establish those services' enforcement.
 - [ ] Validate real host-coordinated revocation/commit ordering, external-policy residual races/retries and instance-loss recovery for dependent workflows. Database scope serialization coordinates module data, not arbitrary host-policy revokers.
-- [ ] Implement atomic imports and source/scheduling/publication identity mapping. Masters and valid overrides sharing a UID are not duplicates; ordinary imports must not silently become scheduling updates.
+- [x] Implement atomic authenticated standalone imports for the supported event, task and availability profiles. These preserve scoped source identities and distinguish source masters and overrides from native and scheduling identities. [Events](event-import.md) · [Tasks](task-import.md) · [Availability](availability-import.md)
 - [ ] Complete marker retention/purge, global cursor/scope cleanup and publication/dependency deletion effects. Scope-local expired-cursor cleanup already exists; no global cleanup worker or archive/restore feature is implied.
 
 ## iCalendar and metadata
@@ -278,20 +278,20 @@ Pure-core task timing and recurrence projections are complete. [ADR 0083](adr/00
 - [x] Add single-occurrence complete timing replacements, progress/history preservation and effective-start queries under ADR 0101.
 - [x] Add absolute this-and-future timing with anchor-only source progress under ADR 0102.
 - [x] Add selected single-task content fields, explicit clear/inherit and protected previews under ADR 0103.
-- [ ] Add extended metadata profiles, disclosure-safe task filters, future content and cancellation.
+- [ ] Add extended task metadata profiles and disclosure-safe task filters. Native future content and cancellation are complete under ADRs 0203 and 0205.
 - [x] Obtain maintainer approval for [ADR 0203](adr/0203-native-task-future-cancellation.md).
 - [x] Implement native recurring task cancellation and restoration with protected previews and reminder invalidation. [Validation](native-task-future-cancellation.md#validation)
 - [x] Obtain maintainer approval for [ADR 0205](adr/0205-native-task-future-content.md).
 - [x] Implement and validate native future task content with per-field precedence, independent single overrides, protected preview and relative reminder projection. [Validation](native-task-future-content.md#validation)
 - [x] Define and test independent per-occurrence progress/history, original identity, safe pattern edits, due/duration semantics and bounded queries under ADR 0086.
-- [ ] Finish future content exceptions, restart/recovery evidence, alarm invalidation and remaining standalone VTODO profile/reconciliation evidence; selected single content and single/future timing now work, and undated tasks remain supported.
+- [ ] Finish remaining standalone VTODO profile and reconciliation evidence. The native future-content and cancellation batches cover restart recovery and dependent alarm invalidation. [Task cutoff](native-task-future-cancellation.md#validation) · [Task future content](native-task-future-content.md#validation)
 - [x] Expose the first non-recurring generated-client task management in Flutter under ADR 0084.
 - [x] Extend Flutter with recurring task previews, independent progress and history under ADR 0086.
 - [x] Extend Flutter with source-preserving task import/export under ADRs 0099–0100.
 - [x] Extend Flutter with single-occurrence timing and clearing under ADR 0101.
 - [x] Extend Flutter with future timing and clearing under ADR 0102.
 - [x] Extend Flutter with selected task occurrence content editing under ADR 0103.
-- [ ] Extend Flutter with future content and richer source editors. Task dates do not automatically block availability; explicit event reservations need the approved booking policy. Reject all VTODO iTIP/mail scheduling without mutation, automatic replies or outbound queueing; native assignment/interchange/alarms remain required.
+- [ ] Extend the Flutter task editors for richer source metadata. The native future-content controls have a connected Flutter journey. Task dates do not automatically block availability. Keep VTODO iTIP and mail scheduling excluded. [Task future content](native-task-future-content.md#validation)
 
 ## Feeds
 
@@ -299,7 +299,7 @@ The optional module now has a scoped event-subscription implementation under [AD
 
 - [x] Implement bounded authorized feed/calendar selection, server-only identity/active/selection/credential rows, multiple independently revocable 256-bit URLs, digest-only storage, one-time disclosure and revision checks. Add model-approved retention and private management views.
 - [x] Implement the server-only calendar publication/policy/transaction port and dependency/change observer, stable native-event-derived publication UIDs across feeds/URLs, whole-series rejection and alarm exclusion. Native labels and credentials do not change publication bytes; selected event changes/deletion update publication time transactionally.
-- [ ] Restore the read-only GET/HEAD [ADR 0016](adr/0016-subscription-http-profile.md) identity-encoding profile on the current 4.1.2 stack. The implemented profile includes fixed ICS, strong ETags, If-Match precedence/412, weak/list/wildcard If-None-Match/304, bodyless HEAD/304, optional host Content-Language, and no date validators/ranges/redirects or partial output; the [304 Content-Length regression](feed-304-compatibility.md) blocks verification on 4.1.2.
+- [ ] Adopt the released Relic HTTP 304 fix, remove the test exception and verify the strict GET/HEAD profile on the normal package graph. The exact upstream fix already passed the strict two-host probe using an isolated override. [Upstream fix](https://github.com/serverpod/relic/pull/456) · [HTTP profile](adr/0016-subscription-http-profile.md) · [Compatibility evidence](feed-304-compatibility.md)
 - [x] Add privacy-safe no-store errors and invalid/revoked-token 404s; require whole-startup console redaction in addition to a token-free route session. Focused two-host tests verify equal bytes/ETags, independent revocation before 304, publisher withdrawal, actual post-handler error redaction and unchanged authenticated exports.
 - [x] Add example settings, explicit presentation, one-time URL and revocation screens, stale-edit recovery and a focused Flutter journey. The focused browser journey passed locally; final batch evidence is tracked below.
 - [x] Complete full-batch validation, including concurrent cap/settings/selection-delete checks, populated upgrades, independent worker recovery and the combined browser journey. Keep the implementation PR draft while detailed mechanics remain under review.
@@ -352,7 +352,7 @@ The [pure event adapter](itip-message-profile.md) now covers all eight selected 
 - [ ] Separate protocol UID/SEQUENCE/DTSTAMP/RECURRENCE-ID from app revisions and publication/mail identities. Reconcile updates/replies/cancellations, range/instance changes and counter proposals; deduplicate/reject stale or replayed messages without resurrecting cancelled invitations.
 - [ ] Commit event/state/inbound-ledger/outbound intent atomically and use durable observable retries. Test all methods, MIME/METHOD mismatches, forged/revoked authority, response loops, recipient/input bounds and crash recovery. VTODO methods remain excluded inbound/outbound, including mixed-component rejection without partial processing.
 - [ ] Provide maintained MIME and trusted inbound/outbound host mail adapters under [ADR 0015](adr/0015-restricted-imip-profile.md). Validate/emit component hints; defer S/MIME signing/encryption, reject unsupported protection and avoid plaintext downgrade or full RFC 6047 conformance claims.
-- [ ] Run duplicate ingress and competing outbox consumers across active host instances; stop a claim holder around commit/submission and verify durable deduplication, takeover/stale-owner safety and stable retry identity without exactly-once transport claims.
+- [x] Exercise duplicate scheduling ingress and competing synthetic outbox consumers across independent hosts. Actual process-loss probes cover durable receipt/retry identity, takeover and stale-owner safety. [Organizer workflow validation](native-organizer-scheduling.md) · [Grouped REPLY intake](atomic-finite-suffix-reply-intake.md#validation)
 - [ ] Test native Flutter scheduling and controlled mail directions independently from feed clients. Select external scheduling/mail targets separately and record invitation/reply/update/cancel/recurring-instance results; no mail server or identity directory is embedded. Real mail requires explicit authorization and configured recipients.
 
 ## Alarms and push
@@ -377,9 +377,9 @@ The local harness already satisfies scoped parts of NFR-14/NFR-15 for implemente
 - [x] Drive real generated-client APIs and Flutter browser journeys for calendar CRUD/associations, native/protocol metadata, UID/time, event lifecycle/stale edits and recurrence inclusion/exclusion previews. Keep pure core tests independent from Serverpod/Flutter.
 - [x] Provide isolated synthetic identities, database seed/reset and local recording authentication-mail behavior. Keep local controls/credentials/logs outside production endpoints and committed secrets.
 - [x] Put the real module/migration/generated-client/Flutter and two-host suites in [CI](continuous-integration.md), retaining the existing launch/teardown and clean-checkout scripts. Hosted job conclusions and recorded versions establish evidence for their actual commit; local success alone does not.
-- [ ] Extend cross-instance checks to task changes, rule occurrence overrides/imports, HTTP feeds and warm-cache revocation/publication changes as each feature arrives. One host with two clients remains insufficient.
-- [ ] Race scheduling ingress, alarm planners and outbox workers; interrupt/restart claim holders and assert durable recovery, logical uniqueness, idempotent handoff and stale-owner suppression. Specify time/lease/skew boundaries and recovery timeouts using controlled clocks/observable state and bounded waits.
-- [ ] Add deterministic scheduling-mail/notification adapters and Flutter availability/search, task completion, scheduling, reminder actions and disconnect/reconnect/instance-switch journeys. Existing authentication-mail recording does not test scheduling mail or reminder delivery.
+- [ ] Finish release-wide cross-instance coverage for availability rule occurrence overrides and import workflows. Native task races, HTTP feed requests, credential revocation and publisher withdrawal already have scoped two-host evidence. [Task validation](native-task-future-content.md#validation) · [Feed validation](http-event-feeds.md)
+- [x] Exercise competing synthetic scheduling ingress and outbox work, alarm planning and notification publication on independent hosts. Stop claim holders and verify recovery, stable logical identities and stale-owner suppression. [Scheduling](native-organizer-scheduling.md) · [Alarm planning](durable-alarm-planning.md) · [Notifications](reusable-notification-delivery.md)
+- [ ] Complete release-level Flutter journey coverage for availability/search, task completion, scheduling, reminder actions and reconnect or instance switch. Synthetic scheduling mail and live notification adapters and separate scoped Flutter journeys already exist. [Scheduling](native-organizer-scheduling.md) · [Notifications](reusable-notification-delivery.md)
 - [ ] Gather separate external feed-client and selected scheduling-client evidence. Local browser/native tests do not establish Apple/Google/Outlook interoperability; optional platform delivery needs its own evidence.
 
 ## Release evidence
@@ -479,17 +479,17 @@ ADR 0109 implements the confirmed task-style source policy, with no resolution, 
 ## Unarmed event source alarm increment, 2026-10-24
 
 - [x] Preserve bounded VEVENT DISPLAY triggers, repeats, UID/ACKNOWLEDGED and sibling snoozes through wire, private storage, import/export/replacement and the example under [ADR 0110](adr/0110-unarmed-event-source-alarms.md). See [the guide](event-source-alarms.md) and [actual validation](scaffold-validation.md).
-- [ ] Implement native personal definitions/editors, explicit adoption/arming, private actions and durable planning/delivery. Source preservation does not complete FR-28–FR-31 or the alarm runtime milestone.
+- [x] Implement native personal definitions/editors, explicit master timing adoption, separate arming, private actions and durable planning/delivery for the supported alarm profile. [Alarm definitions](native-personal-alarms.md) · [Adoption](imported-alarm-adoption.md) · [Planning](durable-alarm-planning.md) · [Actions](native-alarm-actions.md) · [Delivery](reusable-notification-delivery.md)
 
-The next confirmed direction is host-resolved personal recipients without client recipient input or imported-alarm adoption. DATE-relative definitions require an explicit named zone and midnight anchor. Relative triggers apply per occurrence; absolute UTC triggers apply once per item. Private definitions invalidated by shared edits are retained as needing attention, and parent deletion removes their private contents atomically. These are confirmed design choices, not implemented native alarm behavior; model/API mechanics require the next ADR and tests.
+ADR 0111 introduced host-resolved personal recipients and required a named zone and midnight anchor for DATE-relative definitions. ADRs 0112–0115 extended that design with native planning and delivery, private actions and explicit timing-only adoption.
 
 
 ## Native personal definition increment, 2026-10-24
 
 - [x] Implement host-resolved personal event/task timing definitions, bounded private CRUD, explicit DATE midnight zone settings and example editors under [ADR 0111](adr/0111-native-personal-alarm-definitions.md). Shared edits never depend on private alarm consent; deleted parents scrub definitions transactionally. See [the current limits](native-personal-alarms.md).
-- [ ] Implement bounded occurrence planning, arming, expiry/missed behavior, private actions, durable intent/delivery and the reusable notification/connected streaming example. Definitions are unarmed; this does not complete the alarm runtime milestone.
+- [x] Implement bounded occurrence planning, arming, expiry/missed behavior, private actions, durable delivery and the connected Flutter example. [Planning](durable-alarm-planning.md) · [Actions](native-alarm-actions.md) · [Delivery](reusable-notification-delivery.md)
 
-This supersedes the preceding native-definition-pending wording only for the confirmed definition/editor increment. Current-master anchor compatibility does not establish per-occurrence firing readiness. Detailed worker/notification policy and failure-recovery evidence remain open.
+ADR 0111 established the definition/editor increment. The later batches below document the bounded worker policy, notification integration and recovery evidence.
 
 
 ## Confirmed alarm execution contract
@@ -505,7 +505,7 @@ This supersedes the preceding native-definition-pending wording only for the con
 - [x] Add native acknowledgement/dismiss/reset/snooze and private activity under ADR 0113.
 - [x] Add the scoped reusable notification delivery module and connected Flutter streaming under ADR 0114. Adoption/private export, richer actions and provider integrations remain separate.
 
-This implements the scoped native planner, not the entire first release. ADR 0114 now connects the example delivery port to durable live recovery and Redis/Flutter streaming. Imported-alarm adoption and remaining profiles stay separate.
+ADR 0114 connects the scoped native planner to durable live recovery and Redis/Flutter streaming. ADR 0115 adds explicit timing-only adoption. Broader alarm profiles remain under [Alarms and push](#alarms-and-push).
 
 ## Native alarm-action contract, 2026-10-25
 
@@ -514,11 +514,11 @@ This implements the scoped native planner, not the entire first release. ADR 011
 - [x] Implement private acknowledgement/dismiss/reset/snooze APIs, activity pagination and example controls after model approval.
 - [x] Complete broader batch validation; publish the native action batch as a draft for review.
 
-The action APIs now have scoped implementation and focused validation. Notification delivery/streaming and other first-release requirements remain open.
+The action APIs have scoped implementation and focused validation. The next batch connects delivery and streaming.
 
 ## Previous completed batch: reusable notification delivery
 
-[ADR 0114](adr/0114-reusable-notification-delivery.md) records the approved live profile, three tables and defaults. Durable idempotent acceptance, fenced publication/recovery authority and the example Redis/Flutter path are implemented together. Independent-process, source-authorization, reconnect, connected Flutter and full batch checks passed locally; consult the validation guide for exact evidence. Imported-alarm adoption and the remaining roadmap stay open.
+[ADR 0114](adr/0114-reusable-notification-delivery.md) records the approved live profile, three tables and defaults. Durable idempotent acceptance, fenced publication/recovery authority and the example Redis/Flutter path are implemented together. Independent-process, source-authorization, reconnect, connected Flutter and full batch checks passed locally; consult the validation guide for exact evidence. ADR 0115 subsequently added the timing-only adoption profile.
 
 
 ## Reusable live notification increment, 2026-10-25
@@ -599,7 +599,7 @@ The bounded query implementation is now present; validation is recorded separate
 - [x] Implement the approved intake/private-review batch and synthetic-only example.
 - [x] Complete its focused/fresh-upgrade/two-host/process-loss/client/Flutter and broader batch checks before one code commit.
 - [x] Complete the scoped adoption validation below; explicit existing-meeting updates follow under ADR 0139.
-- [ ] Complete separately reviewed participation responses, recurrence/CANCEL correlation and remaining mail/release requirements.
+- [x] Add scoped participation, recurring invitation and cancellation correlation follow-ups. Remaining transport and interoperability are tracked under [Scheduling](#scheduling) and [Release evidence](#release-evidence). [Recurring invitations](recurring-master-invitations.md) · [Cancellation review](invitation-cancellation-review.md) · [Grouped range replies](atomic-finite-suffix-reply-intake.md)
 
 The approved review queue is calendar scheduling state, separate from the reusable notification module; it does not add a persistent notification inbox. The scoped implementation now exists; validation is recorded separately.
 
@@ -758,7 +758,7 @@ Completed ADR 0151 implementation is in PR #133. The maintainer confirmed preser
 - [x] Confirm preserve/reject-orphan product policy.
 - [x] Review existing-table JSON v2/master-layer separation, command revision fencing, composition authority, preserved historical retries and conservative whole-cancellation floor.
 - [x] Implement approved master REQUEST/CANCEL/reopening composition and clients/Flutter; actual two-host/loss and complete batch checks passed and are recorded in validation.
-- [ ] Continue instance responses, RANGE and remaining original-scope reconciliation/transport work separately.
+- [x] Add selected-instance responses, authorized ordinary recurring original selection and bounded finite-suffix REPLY handling. [Ordinary original responses](durable-recurring-occurrence-responses.md) · [Finite-suffix responses](finite-suffix-attendee-replies.md)
 
 ## Selected-instance attendee responses
 
@@ -767,7 +767,7 @@ Completed ADR 0152 implementation is in PR #135. Accepted [ADR 0153](adr/0153-ex
 - [x] Inspect existing response service/worker/tables, known-series resolver, host/MIME/Flutter and primary RFC 5546 instance REPLY rules.
 - [x] Review selected-notice admission, exact target/version projection, known-series lifecycle checks, separate authority, reused storage and protected view/host refinements.
 - [x] Implement approved native/worker/MIME/client/Flutter behavior; focused and complete batch checks passed across the documented full run and browser/build continuation.
-- [ ] Keep arbitrary master-original selection, RANGE, delegation, wider reconciliation and real mail as separate required work.
+- [ ] Extend original selection and RANGE participation beyond the ordinary recurring and bounded finite-suffix profiles. Wider delegation, reconciliation and real mail remain under [Scheduling](#scheduling).
 
 ## Trusted range invitation review
 
@@ -777,7 +777,7 @@ Completed selected-instance response implementation is in PR #137; local batch c
 - [x] Obtain explicit review of target separation, source-kind/view changes, receive authority and guarded review-only behavior.
 - [x] Implement scoped trusted range intake/private review, source binding, every master/single action guard, synthetic MIME, generated clients and Flutter.
 - [x] Complete focused and broader batch validation before one implementation commit; the broader aggregate run and final-source focused continuation passed and are recorded separately.
-- [ ] Review range calendar application/cancellation/restoration, overlap/version coordination and participation separately. This scoped intake implementation completes none of those runtime paths.
+- [x] Review and implement the separately authorized range application, cancellation, restore-only and bounded participation slices. [Application](range-invitation-application.md) · [Cancellation and restoration](bounded-source-range-cycles.md) · [Participation](atomic-finite-suffix-reply-intake.md)
 
 ## Pure range REQUEST projection
 
@@ -787,7 +787,7 @@ Completed range-review implementation is in PR #139. Accepted [ADR 0155](adr/015
 - [x] Obtain review of the pure helper, selected-anchor collision/replacement, bounded anchor-content profile and work/slot limits.
 - [x] Implement scoped pure REQUEST projection with unchanged durable range guards.
 - [x] Complete focused and broader grouped checks before one batch commit; all scoped checks passed. Full repository hosted CI remains a gate before PR readiness.
-- [ ] Design durable clean-series range application, accepted checkpoints/retention, overlap/version reconciliation, future cancellation/restoration and range responses separately. Current server-side range-action guards stay in place.
+- [x] Design the durable clean-series application, private checkpoint/version/retention mechanics and the separate bounded cancellation, restore-only and participation workflows. [Application](range-invitation-application.md) · [Cycle controls](bounded-source-range-cycles.md) · [Participation](atomic-finite-suffix-reply-intake.md)
 
 ## Explicit range REQUEST application
 
@@ -797,20 +797,20 @@ Completed pure projection implementation is in PR #141; grouped local evidence p
 - [x] Obtain explicit model/ADR review for v3 source/component/latest-target bindings, derived view/API fields, independent authority and master/range composition.
 - [x] Implement explicit clean-series range REQUEST application, master composition and generated-client/Flutter controls with unchanged retention limits.
 - [x] Validate focused rejection/atomicity, legacy/corrupt checkpoints, actual two-host/loss recovery, generated clients/feed and Flutter; grouped checks passed as recorded in validation.
-- [ ] Pass full exact-head hosted CI before PR readiness.
-- [ ] Keep future cancellation/restoration, range responses, same-anchor conversion and remaining method reconciliation separate. Range review/pure projection alone enables none of these native actions.
+- [x] Pass full hosted CI at PR #143 head `4bc3237`. Inspection and runtime both succeeded. [Run 41342877929](https://github.com/jimmyspets/serverpod_calendar/actions/runs/41342877929)
+- [ ] Complete unimplemented same-anchor conversions and wider method reconciliation. The follow-up ADRs now cover bounded future cancellation/restoration and finite-suffix responses. [Source range cycles](bounded-source-range-cycles.md) · [Finite-suffix replies](finite-suffix-attendee-replies.md)
 
 ## Event future-cancellation prerequisite
 
-ADR 0156 implementation is in PR #143; grouped checks passed and full hosted CI remains a separate gate. The maintainer confirmed cancellation of every original at/after the anchor, including later moved/edited exceptions, with their data preserved. Accepted [ADR 0157](adr/0157-pure-future-event-cancellation.md) implements the [pure core prerequisite](event-future-cancellation-core.md); actual validation and broader integration remain separate.
+ADR 0156 implementation PR #143 passed grouped local checks and full hosted inspection/runtime. The maintainer confirmed cancellation of every original at/after the anchor, including later moved/edited exceptions, with their data preserved. Accepted [ADR 0157](adr/0157-pure-future-event-cancellation.md) implements the [pure core prerequisite](event-future-cancellation-core.md); actual validation and broader integration remain separate.
 
 - [x] Inspect DATE/timed range expansion and original membership/work limits; verify primary RFC context.
 - [x] Confirm cancel-all/preserve-exceptions policy.
 - [x] Obtain review of optional original-identity cutoffs, same-anchor coexistence, bounded validation/expansion and pure-only boundaries.
 - [x] Implement the approved pure DATE/UTC/named-zone batch; focused tests passed.
 - [x] Complete grouped core/iCalendar/module VM+Chrome and affected DB checks before one code commit; all passed as recorded in validation.
-- [ ] Pass full exact-head hosted CI before readiness.
-- [ ] Review durable source/native/query/alarm/feed integration, explicit restoration and outgoing scheduling separately. Range CANCEL application and responses remain guarded.
+- [x] Pass full hosted CI at PR #145 head `5743597`. Inspection and runtime both succeeded. [Run 41344401381](https://github.com/jimmyspets/serverpod_calendar/actions/runs/41344401381)
+- [x] Review and implement the scoped durable native/query/alarm/feed integration, explicit restoration and outgoing range controls as separate batches. [Native cutoff](native-event-future-cancellation.md) · [Published controls](published-range-controls.md)
 
 ## Native event future cancellation and restoration
 
@@ -821,7 +821,7 @@ Pure-core implementation PR #145 passed full hosted inspect/runtime CI. The main
 - [x] Obtain model/ADR review of the nullable JSON cutoff, typed native actions and complete query/worker/publication integration.
 - [x] Implement native actions, generated clients, complete projections and Flutter; focused unit/DB, actual two-host commit loss and client/feed/browser checks passed.
 - [x] Complete broader grouped checks before one code commit; all pure/module VM+Chrome, 116 DB/alarm regressions and independent worker-loss checks passed as recorded in validation.
-- [ ] Pass full repository CI before readiness. Keep incoming/outgoing range CANCEL, range replies, wire mapping and broader reconciliation separate.
+- [x] Pass full hosted CI at PR #147 head `93d91b1`. Inspection and runtime both succeeded. [Run 41417854910](https://github.com/jimmyspets/serverpod_calendar/actions/runs/41417854910)
 
 ## Incoming range CANCEL projection prerequisite
 
@@ -833,7 +833,7 @@ Native cutoff implementation PR #147 passed full hosted inspect/runtime CI. The 
 - [x] Implement the approved projection and focused regressions.
 - [x] Complete grouped pure/module VM+Chrome and affected database checks before one code commit; all passed as recorded in validation.
 - [x] Pass full exact-head hosted CI before readiness (PR #149, run 41433233920).
-- [ ] Review durable acceptance layers, exact retries, master composition and source restoration separately. Range CANCEL application and replies remain guarded.
+- [x] Review and implement durable acceptance, exact retries, master composition and explicit source restoration. [Acceptance](range-cancellation-acceptance.md) · [Master composition](range-cancellation-master-composition.md) · [Restoration](source-range-restoration.md)
 
 ## First durable incoming range cancellation
 
@@ -843,7 +843,7 @@ Pure projection implementation is in PR #149; grouped local and full exact-head 
 - [x] Obtain review of v4 binding/expected-native comparison, separate cancel authority/API, protected derived view state, latest-only retries and first-acceptance guards.
 - [x] Implement the approved batch with generated clients/Flutter, atomic query/reminder/feed effects and actual two-host recovery; grouped checks passed before the single code commit.
 - [x] Pass full repository CI for this implementation head before readiness (PR #151, run 41446477368).
-- [ ] Design subsequent cancellation replacement/multiple anchors, accepted-mask master composition and explicit source restoration next. Outgoing range CANCEL, wire mapping and replies remain separate requirements.
+- [ ] Design overlapping or simultaneous cancellation anchors. Accepted-mask composition, explicit source restoration and bounded successive replacement cycles are implemented. [Source range cycles](bounded-source-range-cycles.md)
 
 The maintainer confirmed the next master-composition policy: preserve the accepted cutoff and reject updates that remove its original anchor. A higher master SEQUENCE alone must not reopen the range. Concrete storage/version/API mechanics remain subject to separate ADR review.
 
@@ -856,7 +856,7 @@ The maintainer confirmed preserve-cutoff/reject-orphan behavior. [Accepted ADR 0
 - [x] Obtain explicit review of v5 frozen/current bindings, retained content, independent composition authority, stable retries and protected master-view flag.
 - [x] Implement/test the approved batch with existing byte/work limits, two-host recovery and Flutter; grouped checks and final integrity regressions passed before the single code commit.
 - [x] Pass full implementation-head repository CI before readiness (PR #153, run 41471005145).
-- [ ] Review source restoration, cancellation replacement/whole-series lifecycle and remaining range scheduling separately.
+- [x] Review and implement source restoration and whole-master lifecycle with bounded successive cancellation/restoration cycles. [Lifecycle](range-cancellation-master-lifecycle.md) · [Source range cycles](bounded-source-range-cycles.md)
 
 
 ## Whole-master lifecycle preserving accepted range cancellation
@@ -867,7 +867,7 @@ The maintainer confirmed preserve-cutoff/reject-orphan behavior. [Accepted ADR 0
 - [x] Obtain explicit review of the added floor, lifecycle/kind binding, stable retries and v4/v5/v6 compatibility.
 - [x] Implement/test the approved lifecycle batch with focused and grouped checks before the single code commit; all grouped checks passed.
 - [x] Pass full new implementation-head repository CI before readiness (PR #155, run 41499432959).
-- [ ] Review source-cutoff restoration/replacement and remaining range scheduling separately.
+- [x] Review and implement explicit cutoff restoration and bounded successive cancellations and restorations. [Restoration](source-range-restoration.md) · [Source range cycles](bounded-source-range-cycles.md)
 
 The maintainer confirmed the next source-restoration scope: a restore-only action at the exact saved cutoff with matching retained uncancelled values, clearing the whole cutoff while preserving exceptions. Rescheduling or another anchor follows separately; concrete projection/acceptance mechanics still require ADR review.
 
@@ -880,7 +880,7 @@ The maintainer confirmed the next source-restoration scope: a restore-only actio
 - [x] Obtain explicit approval of the concrete pure proposal.
 - [x] Implement focused pure tests and complete grouped checks before one code commit.
 - [x] Pass full implementation-head repository CI before readiness (PR #157, run 41504774528).
-- [ ] Review durable restoration authority, checkpoint/version evidence, clean-state concurrency and retries separately.
+- [x] Review durable restoration authority, checkpoint/version evidence, clean-state concurrency and exact retries. The approved ADR 0164 scope is implemented. [Durable restoration](source-range-restoration.md)
 
 ## First durable source range restoration
 
@@ -891,7 +891,7 @@ The maintainer confirmed the next source-restoration scope: a restore-only actio
 - [x] Obtain explicit agreement on the concrete storage/API mechanics.
 - [x] Implement/test the approved batch with generated APIs, focused/grouped checks, two-host recovery and Flutter before one code commit.
 - [x] Pass full implementation-head repository CI before readiness (PR #159, run 41513403508).
-- [ ] Review post-restoration composition/version floors, repeated cancellation cycles and remaining range scheduling separately.
+- [x] Review and implement post-restoration composition, version floors and bounded repeated cancellation/restoration cycles. [Master composition](restoration-master-composition.md) · [Source range cycles](bounded-source-range-cycles.md)
 
 The maintainer confirmed the next post-restoration master REQUEST policy: preserve restored state and individual cancellations, rejecting updates that remove the original restoration anchor. Concrete frozen-evidence/composition mechanics require the next ADR review; current v7 guards remain.
 
@@ -904,7 +904,7 @@ The maintainer confirmed the next post-restoration master REQUEST policy: preser
 - [x] Obtain explicit agreement on the concrete JSON/authority mechanics.
 - [x] Implement/test the approved active-master REQUEST batch with focused/grouped checks, two-host recovery and Flutter before one code commit.
 - [x] Pass full implementation-head repository CI before readiness (PR #161 exact head; see validation).
-- [ ] Review whole-series lifecycle, new range transitions, further cycles and remaining scheduling separately.
+- [x] Review and implement post-restoration whole-series lifecycle, subsequent single/range requests and further bounded cycles. [Lifecycle](restoration-master-lifecycle.md) · [Single application](restoration-single-applications.md) · [Range application](restoration-range-applications.md) · [Source range cycles](bounded-source-range-cycles.md)
 
 ## Whole-master lifecycle after restoration
 
@@ -915,7 +915,7 @@ The maintainer confirmed the next post-restoration master REQUEST policy: preser
 - [x] Obtain explicit maintainer agreement on the lifecycle/version proposal.
 - [x] Implement/test the approved batch with focused/grouped checks, two-host recovery and Flutter before one code commit.
 - [x] Pass full implementation-head repository CI before readiness (exact-commit hosted inspect/runtime success recorded in validation).
-- [ ] Review new range transitions, additional cycles and remaining scheduling separately.
+- [x] Review and implement post-restoration transitions and additional bounded cycles. [Single application](restoration-single-applications.md) · [Range application](restoration-range-applications.md) · [Source range cycles](bounded-source-range-cycles.md)
 
 ## Single-instance applications after source restoration
 
@@ -926,7 +926,7 @@ The maintainer confirmed the next post-restoration master REQUEST policy: preser
 - [x] Obtain explicit maintainer agreement on the concrete proposal.
 - [x] Implement/test the approved single-instance batch with focused/grouped checks, actual two-host recovery and Flutter before one code commit.
 - [x] Pass full implementation-head repository CI before readiness (exact-commit hosted inspect/runtime success recorded in validation).
-- [ ] Review new range transitions, other selected scheduling methods and remaining release requirements separately.
+- [x] Review and implement the next post-restoration range REQUEST and bounded cancellation/restoration transitions. [Range application](restoration-range-applications.md) · [Source range cycles](bounded-source-range-cycles.md)
 
 ## Range REQUEST application after source restoration
 
@@ -937,7 +937,7 @@ The maintainer confirmed the next post-restoration master REQUEST policy: preser
 - [x] Obtain explicit maintainer agreement on the concrete proposal.
 - [x] Implement/test the approved range REQUEST batch with focused/grouped checks, actual two-host recovery and Flutter before one code commit.
 - [x] Pass full implementation-head repository CI before readiness (PR #167 exact head, run 41628109855).
-- [ ] Review further range cancellation/restoration cycles, replies, remaining selected methods and release requirements separately.
+- [x] Review and implement repeated cutoff/restoration cycles and bounded finite-suffix replies. Broader method and release requirements remain under [Scheduling](#scheduling) and [Release evidence](#release-evidence). [Source range cycles](bounded-source-range-cycles.md) · [Finite-suffix replies](finite-suffix-attendee-replies.md)
 
 Serverpod SDK dependencies and generation are aligned with CLI 4.1.0 in PR #168, with full exact-head hosted success in run 41632502899. This does not establish success for a later implementation head.
 
@@ -967,7 +967,7 @@ The 4.1.0 maintenance batch completed local generation, analysis, existing/fresh
 - [x] Obtain explicit agreement on v12, retained history and derived view mechanics (2026-11-04).
 - [x] Implement the approved entire cycle/composition/client/Flutter group; focused and broader related checks, actual two-host recovery, generated clients/feed and connected Flutter passed before the single code commit.
 - [x] Pass full implementation-head hosted checks before readiness (PR #172, exact commit 1a60b349, run 41787397096).
-- [ ] Keep overlapping cutoffs, partial/rescheduling restoration, outgoing range lifecycle/replies, other selected methods and real mail in their separate roadmap lanes.
+- [ ] Review overlapping cutoffs and partial or rescheduling restoration. Scoped outgoing lifecycle and finite-suffix responses are implemented under separate ADRs. Wider methods and real mail remain under [Scheduling](#scheduling).
 
 
 ## Bounded repeated source range cycles
@@ -984,7 +984,7 @@ The 4.1.0 maintenance batch completed local generation, analysis, existing/fresh
 - [x] Obtain explicit agreement on ADR 0171's protocol/API-value mechanics (2026-11-04).
 - [x] Implement the complete approved pure batch; focused bundle/codec/native-guard checks and complete module/iCalendar VM+Chrome passed before one code commit.
 - [x] Pass full exact-head hosted checks before readiness (PR #174, f4c8a290, run 41821548615).
-- [ ] Review durable outgoing cancellation/restoration/composition, publication/reply targets and receipts separately; no new runtime action is enabled by the pure helper.
+- [x] Review and implement durable outgoing cancellation/restoration, composition, target proofs and receipts in separately approved batches. [Published controls](published-range-controls.md) · [Exceptional anchors](durable-exceptional-range-controls.md) · [Organizer reply intake](atomic-finite-suffix-reply-intake.md)
 
 
 ## Durable outgoing range controls
@@ -996,7 +996,7 @@ The 4.1.0 maintenance batch completed local generation, analysis, existing/fresh
 - [x] Obtain explicit maintainer agreement on ADR 0172 before runtime/model changes (2026-11-04).
 - [x] Implement and locally validate the entire approved group before one code commit (pure/SDK/fresh storage, actual two-host/process-loss, generated-client and connected Flutter checks).
 - [x] Pass full exact-head hosted checks at `8ae3f21` for PR #176 in [run 41872667601](https://github.com/jimmyspets/serverpod_calendar/actions/runs/41872667601).
-- [ ] Review arbitrary anchors, active-cutoff whole lifecycle, bundled recipient reconciliation, RANGE replies and remaining standards/client evidence separately.
+- [ ] Extend the supported anchor/participation profiles and bundled recipient reconciliation. Exceptional anchors, whole-series lifecycle with an active published cutoff, and bounded finite-suffix responses have scoped implementations. [Exceptional anchors](durable-exceptional-range-controls.md) · [Published controls](published-range-controls.md) · [Finite-suffix replies](finite-suffix-attendee-replies.md)
 
 See [published range controls](published-range-controls.md) for the scoped implementation and local validation.
 
@@ -1009,7 +1009,7 @@ See [published range controls](published-range-controls.md) for the scoped imple
 - [x] Obtain explicit ADR/model agreement before source/model changes.
 - [x] Implement/test the entire initial-adoption group before one code commit and pass full exact-head hosted checks (PR #178, run 41913066740).
 - [x] Implement scoped complete-set component ordering and known-series REQUEST updates under ADR 0174; its actual validation is recorded separately.
-- [ ] Complete bundle cancellation/replies, partial reconciliation, range-history composition and interoperability evidence.
+- [ ] Complete partial bundle reconciliation, range-history composition and interoperability evidence. Whole-series cancellation/reopening and scoped master/original replies are implemented under ADRs 0175–0177.
 
 ## Complete bundled REQUEST updates
 
@@ -1022,8 +1022,8 @@ See [published range controls](published-range-controls.md) for the scoped imple
 - [x] Obtain explicit agreement on the grouped contract and lossless retained-REQUEST baseline refinement.
 - [x] Implement the scoped lifecycle, independent authority, protected views and example/client/recovery paths.
 - [x] Finish complete local grouped validation before one implementation commit, including pure/SDK/client/two-host loss and connected Flutter checks.
-- [ ] Pass the full exact-head hosted gate before readiness.
-- [ ] Review faithful cancelled-bundle publication, component-wise cancellation/composition, partial removal/merging and participation separately.
+- [ ] Obtain a successful full hosted run for the bundled lifecycle. Inspection passed and runtime failed at PR #182 head `3aa493d`. [Run 42051903920](https://github.com/jimmyspets/serverpod_calendar/actions/runs/42051903920)
+- [ ] Review faithful cancelled-bundle publication, component-wise cancellation/composition, and partial removal/merging. Scoped master and occurrence participation is implemented under ADRs 0176–0177.
 
 ## Bundle master attendee responses
 
@@ -1103,7 +1103,7 @@ Accepted [ADR 0182](adr/0182-native-event-information-publication.md) authorizes
 
 - [x] Obtain explicit approval for the complete ADR 0182 model/API/purpose/lifecycle contract.
 - [x] Implement and locally validate the complete ADR 0182 publication/lifecycle group, generated migration, two-host/worker/Flutter checks and broad batch regressions; retain one feature commit.
-- [ ] Inspect full exact-head hosted inspection/runtime before ADR 0182 readiness; retain incoming/component PUBLISH and real-mail guards.
+- [ ] Obtain successful full hosted checks for ADR 0182. Inspection passed and runtime failed at PR #196 head `4e8ff4a`. Real mail remains open under [Scheduling](#scheduling). [Run 43386362933](https://github.com/jimmyspets/serverpod_calendar/actions/runs/43386362933)
 
 
 ## Approved incoming event publication workflow
@@ -1113,7 +1113,7 @@ Accepted [ADR 0182](adr/0182-native-event-information-publication.md) authorizes
 - [x] Confirm private review, explicit Add/Apply and clean-series conflict protection for incoming PUBLISH.
 - [x] Review ADR 0183’s complete grouped storage/API/purpose/version/retention mechanics and separate cancellation source basis.
 - [x] Implement and locally validate the approved master-publication consumption/lifecycle group, source-basis refinement, fresh/upgraded schema, generated clients, two-host/process-loss and connected Flutter coverage in one feature batch.
-- [ ] Inspect the full exact-head hosted result before readiness; retain occurrence/method/real-transport release gates.
+- [ ] Obtain successful full hosted checks for ADR 0183. Inspection passed and runtime failed at PR #198 head `98159c2`. Real transport remains a separate release gate. [Run 43489862190](https://github.com/jimmyspets/serverpod_calendar/actions/runs/43489862190)
 
 ## Approved information-publication occurrence group
 
@@ -1140,7 +1140,7 @@ Accepted [ADR 0182](adr/0182-native-event-information-publication.md) authorizes
 - [x] Obtain explicit agreement on the pure projection contract.
 - [x] Implement and validate the pure projection's bounded supported profile and explicit rejection cases as one batch.
 - [x] Inspect the exact feature commit's hosted result. [Run 43743181489](https://github.com/jimmyspets/serverpod_calendar/actions/runs/43743181489) passed inspection and failed the connected free/busy withdrawal assertion. PR #204 has since merged.
-- [ ] Review durable publication, authority and interoperability separately.
+- [x] Review and implement durable exceptional-anchor publication and authority under ADR 0187. External interoperability remains under [Release evidence](#release-evidence). [Durable exceptional range controls](durable-exceptional-range-controls.md)
 
 ## Durable exceptional range controls
 
@@ -1234,7 +1234,7 @@ of a complete ordinary recurring master REQUEST.
 
 - [x] Obtain explicit agreement on source mode, eligible current publication, authority and reuse of existing private storage.
 - [x] Implement and validate both directions, preserved recurrence and versions, historical retries, synthetic loopback, two hosts and connected Flutter. See the [validation record](recurring-master-refresh.md#validation).
-- [ ] Verify full exact-head hosted inspection and runtime.
+- [ ] Verify full hosted inspection and runtime for PR #226. Its merged head `189d742` has no hosted check results.
 
 ## Explicit single-occurrence VEVENT REFRESH
 
@@ -1245,7 +1245,7 @@ in an adopted ordinary series.
 - [x] Obtain explicit agreement on eligible instance sources, route and source authority, and nullable additions to existing private storage.
 - [x] Implement both directions, exact detached-component selection and immutable retries, and validate compatibility with master recovery.
 - [x] Validate fresh and populated migrations, synthetic loopback, two-host process loss and connected Flutter. See the [validation record](single-occurrence-refresh.md#validation).
-- [ ] Verify full exact-head hosted inspection and runtime.
+- [ ] Verify full hosted inspection and runtime for PR #228. Its merged head `aad4cac` has no hosted check results.
 
 ## Single-occurrence VEVENT COUNTER and explicit decline
 
@@ -1256,7 +1256,7 @@ explicit decline for one known published detached original.
 - [x] Obtain explicit agreement on source scope, typed version proof, decline and nullable private storage.
 - [x] Implement and validate exact attendee origination, verified organizer review and decline, and private correlated receipt.
 - [x] Validate fresh and populated migrations, two-host process loss, generated clients and connected Flutter. See the [validation record](single-occurrence-counterproposals.md#validation).
-- [ ] Verify full exact-head hosted inspection and runtime.
+- [ ] Verify full hosted inspection and runtime for PR #230. Its merged head `69746a6` has no hosted check results.
 
 ## Pure detached timing REQUEST projection
 
