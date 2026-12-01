@@ -1,5 +1,5 @@
 # serverpod_calendar_server
 
-Part of the reusable calendar workspace. This first milestone provides authenticated diagnostic wiring only. Calendar semantics, persistence, alarms and notification delivery remain planned.
+Reusable Serverpod module for calendars, recurring events and tasks, availability, scheduling workflows and personal reminders. Install it in a Serverpod host with the module migrations and a host policy adapter. The example uses synthetic scheduling transport.
 
-Follow the root README and docs/development.md for the verified local workflow. Protocol Dart files are generated from the server sources; do not hand-edit them.
+See the [local example and development guide](https://github.com/jimmyspets/serverpod_calendar/blob/main/docs/development.md), [host authorization contract](https://github.com/jimmyspets/serverpod_calendar/blob/main/docs/host-authorization.md) and [supported calendar profiles](https://github.com/jimmyspets/serverpod_calendar/blob/main/docs/compatibility.md).

@@ -1,5 +1,5 @@
 # serverpod_notifications_client
 
-Part of the reusable calendar workspace. This first milestone provides authenticated diagnostic wiring only. Calendar semantics, persistence, alarms and notification delivery remain planned.
+Generated Dart client for authenticated live notification recovery and acknowledgement. The connected example combines durable recovery with streaming hints.
 
-Follow the root README and docs/development.md for the verified local workflow. Protocol Dart files are generated from the server sources; do not hand-edit them.
+See the [delivery contract](https://github.com/jimmyspets/serverpod_calendar/blob/main/docs/reusable-notification-delivery.md) and [local example](https://github.com/jimmyspets/serverpod_calendar/blob/main/docs/development.md). Generate protocol Dart files from the server sources.

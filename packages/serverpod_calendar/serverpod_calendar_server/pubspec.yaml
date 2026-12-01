@@ -1,5 +1,6 @@
 name: serverpod_calendar_server
-description: Calendar module scaffold with an authenticated diagnostic endpoint.
+description: Serverpod module for authorized calendars, events, tasks, availability and scheduling.
+repository: https://github.com/jimmyspets/serverpod_calendar/tree/main/packages/serverpod_calendar/serverpod_calendar_server
 version: 0.1.0
 publish_to: none
 resolution: workspace
@@ -7,6 +8,7 @@ environment:
   sdk: '>=3.14.0 <3.15.0'
 dependencies:
   serverpod: 4.1.2
+  serverpod_serialization: 4.1.2
   crypto: 3.0.7
   serverpod_calendar_core:
     path: ../../serverpod_calendar_core

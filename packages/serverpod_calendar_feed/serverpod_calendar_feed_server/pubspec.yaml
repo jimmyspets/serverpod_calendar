@@ -1,5 +1,6 @@
 name: serverpod_calendar_feed_server
 description: Optional authorized iCalendar event subscriptions for Serverpod.
+repository: https://github.com/jimmyspets/serverpod_calendar/tree/main/packages/serverpod_calendar_feed/serverpod_calendar_feed_server
 version: 0.1.0
 publish_to: none
 resolution: workspace
@@ -9,9 +10,12 @@ environment:
 
 dependencies:
   serverpod: 4.1.2
+  serverpod_serialization: 4.1.2
   crypto: 3.0.7
   serverpod_calendar_server:
     path: ../../serverpod_calendar/serverpod_calendar_server
+  serverpod_notifications_server:
+    path: ../../serverpod_notifications/serverpod_notifications_server
   serverpod_calendar_core:
     path: ../../serverpod_calendar_core
   serverpod_calendar_icalendar:
