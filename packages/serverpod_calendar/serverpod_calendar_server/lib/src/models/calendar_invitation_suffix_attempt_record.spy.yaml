@@ -1,0 +1,17 @@
+class: CalendarInvitationSuffixAttemptRecord
+serverOnly: true
+table: calendar_inv_suffix_attempt
+fields:
+  id: UuidValue?, defaultPersist=random
+  responseId: UuidValue, relation(parent=calendar_inv_suffix_response)
+  attemptNumber: int
+  leaseToken: UuidValue
+  leaseFence: int
+  startedAt: DateTime
+  finishedAt: DateTime?
+  outcome: String
+  adapterReceipt: String?
+indexes:
+  cal_inv_suffix_attempt_number:
+    fields: responseId, attemptNumber
+    unique: true

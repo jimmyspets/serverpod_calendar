@@ -22,6 +22,9 @@ enum CalendarInvitationResponseOperation {
   readRecurringOccurrence,
   sendRecurringOccurrence,
   dispatchRecurringOccurrence,
+  readOccurrenceSuffix,
+  sendOccurrenceSuffix,
+  dispatchOccurrenceSuffix,
 }
 
 final class CalendarInvitationResponseAuthority {
@@ -61,6 +64,9 @@ final class CalendarInvitationResponsePolicyContext {
     this.recurringOpenedInvitation,
     this.occurrenceBasis,
     this.occurrenceBasisUnavailable = false,
+    this.suffixPreview,
+    this.suffixRequest,
+    this.suffixReceipt,
   });
   final CalendarInvitationResponseOperation operation;
   final CalendarInvitationRecipient recipient;
@@ -84,6 +90,9 @@ final class CalendarInvitationResponsePolicyContext {
   final CalendarInvitationView? recurringOpenedInvitation;
   final CalendarInvitationOccurrenceBasis? occurrenceBasis;
   final bool occurrenceBasisUnavailable;
+  final CalendarInvitationSuffixResponsePreview? suffixPreview;
+  final CalendarInvitationSuffixResponseRequest? suffixRequest;
+  final CalendarInvitationSuffixResponseReceipt? suffixReceipt;
 
   CalendarInvitationResponsePolicyContext withOccurrence({
     required CalendarInvitationOccurrenceBasis? basis,
@@ -115,6 +124,9 @@ final class CalendarInvitationResponsePolicyContext {
     recurringOpenedInvitation: recurringOpenedInvitation,
     occurrenceBasis: basis,
     occurrenceBasisUnavailable: unavailable,
+    suffixPreview: suffixPreview?.copyWith(),
+    suffixRequest: suffixRequest?.copyWith(),
+    suffixReceipt: suffixReceipt?.copyWith(),
   );
 }
 
@@ -147,10 +159,12 @@ final class CalendarInvitationResponseSubmission {
     required this.attendeeAddress,
     required this.organizer,
     required this.payload,
+    this.isOccurrenceSuffix = false,
   });
   final UuidValue deliveryKey;
   final String scopeKey, attendeeAddress, payload;
   final CalendarSchedulingRoute organizer;
+  final bool isOccurrenceSuffix;
 }
 
 abstract interface class CalendarInvitationResponseTransport {

@@ -671,6 +671,6 @@ Accepted ADR 0184 extends outgoing information publication with supported single
 pure projection for one REPLY containing individually versioned
 occurrences. [ADR 0202](adr/0202-atomic-finite-suffix-reply-intake.md)
 implements verified organizer intake for the bounded packet using
-synthetic transport. Explicit attendee sending is proposed in
-[ADR 0204](adr/0204-send-finite-suffix-attendee-reply.md). External client
-behavior for the grouped packet remains unverified.
+synthetic transport. [ADR 0204](adr/0204-send-finite-suffix-attendee-reply.md)
+adds the explicit attendee send with the same bounded packet. External
+client behavior for the grouped packet remains unverified.

@@ -71,6 +71,7 @@ CalendarInvitationDelivery invitationDelivery({
 );
 
 final class InvitationTestHost implements CalendarInvitationHost {
+  String organizer = 'mailto:organizer@example.invalid';
   CalendarAuthorizationGuarantee capability =
       CalendarAuthorizationGuarantee.freshCheck;
   @override
@@ -97,9 +98,7 @@ final class InvitationTestHost implements CalendarInvitationHost {
   ) async {
     if (delivery.originReference != 'trusted' ||
         message.events.any(
-          (part) =>
-              part.participants.organizer?.address !=
-              'mailto:organizer@example.invalid',
+          (part) => part.participants.organizer?.address != organizer,
         )) {
       throw CalendarException(
         code: CalendarFailureCode.accessDenied,

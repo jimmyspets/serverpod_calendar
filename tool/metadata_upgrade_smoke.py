@@ -725,7 +725,7 @@ DROP TABLE bundled_link_upgrade_guard;
     print("PASS: populated legacy links retain every prior field and gain only bundledRequest=false; no bundle history is invented.")
 
 
-def verify_bundle_response_target_upgrade(database):
+def seed_attendee_response_upgrade(database):
     # Inert structural fixtures: preserved payloads are never submitted.
     sql(database, """
 INSERT INTO serverpod_calendar_invitation_response_state
@@ -739,6 +739,12 @@ FROM serverpod_calendar_invitation_response_state s WHERE id='17700000-0000-4000
 INSERT INTO serverpod_calendar_invitation_response_attempt
 (id,"responseId","attemptNumber","leaseToken","leaseFence","startedAt",outcome)
 VALUES ('17700000-0000-4000-8000-000000000006','17700000-0000-4000-8000-000000000005',1,'17700000-0000-4000-8000-000000000008',1,'2026-01-03','claimed');
+""")
+
+
+def verify_bundle_response_target_upgrade(database):
+    seed_attendee_response_upgrade(database)
+    sql(database, """
 CREATE TABLE response_target_upgrade_guard(table_name text, rows jsonb);
 DO $snapshot_target$
 DECLARE item record; contents jsonb;
@@ -1428,12 +1434,86 @@ $reply_batch_schema$;
     print("PASS: Grouped REPLY fresh and populated schemas preserve scalar source, response and receipt evidence.")
 
 
+def verify_suffix_response_upgrade(database):
+    migrations = SERVER / "migrations"
+    before = migrations / "20261130150108049-finite-suffix-reply-intake"
+    after = migrations / "20261201052825755-finite-suffix-attendee-response"
+    sql(database, (before / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_invitation
+(id,"scopeKey","recipientKey","correlationDigest",uid,organizer,recurring,revision,
+ "currentSourceId",kind,sequence,stamp,digest,"createdAt","updatedAt")
+VALUES('20400000-0000-4000-8000-000000000001','synthetic-upgrade','alice',
+ repeat('1',64),'suffix-upgrade@example.invalid','mailto:organizer@example.invalid',
+ true,1,'20400000-0000-4000-8000-000000000002','request',1,'2026-01-01',
+ repeat('2',64),'2026-01-01','2026-01-01');
+INSERT INTO serverpod_calendar_invitation_source
+(id,"entryId","normalizedSource","byteCount",digest,sequence,stamp,outcome,"receivedAt")
+VALUES('20400000-0000-4000-8000-000000000002','20400000-0000-4000-8000-000000000001',
+ 'Synthetic retained REQUEST',26,repeat('2',64),1,'2026-01-01','selected','2026-01-01');
+""")
+    seed_attendee_response_upgrade(database)
+    sql(database, """
+DO $snapshot_suffix$
+BEGIN
+ IF (SELECT count(*) FROM serverpod_calendar_invitation_response_attempt)<>1
+ OR (SELECT count(*) FROM serverpod_calendar_invitation_response_state)<>1
+ OR (SELECT count(*) FROM serverpod_calendar_invitation_response)<>1
+ THEN RAISE EXCEPTION 'Missing scalar fixtures'; END IF;
+END;
+$snapshot_suffix$;
+CREATE TABLE suffix_upgrade_guard AS
+SELECT to_jsonb(s) AS state,to_jsonb(r) AS response,to_jsonb(a) AS attempt
+FROM serverpod_calendar_invitation_response_attempt a
+JOIN serverpod_calendar_invitation_response r ON r.id=a."responseId"
+JOIN serverpod_calendar_invitation_response_state s ON s.id=r."stateId";
+""")
+    sql(database, (after / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, """
+DO $verify_suffix$
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM suffix_upgrade_guard g
+    JOIN serverpod_calendar_invitation_response_attempt a ON a.id=(g.attempt->>'id')::uuid
+    JOIN serverpod_calendar_invitation_response r ON r.id=a."responseId"
+    JOIN serverpod_calendar_invitation_response_state s ON s.id=r."stateId"
+    WHERE to_jsonb(s)=g.state AND to_jsonb(r)=g.response AND to_jsonb(a)=g.attempt)
+ THEN RAISE EXCEPTION 'Suffix migration changed retained scalar state, delivery or attempt'; END IF;
+END;
+$verify_suffix$;
+""")
+    fresh = f"{database}_suffix_fresh"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_suffix_fresh", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (after / "definition.sql").read_text(encoding="utf-8"))
+        schema = """
+DO $suffix_schema$
+BEGIN
+ IF EXISTS(SELECT 1 FROM calendar_inv_suffix_response)
+ OR EXISTS(SELECT 1 FROM calendar_inv_suffix_attempt)
+ OR (SELECT count(*) FROM pg_constraint WHERE
+   conrelid IN ('calendar_inv_suffix_response'::regclass, 'calendar_inv_suffix_attempt'::regclass)
+   AND contype='f' AND confdeltype='a' AND convalidated)<>4
+ THEN RAISE EXCEPTION 'Suffix migration invented history or lacks retention links'; END IF;
+END;
+$suffix_schema$;
+"""
+        sql(fresh, schema)
+        sql(database, schema)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: Fresh and populated suffix upgrade preserves scalar states, deliveries, leases and attempts.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--suffix-response-upgrade-only" in __import__("sys").argv:
+            verify_suffix_response_upgrade(database)
+            return
         if "--reply-batch-upgrade-only" in __import__("sys").argv:
             verify_reply_batch_upgrade(database)
             return

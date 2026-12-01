@@ -102,6 +102,7 @@ Future<void> main(List<String> args) async {
   final attendeeCounter =
       args.contains('--attendee-counter') || instanceCounter;
   final recurringResponses = args.contains('--recurring-responses');
+  final suffixResponses = args.contains('--suffix-responses');
   _recurringResponseMode = recurringResponses;
   final bundles = args.contains('--bundles');
   final bundleResponses = args.contains('--bundle-responses');
@@ -140,6 +141,7 @@ Future<void> main(List<String> args) async {
       instanceCounter ||
       bundles ||
       recurringResponses ||
+      suffixResponses ||
       bundleResponses ||
       bundleOccurrenceResponses ||
       instanceResponses ||
@@ -157,7 +159,8 @@ Future<void> main(List<String> args) async {
           '$root/example/calendar_example/calendar_example_server',
       environment: {
         'CALENDAR_INVITATION_PROBE_RECURRING': '$recurring',
-        'CALENDAR_INVITATION_PROBE_RECURRING_RESPONSES': '$recurringResponses',
+        'CALENDAR_INVITATION_PROBE_RECURRING_RESPONSES':
+            '${recurringResponses || suffixResponses}',
         'SERVERPOD_API_SERVER_PORT': '$port',
         'SERVERPOD_INSIGHTS_SERVER_PORT': '${port + 1}',
         'SERVERPOD_WEB_SERVER_PORT': '${port + 2}',
@@ -170,11 +173,17 @@ Future<void> main(List<String> args) async {
     );
     final probe = _Probe(process, lines, log);
     probes.add(probe);
-    while (await lines.moveNext().timeout(const Duration(seconds: 90))) {
-      log.writeln(lines.current);
-      if (lines.current == 'INVITATION_READY') return probe;
+    try {
+      while (await lines.moveNext().timeout(const Duration(seconds: 90))) {
+        log.writeln(lines.current);
+        if (lines.current == 'INVITATION_READY') return probe;
+      }
+      throw StateError('Owned invitation probe failed to start');
+    } catch (_) {
+      probe.unusable = true;
+      await probe.stop();
+      rethrow;
     }
-    throw StateError('Owned invitation probe failed to start');
   }
 
   String nextCase() {
@@ -219,6 +228,155 @@ Future<void> main(List<String> args) async {
   try {
     var a = await start('a', 18780);
     final b = await start('b', 18880);
+    if (suffixResponses) {
+      final raceId = nextCase();
+      final source = await b.command({
+        'command': 'receive',
+        'caseId': raceId,
+        'key': 'master',
+        'sequence': 0,
+      }) as Map;
+      final group = await b.command({
+        'command': 'suffix-freeze',
+        'caseId': raceId,
+        'entryId': source['entryId'],
+      }) as Map;
+      final point = group['firstOriginal'];
+      final scalar = cal.CalendarInvitationResponseRequest(
+        invitationId: cal.UuidValue.fromString(source['entryId'] as String),
+        sourceId: cal.UuidValue.fromString(source['sourceId'] as String),
+        expectedInvitationRevision: source['entryRevision'] as int,
+        expectedResponseRevision: 0,
+        commandId: const cal.Uuid().v4obj(),
+        choice: cal.CalendarInvitationResponseChoice.declined,
+      );
+      final frozen = await b.command({
+        'command': 'recurring-response-freeze',
+        'caseId': raceId,
+        'request': scalar.toJson(),
+        'originalStart': point,
+      }) as Map;
+      final contenders = await Future.wait([
+        a.command({
+          'command': 'suffix-send',
+          'caseId': raceId,
+          'request': group,
+        }),
+        b.command({
+          'command': 'recurring-response',
+          'caseId': raceId,
+          'request': scalar.toJson(),
+          'selectionRequest': frozen,
+        }),
+      ]);
+      require(
+        contenders.where((v) => (v as Map)['id'] != null).length == 1 &&
+            contenders
+                    .where((v) => (v as Map)['error'] == 'staleRevision')
+                    .length ==
+                1,
+        'Overlapping scalar and suffix choices escaped their shared revision',
+      );
+      await b.command({'command': 'response-work', 'caseId': raceId});
+      for (final pause in [
+        'suffix-commit-before',
+        'suffix-commit-after',
+        'response-before',
+        'response-after',
+      ]) {
+        final id = nextCase();
+        final incoming = await b.command({
+          'command': 'receive',
+          'caseId': id,
+          'key': 'master',
+          'sequence': 0,
+        }) as Map;
+        final request = await b.command({
+          'command': 'suffix-freeze',
+          'caseId': id,
+          'entryId': incoming['entryId'],
+        }) as Map;
+        final send = {
+          'command': 'suffix-send',
+          'caseId': id,
+          'request': request,
+        };
+        final work = {'command': 'response-work', 'caseId': id};
+        Future<Map> inspect() async =>
+            await b.command({'command': 'inspect', 'caseId': id}) as Map;
+        final losingCommand = pause.startsWith('suffix-commit');
+        if (!losingCommand) {
+          final both = await Future.wait([a.command(send), b.command(send)]);
+          require(
+            (both.first as Map)['id'] != null &&
+                (both.first as Map)['id'] == (both.last as Map)['id'],
+            'Concurrent suffix command did not return one receipt',
+          );
+        }
+        a.paused = Completer<Map<String, dynamic>>();
+        final lost = a
+            .command({...(losingCommand ? send : work), 'pause': pause})
+            .then<void>((_) {}, onError: (Object _, StackTrace _) {});
+        final observed = await a.paused!.future.timeout(
+          const Duration(seconds: 45),
+        );
+        if (!losingCommand) await b.command(work);
+        final visible = await inspect();
+        final before = pause == 'suffix-commit-before';
+        final rows = visible['suffixResponses'] as List;
+        require(
+          rows.length == (before ? 0 : 1) &&
+              visible['suffixStates'] == (before ? 0 : 2) &&
+              visible['events'] == 0 &&
+              visible['links'] == 0 &&
+              (losingCommand || (rows.single as Map)['attempts'] == 1),
+          'Partial state or competing worker escaped a suffix lease',
+        );
+        await a.stop();
+        await lost;
+        final recovered = await b.command(send) as Map;
+        require(
+          recovered['id'] != null &&
+              (!losingCommand || (recovered['id'] == observed['id']) != before),
+          'Suffix receipt did not match the transaction commit boundary',
+        );
+        if (!losingCommand) {
+          await b.command({'command': 'suffix-expire-lease', 'caseId': id});
+        }
+        await b.command(work);
+        final completed = await inspect();
+        final row = (completed['suffixResponses'] as List).single as Map;
+        require(
+          row['state'] == 'accepted' &&
+              row['targets'] == 2 &&
+              row['attempts'] == (losingCommand ? 1 : 2) &&
+              completed['suffixStates'] == 2 &&
+              completed['events'] == 0,
+          'Survivor failed to reuse the complete suffix delivery',
+        );
+        if (!losingCommand) {
+          final path = '$root/.local/invitation-response-probe-$id.jsonl';
+          final evidence = await File(path).readAsLines();
+          require(
+            evidence.length == (pause == 'response-after' ? 2 : 1) &&
+                evidence.every((line) {
+                  final packet = jsonDecode(line) as Map;
+                  return packet['key'] == observed['key'] &&
+                      packet['digest'] == observed['digest'] &&
+                      packet['mimeDigest'] == observed['mimeDigest'];
+                }),
+            'Suffix recovery changed its delivery identity or bytes',
+          );
+        }
+        if (pause != 'response-after') {
+          a = await start('suffix-recovered-$pause', 18780);
+        }
+      }
+      stdout.writeln(
+        'PASS: independent suffix command and delivery races, actual loss on both sides of commit and transport, immutable receipt, delivery key and MIME.',
+      );
+      return;
+    }
     if (knownAdd) {
       for (final pause in [
         'add-receive-before',

@@ -1,6 +1,9 @@
 # ADR 0204: Send one explicit finite-suffix attendee REPLY
 
-Status: **Proposed. Maintainer approval is required before implementation.**
+Status: **Accepted by explicit maintainer agreement on 2026-12-01. Scoped implementation validated locally.**
+
+The approved design is recorded in [PR #244](https://github.com/jimmyspets/serverpod_calendar/pull/244).
+See the [implementation guide](../finite-suffix-attendee-replies.md).
 
 ## Context
 
@@ -12,14 +15,15 @@ already gives an attendee one private response history per exact
 original. An explicit grouped action should use those same histories so
 the choice shown for an original stays consistent across screens.
 
-## Proposed first profile
+## Accepted first profile
 
-Start from the canonical invitation for an enrolled ordinary recurring
-series with retained complete REQUEST and exact current evidence. For
-this first slice require a single active complete source with no
-unabsorbed partials, active cutoff or withdrawn targets. Detached
-components carried within that complete source retain their own
-versions. Calendar adoption, Apply and local edits play no part in
+Start from the canonical invitation with an active complete REQUEST.
+Ordinary masters use enrolled recurring evidence and share the ADR 0179
+state. Supported detached components carried inside one complete REQUEST
+use the existing bundled occurrence state and retain their own versions.
+Both paths require one active complete source without unabsorbed
+partials, active cutoff or withdrawn targets. Calendar adoption, Apply
+and local edits play no part in
 proving the source. Existing scalar routes retain their guards.
 Attendee evidence establishes the invitation received by that attendee.
 The organizer independently proves its current publication at intake.
@@ -63,9 +67,8 @@ expiry. Use the existing response retention defaults and charge the
 batch to the existing shared limits, counting one recorded response
 per covered original and one packet body. If the remaining quota
 cannot hold the full batch, reject without evicting valid history.
-Final quota policy must account for the existing default of 32 retained
-responses per canonical invitation, which can constrain a 64-target
-wire projection. This proposal keeps that default.
+The existing limit of 32 retained responses per canonical invitation
+can constrain the 64-target wire projection. Keep that limit.
 
 Supersede pending scalar sends for covered originals in the same commit.
 A later scalar or grouped choice overlapping an unsent batch withdraws

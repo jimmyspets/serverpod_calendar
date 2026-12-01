@@ -1,0 +1,13 @@
+class: CalendarInvitationSuffixResponseRequest
+fields:
+  commandId: UuidValue
+  invitationId: UuidValue
+  expectedInvitationRevision: int
+  sourceId: UuidValue
+  evidenceId: UuidValue?
+  evidenceRevision: int?
+  evidenceDigest: String
+  firstOriginal: CalendarEventTiming
+  lastOriginal: CalendarEventTiming
+  expectedRevisions: List<int>
+  choice: CalendarInvitationResponseChoice

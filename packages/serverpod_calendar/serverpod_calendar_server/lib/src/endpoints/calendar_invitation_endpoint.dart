@@ -193,4 +193,18 @@ class CalendarInvitationEndpoint extends Endpoint {
     Session session,
     CalendarInvitationRecurringOccurrenceResponseRequest request,
   ) => CalendarModule.service(session).sendRecurringOccurrenceResponse(request);
+
+  Future<CalendarInvitationSuffixResponsePreview> occurrenceSuffixResponse(
+    Session session,
+    UuidValue id,
+    CalendarEventTiming firstOriginal,
+    CalendarEventTiming lastOriginal,
+  ) =>
+      CalendarModule.service(session)
+          .occurrenceSuffixResponse(id, firstOriginal, lastOriginal);
+
+  Future<CalendarInvitationSuffixResponseReceipt> sendOccurrenceSuffixResponse(
+    Session session,
+    CalendarInvitationSuffixResponseRequest request,
+  ) => CalendarModule.service(session).sendOccurrenceSuffixResponse(request);
 }

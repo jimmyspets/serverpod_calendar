@@ -76,7 +76,9 @@ implements an [atomic timing change and detached invitation](occurrence-counter-
 for the published roster.
 [Accepted ADR 0201](adr/0201-bounded-occurrence-reply-projection.md)
 defines the [pure REPLY projection](bounded-occurrence-reply-projection.md)
-for a proved finite recurring suffix.
+for a proved finite recurring suffix. ADR 0202 implements verified
+organizer intake and ADR 0204 adds authorized attendee sending.
+[Finite-suffix attendee guide](finite-suffix-attendee-replies.md)
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -1278,6 +1280,6 @@ every exact target in one valid bounded batch.
 
 ## Explicit attendee sending for a finite-suffix REPLY
 
-- [ ] Obtain maintainer approval for [ADR 0204](adr/0204-send-finite-suffix-attendee-reply.md).
-- [ ] Implement and validate exact authorized preview, atomic personal responses and durable dispatch.
-- [ ] Verify serialized scalar and grouped writes, two-host recovery, Flutter confirmation and synthetic MIME loopback into ADR 0202.
+- [x] Obtain maintainer approval for [ADR 0204](adr/0204-send-finite-suffix-attendee-reply.md).
+- [x] Implement and validate exact authorized preview, atomic personal responses and durable dispatch.
+- [x] Verify serialized scalar and grouped writes, two-host recovery, Flutter confirmation and synthetic MIME loopback into ADR 0202. [Validation record](finite-suffix-attendee-replies.md#validation)

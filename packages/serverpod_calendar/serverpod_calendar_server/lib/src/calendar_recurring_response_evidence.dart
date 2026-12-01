@@ -27,7 +27,8 @@ extension CalendarRecurringResponseEvidenceOperations on CalendarService {
       FROM calendar_inv_response_selection_head h WHERE
       EXISTS(SELECT 1 FROM calendar_inv_response_selection_evidence e WHERE e."headId"=h.id
         AND e."retiredAt"<=clock_timestamp()-make_interval(secs=>@seconds) AND (h."currentEvidenceId" IS NULL OR e.id<>h."currentEvidenceId")
-        AND NOT EXISTS(SELECT 1 FROM serverpod_calendar_invitation_response r WHERE r."selectionEvidenceId"=e.id))
+        AND NOT EXISTS(SELECT 1 FROM serverpod_calendar_invitation_response r WHERE r."selectionEvidenceId"=e.id)
+        AND NOT EXISTS(SELECT 1 FROM calendar_inv_suffix_response r WHERE r."evidenceId"=e.id))
       OR (h.state='purged' AND h."purgedAt"<=clock_timestamp()-make_interval(secs=>@seconds)
         AND NOT EXISTS(SELECT 1 FROM serverpod_calendar_invitation_link l
           WHERE l."scopeKey"=h."scopeKey" AND l."recipientKey"=h."recipientKey" AND l."correlationDigest"=h."correlationDigest")
@@ -40,6 +41,7 @@ extension CalendarRecurringResponseEvidenceOperations on CalendarService {
           AND i."recipientKey"=h."recipientKey" AND i."correlationDigest"=h."correlationDigest" AND i."dismissedAt" IS NULL)
         AND NOT EXISTS(SELECT 1 FROM serverpod_calendar_invitation_response r JOIN serverpod_calendar_invitation i ON i.id=r."entryId"
           WHERE i."scopeKey"=h."scopeKey" AND i."recipientKey"=h."recipientKey" AND i."correlationDigest"=h."correlationDigest")
+        AND NOT EXISTS(SELECT 1 FROM calendar_inv_suffix_response r WHERE r."entryId"=h."masterEntryId")
         AND NOT EXISTS(SELECT 1 FROM serverpod_calendar_invitation_link l JOIN serverpod_calendar_event e ON e.id=l."eventId"
           WHERE l."scopeKey"=h."scopeKey" AND l."recipientKey"=h."recipientKey" AND l."correlationDigest"=h."correlationDigest"
           AND e."deletedAt" IS NULL))))
@@ -117,13 +119,20 @@ extension CalendarRecurringResponseEvidenceOperations on CalendarService {
       recipient.scopeKey,
       tx,
     )).where((r) => r.recipientKey == recipient.key).toList();
+    final grouped = await _suffixRows(
+      recipient.scopeKey,
+      tx,
+      recipientKey: recipient.key,
+    );
     for (final head in heads) {
       final related = entries
           .where((e) => e.correlationDigest == head.correlationDigest)
           .toList();
-      final pinned = responses.any(
-        (r) => related.any((e) => e.id == r.entryId),
-      );
+      final pinned =
+          responses.any(
+            (r) => related.any((e) => e.id == r.entryId),
+          ) ||
+          grouped.any((r) => r.entryId == head.masterEntryId);
       final link = await CalendarInvitationLinkRecord.db.findFirstRow(
         _session,
         where: (t) =>
@@ -220,6 +229,7 @@ extension CalendarRecurringResponseEvidenceOperations on CalendarService {
       WHERE h."scopeKey"=@scope AND h."recipientKey"=@recipient AND e."retiredAt"<=@threshold
       AND (h."currentEvidenceId" IS NULL OR h."currentEvidenceId"<>e.id)
       AND NOT EXISTS(SELECT 1 FROM serverpod_calendar_invitation_response r WHERE r."selectionEvidenceId"=e.id)
+      AND NOT EXISTS(SELECT 1 FROM calendar_inv_suffix_response r WHERE r."evidenceId"=e.id)
       ORDER BY e."retiredAt",e.id LIMIT 1''',
       parameters: QueryParameters.named({
         'scope': recipient.scopeKey,

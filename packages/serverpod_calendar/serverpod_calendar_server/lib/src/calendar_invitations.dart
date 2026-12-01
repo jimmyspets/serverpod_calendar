@@ -475,6 +475,12 @@ extension CalendarInvitationOperations on CalendarService {
         .map((r) => r.sourceId)
         .toSet();
     protectedSources.addAll(responsePins.map((r) => r.sourceId));
+    final groupedResponsePins = await _suffixRows(
+      recipient.scopeKey,
+      tx,
+      recipientKey: recipient.key,
+    );
+    protectedSources.addAll(groupedResponsePins.map((r) => r.sourceId));
     final refreshPins = await CalendarAttendeeRefreshRecord.db.find(
       _session,
       where: (row) =>
@@ -503,6 +509,11 @@ extension CalendarInvitationOperations on CalendarService {
     protectedSources.addAll(await _rrProtectedSources(recipient, tx));
     final sources = await _invSources(entries, tx);
     if (responsePins.any(
+          (r) =>
+              !entries.any((e) => e.id == r.entryId) ||
+              !sources.any((v) => v.id == r.sourceId && v.entryId == r.entryId),
+        ) ||
+        groupedResponsePins.any(
           (r) =>
               !entries.any((e) => e.id == r.entryId) ||
               !sources.any((v) => v.id == r.sourceId && v.entryId == r.entryId),
@@ -562,7 +573,8 @@ extension CalendarInvitationOperations on CalendarService {
           !sources.any(
             (s) => s.entryId == entry.id && !removable.contains(s),
           )) {
-        if (responsePins.any((r) => r.entryId == entry.id)) {
+        if (responsePins.any((r) => r.entryId == entry.id) ||
+            groupedResponsePins.any((r) => r.entryId == entry.id)) {
           throw _failure(CalendarFailureCode.unavailable);
         }
         final selectionHead = await _rrHead(
@@ -1158,6 +1170,7 @@ extension CalendarInvitationOperations on CalendarService {
               linked == null &&
               !entries.any((e) => e.correlationDigest == correlation),
         );
+        await _suffixSourceChanged(recipient, entry, tx);
       }
       final receipt = await CalendarInvitationReceiptRecord.db.insertRow(
         _session,
