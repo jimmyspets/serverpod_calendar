@@ -1,5 +1,6 @@
 name: serverpod_calendar_client
-description: Generated client for the serverpod_calendar module scaffold.
+description: Generated Dart client for authorized Serverpod calendar, task and scheduling APIs.
+repository: https://github.com/jimmyspets/serverpod_calendar/tree/main/packages/serverpod_calendar/serverpod_calendar_client
 version: 0.1.0
 publish_to: none
 resolution: workspace
@@ -7,5 +8,6 @@ environment:
   sdk: '>=3.14.0 <3.15.0'
 dependencies:
   serverpod_client: 4.1.2
+  serverpod_serialization: 4.1.2
   serverpod_notifications_client:
     path: ../../serverpod_notifications/serverpod_notifications_client

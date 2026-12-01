@@ -43,7 +43,7 @@ with the maintainer-approved feed-test exception. The run records PR head
 repository check at merge commit `f6c2994` passed inspection and runtime
 with the approved feed-test exception. See the [upgrade validation
 record](serverpod-4.1-upgrade.md#serverpod-412).
-The [feed 304 wire defect](feed-304-compatibility.md) remains open.
+The [feed 304 wire defect](feed-304-compatibility.md) is fixed upstream and verified on a two-host probe. The normal dependency graph awaits the fixed package release.
 
 ADR 0187's approved exceptional-anchor durable implementation is merged through
 [PR #205](https://github.com/jimmyspets/serverpod_calendar/pull/205).
@@ -389,7 +389,8 @@ Local runtime evidence exists for the implemented native slices under [scaffold 
 - [x] Record local SDK pins, executable setup/check instructions and passing scoped unit/database/two-host/Flutter evidence through ADR 0056. This is the current baseline, not complete FR/NFR acceptance.
 - [ ] A clean checkout starts the pinned Serverpod/Flutter host with fresh migrations, synthetic host identities/resources and verified setup. Demonstrate calendars, recurring tasks/events, scheduling, rules/search, secret feeds and connected Flutter notifications through generated clients.
 - [ ] Gather evidence for FR-01 through FR-31 and NFR-01 through NFR-15, including authorization, stale revisions, restart/rollback, protocol/negative fixtures, cache isolation and alarm/mail crash recovery. Automated real-host/Flutter journeys and multiple-active-instance failure/recovery checks are required; feed-subset compatibility and connected notification example evidence remain independent release checks.
-- [ ] Record versions, directions, fixtures, known gaps, operational limits and best-effort delivery/refresh/downloaded-copy limitations. Verify licenses, package metadata, changelog, version policy and publication dry run; publication is a separate decision. Reuse existing local native evidence and supply the missing protocol, worker/recovery, CI and external-client evidence.
+- [x] Prepare package-level licenses, descriptions, READMEs and changelogs for the eight reusable packages at 0.1.0. See the [package release record](first-version-packaging.md).
+- [ ] Record versions, directions, fixtures, known gaps, operational limits and best-effort delivery/refresh/downloaded-copy limitations. Finish publication dry runs in dependency order after package availability and version constraints are verified. Publication is a separate decision. Reuse existing local native evidence and supply the missing protocol, worker/recovery, CI and external-client evidence.
 
 ## Later scope
 

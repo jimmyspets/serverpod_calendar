@@ -32,6 +32,7 @@ The [pure scheduling-message profile](itip-message-profile.md) documents the ADR
 | [RFC property coverage](rfc/README.md) | Latest feature-scope source: per-RFC properties, purpose, planned support and detailed constraints |
 | [Automated tests and multiple instances](adr/0018-automated-example-and-multiple-instances.md) | Example host/app acceptance and concurrent Serverpod-instance requirements |
 | [Roadmap](roadmap.md) | Delivery work packages, dependencies and acceptance checks |
+| [First-version package preparation](first-version-packaging.md) | Package metadata, dependency order and publication dry-run results |
 | [ADRs](adr/README.md) | Confirmed scope selections, rationale and proposed implementation details |
 | [Documentation review](documentation-review.md) | Removed obsolete artifacts, reconciled conflicts and remaining design work |
 

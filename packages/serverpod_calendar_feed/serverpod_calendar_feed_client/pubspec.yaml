@@ -1,5 +1,6 @@
 name: serverpod_calendar_feed_client
-description: Generated management client for optional calendar subscriptions.
+description: Generated Dart client for managing optional Serverpod calendar subscriptions.
+repository: https://github.com/jimmyspets/serverpod_calendar/tree/main/packages/serverpod_calendar_feed/serverpod_calendar_feed_client
 version: 0.1.0
 publish_to: none
 resolution: workspace
@@ -9,5 +10,8 @@ environment:
 
 dependencies:
   serverpod_client: 4.1.2
+  serverpod_serialization: 4.1.2
   serverpod_calendar_client:
     path: ../../serverpod_calendar/serverpod_calendar_client
+  serverpod_notifications_client:
+    path: ../../serverpod_notifications/serverpod_notifications_client

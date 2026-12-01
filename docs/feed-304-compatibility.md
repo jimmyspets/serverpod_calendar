@@ -20,8 +20,9 @@ Serverpod 4.1.2 with `relic_io` 2.0.1 under
 [calendar issue #209](https://github.com/jimmyspets/serverpod_calendar/issues/209).
 The wire behavior is tracked in
 [Relic issue #454](https://github.com/serverpod/relic/issues/454).
-As of 2026-11-28, the upstream issue is open and the newest published
-`relic_io` version is 2.0.1.
+On 2026-12-01, [Relic PR #456](https://github.com/serverpod/relic/pull/456)
+merged the fix for HTTP 204 and 304 on the I/O adapter. The newest published
+`relic_io` version was still 2.0.1.
 [Published versions](https://pub.dev/packages/relic_io/versions)
 
 ## Adapter candidate and local validation
@@ -50,9 +51,17 @@ passed the 304 assertion and stopped at the publisher-withdrawal fixture
 because the isolated checkout lacked the synthetic Compose configuration.
 The complete rerun used that configuration.
 
-The candidate is ready for dependency review. The checked-in lockfile and
-temporary feed-test exception remain on the released packages until a
-compatible release or a reviewed immutable patch is adopted.
+On 2026-12-01, an isolated checkout of merged calendar
+`7671ad8424e79d11461fb5ed01cfe7e0bfc34e04` resolved `relic_io` from the exact
+[upstream merge commit](https://github.com/serverpod/relic/commit/dbf4119cc3ae5f5f36cfe768af1e77affb867cab).
+The rest of the lockfile was unchanged. The example host built and
+`dart run tool/host_smoke.dart --feeds-only` passed against two hosts on
+dedicated test ports and a fresh synthetic database. The test exception
+applies only to the hosted 2.0.1 artifact, so this run enforced the strict 304
+assertion alongside HEAD, ETags, revocation and publisher withdrawal.
+
+The normal dependency resolution still uses the hosted artifact. Adopt the
+compatible release and rerun the strict test on the normal package graph.
 
 After adopting a compatible fix, remove the version-specific test exception
 and run `dart run tool/host_smoke.dart --feeds-only` on the two synthetic hosts.

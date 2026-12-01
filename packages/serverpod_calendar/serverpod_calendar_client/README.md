@@ -1,5 +1,5 @@
 # serverpod_calendar_client
 
-Part of the reusable calendar workspace. This first milestone provides authenticated diagnostic wiring only. Calendar semantics, persistence, alarms and notification delivery remain planned.
+Generated Dart client for the authenticated calendar, event, task, availability and scheduling APIs exposed by the Serverpod calendar module. Hosts configure authentication and calendar authorization on the server.
 
-Follow the root README and docs/development.md for the verified local workflow. Protocol Dart files are generated from the server sources; do not hand-edit them.
+See the [local example and development guide](https://github.com/jimmyspets/serverpod_calendar/blob/main/docs/development.md) and [supported calendar profiles](https://github.com/jimmyspets/serverpod_calendar/blob/main/docs/compatibility.md). Generate protocol Dart files from the server sources.

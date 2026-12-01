@@ -1,3 +1,3 @@
-## 1.0.0
+## 0.1.0
 
-- Initial version, created by Stagehand
+- Add read-only event subscriptions with stable publication UIDs, strong ETags and revocable digest-only credentials.

@@ -1,5 +1,6 @@
 name: serverpod_calendar_core
-description: Framework-independent calendar semantics foundation.
+description: Dart types and calculations for calendar timing, recurrence, tasks and availability.
+repository: https://github.com/jimmyspets/serverpod_calendar/tree/main/packages/serverpod_calendar_core
 version: 0.1.0
 publish_to: none
 resolution: workspace

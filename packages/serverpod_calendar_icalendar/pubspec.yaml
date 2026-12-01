@@ -1,5 +1,6 @@
 name: serverpod_calendar_icalendar
-description: Explicit iCalendar adapter foundation.
+description: Bounded iCalendar syntax and calendar interchange profiles for Dart.
+repository: https://github.com/jimmyspets/serverpod_calendar/tree/main/packages/serverpod_calendar_icalendar
 version: 0.1.0
 publish_to: none
 resolution: workspace
