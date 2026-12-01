@@ -14,6 +14,23 @@ Checked items describe only the stated implemented slice or explicitly selected 
 
 ## Current delivery position
 
+The maintainer prioritized a first working version on 2026-12-01.
+Integrate the approved task cutoff and attendee suffix workflows in
+migration order, then verify the pinned build and synthetic host on
+the combined schema. Keep new feature proposals separate from getting
+that baseline running. The selected first-release acceptance criteria
+remain in [release evidence](#release-evidence).
+[Task cutoff PR](https://github.com/jimmyspets/serverpod_calendar/pull/243)
+· [Attendee suffix PR](https://github.com/jimmyspets/serverpod_calendar/pull/244)
+
+The combined candidate passed both fresh and populated migration
+probes, 13 focused database cases, fatal-info analysis, the Windows
+host build and the Flutter Web release build. Two-host feed smoke
+confirmed withdrawal against the isolated database and used the
+documented Relic 304 exception. Full repository validation and
+first-release acceptance remain open.
+[Feed compatibility record](feed-304-compatibility.md)
+
 The maintainer paused hosted Repository checks on 2026-11-30 while
 roadmap implementation continues. Local validation remains active.
 Full hosted readiness gates are deferred during the pause.
@@ -76,7 +93,9 @@ implements an [atomic timing change and detached invitation](occurrence-counter-
 for the published roster.
 [Accepted ADR 0201](adr/0201-bounded-occurrence-reply-projection.md)
 defines the [pure REPLY projection](bounded-occurrence-reply-projection.md)
-for a proved finite recurring suffix.
+for a proved finite recurring suffix. ADR 0202 implements verified
+organizer intake and ADR 0204 adds authorized attendee sending.
+[Finite-suffix attendee guide](finite-suffix-attendee-replies.md)
 
 Tasks have a [confirmed create-only import contract](task-import.md) under ADR 0097 and [implemented source storage](task-source-storage.md) under ADR 0098. Create-only authenticated import follows under ADR 0099; explicitly authorized [current-state task export](task-export.md) follows under ADR 0100, with separate rich-source disclosure. Imported non-recurring tasks retain unknown prior progress, so neutral source values do not enable recurrence conversion. Selected event occurrence content is implemented under ADR 0106. Native metadata editors and exact master-category search now extend events/tasks under ADRs 0134–0136. Trusted non-recurring invitation review, stable calendar addition and explicit conflict-protected REQUEST/CANCEL application/reopening extend scheduling under ADRs 0137–0141; receipt alone changes no calendar data. Broader source adoption/overwrite and future content/cancellation remain open; scoped alarm runtime, live delivery and timing-only source adoption have implementation evidence under ADRs 0112–0115.
 
@@ -1274,4 +1293,10 @@ every exact target in one valid bounded batch.
 
 - [x] Obtain explicit agreement on target proof, receipt storage and retention.
 - [x] Implement and [validate the grouped organizer intake](atomic-finite-suffix-reply-intake.md#validation).
-- [ ] Review authorized attendee sending separately.
+- [x] Draft the separate [authorized attendee sending design](adr/0204-send-finite-suffix-attendee-reply.md).
+
+## Explicit attendee sending for a finite-suffix REPLY
+
+- [x] Obtain maintainer approval for [ADR 0204](adr/0204-send-finite-suffix-attendee-reply.md).
+- [x] Implement and validate exact authorized preview, atomic personal responses and durable dispatch.
+- [x] Verify serialized scalar and grouped writes, two-host recovery, Flutter confirmation and synthetic MIME loopback into ADR 0202. [Validation record](finite-suffix-attendee-replies.md#validation)

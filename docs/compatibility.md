@@ -664,3 +664,13 @@ Accepted ADR 0184 extends outgoing information publication with supported single
 [Accepted ADR 0185](adr/0185-incoming-information-publication-bundles.md) approves complete incoming PUBLISH review/Add, component-aware update and whole lifecycle with permanent profile separation and independent authority. The [grouped implementation](incoming-information-publication-bundles.md) has [local and exact-head hosted validation](validation-incoming-information-publication-bundles.md). Complete sets and non-regressing component vectors are confirmed policy; partial reconciliation and real transport remain separate.
 
 [ADR 0186](adr/0186-exceptional-range-restoration-projection.md) adds a [pure bounded candidate](exceptional-range-restoration-projection.md), not new client interoperability or durable restoration support. Actual local evidence is [recorded separately](validation-exceptional-range-restoration.md); external calendar-client behavior remains unverified.
+
+## Finite-suffix VEVENT replies
+
+[ADR 0201](adr/0201-bounded-occurrence-reply-projection.md) provides the
+pure projection for one REPLY containing individually versioned
+occurrences. [ADR 0202](adr/0202-atomic-finite-suffix-reply-intake.md)
+implements verified organizer intake for the bounded packet using
+synthetic transport. [ADR 0204](adr/0204-send-finite-suffix-attendee-reply.md)
+adds the explicit attendee send with the same bounded packet. External
+client behavior for the grouped packet remains unverified.

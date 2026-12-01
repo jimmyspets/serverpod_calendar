@@ -1,0 +1,9 @@
+class: CalendarInvitationSuffixResponseReceipt
+fields:
+  id: UuidValue
+  invitationId: UuidValue
+  sourceId: UuidValue
+  choice: CalendarInvitationResponseChoice
+  stamp: DateTime
+  queuedAt: DateTime
+  targets: List<CalendarInvitationResponseView>

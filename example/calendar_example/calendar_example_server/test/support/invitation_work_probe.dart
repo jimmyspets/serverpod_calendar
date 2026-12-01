@@ -54,6 +54,7 @@ final class _ResponseHost implements CalendarInvitationResponseHost {
           CalendarInvitationResponseOperation.dispatchBundleMaster,
           CalendarInvitationResponseOperation.dispatchBundleOccurrence,
           CalendarInvitationResponseOperation.dispatchRecurringOccurrence,
+          CalendarInvitationResponseOperation.dispatchOccurrenceSuffix,
         }.contains(c.operation) &&
         c.actor != null) {
       throw StateError('Fabricated dispatch actor');
@@ -66,6 +67,15 @@ final class _ResponseHost implements CalendarInvitationResponseHost {
         }.contains(c.operation) &&
         phase == CalendarAuthorizationPhase.finalWrite) {
       stdout.writeln('INVITATION_PAUSED ${jsonEncode(c.receipt!.toJson())}');
+      await Completer<void>().future;
+    }
+    if (host.pause == 'suffix-commit-before' &&
+        c.operation ==
+            CalendarInvitationResponseOperation.sendOccurrenceSuffix &&
+        phase == CalendarAuthorizationPhase.finalWrite) {
+      stdout.writeln(
+        'INVITATION_PAUSED ${jsonEncode(c.suffixReceipt!.toJson())}',
+      );
       await Completer<void>().future;
     }
     return CalendarAuthorizationVerdict.allow;
@@ -435,6 +445,7 @@ Future<void> main(List<String> args) async {
     'calendar_example_test_recurring_refresh',
     'calendar_example_test_single_refresh',
     'calendar_example_test_single_counter',
+    'calendar_example_test_suffix_response',
   }.contains(database)) {
     throw StateError('Synthetic test storage required');
   }
@@ -569,6 +580,59 @@ Future<void> main(List<String> args) async {
               'revision': row.revision,
               'cutoff': data.timingOverrides?.cancelledFrom?.start.day,
             };
+          case 'suffix-freeze':
+          case 'suffix-send':
+            session.updateAuthenticated(
+              AuthenticationInfo('recipient', {}, authId: 'invitation-probe'),
+            );
+            try {
+              final service = CalendarModule.service(session);
+              if (input['command'] == 'suffix-freeze') {
+                CalendarEventTiming original(int day) => CalendarEventTiming(
+                  kind: CalendarEventTimeKind.utc,
+                  start: CalendarEventCivil(
+                    year: 2030,
+                    month: 1,
+                    day: day,
+                    hour: 9,
+                  ),
+                );
+                final first = original(3), last = original(5);
+                final preview = await service.occurrenceSuffixResponse(
+                  UuidValue.fromString(input['entryId'] as String),
+                  first,
+                  last,
+                );
+                result = CalendarInvitationSuffixResponseRequest(
+                  commandId: const Uuid().v4obj(),
+                  invitationId: preview.invitationId,
+                  expectedInvitationRevision: preview.invitationRevision,
+                  sourceId: preview.sourceId,
+                  evidenceId: preview.evidenceId,
+                  evidenceRevision: preview.evidenceRevision,
+                  evidenceDigest: preview.evidenceDigest,
+                  firstOriginal: first,
+                  lastOriginal: last,
+                  expectedRevisions: preview.targets
+                      .map((t) => t.current.revision)
+                      .toList(),
+                  choice: CalendarInvitationResponseChoice.tentative,
+                ).toJson();
+              } else {
+                final receipt = await service.sendOccurrenceSuffixResponse(
+                  CalendarInvitationSuffixResponseRequest.fromJson(
+                    input['request'] as Map<String, dynamic>,
+                  ),
+                );
+                result = receipt.toJson();
+                if (host.pause == 'suffix-commit-after') {
+                  stdout.writeln('INVITATION_PAUSED ${jsonEncode(result)}');
+                  await Completer<void>().future;
+                }
+              }
+            } finally {
+              session.updateAuthenticated(null);
+            }
           case 'response':
           case 'bundle-response':
           case 'bundle-occurrence-response':
@@ -749,6 +813,15 @@ Future<void> main(List<String> args) async {
               row.leaseUntil = DateTime.utc(2020);
               await CalendarInvitationResponseRecord.db.updateRow(session, row);
             }
+            result = true;
+          case 'suffix-expire-lease':
+            await session.db.unsafeQuery(
+              '''UPDATE calendar_inv_suffix_response SET
+              "nextAttemptAt" = clock_timestamp() - interval '1 hour',
+              "leaseUntil" = clock_timestamp() - interval '1 hour'
+              WHERE "scopeKey" = @scope AND "terminalAt" IS NULL''',
+              parameters: QueryParameters.named({'scope': host.scope}),
+            );
             result = true;
           case 'response-revoke':
             await _responseFile(
@@ -1150,6 +1223,24 @@ Future<void> main(List<String> args) async {
                     'sourceSequence': r.sourceSequence,
                   },
               ],
+              'suffixResponses': [
+                for (final row
+                    in await CalendarInvitationSuffixResponseRecord.db.find(
+                      session,
+                      where: (t) => t.scopeKey.equals(host.scope),
+                    ))
+                  {
+                    'id': row.id.toString(),
+                    'state': row.state.name,
+                    'attempts': row.attemptCount,
+                    'targets': row.receipt.targets.length,
+                  },
+              ],
+              'suffixStates': await CalendarInvitationResponseStateRecord.db
+                  .count(
+                    session,
+                    where: (t) => t.scopeKey.equals(host.scope),
+                  ),
               'occurrenceApplications':
                   await CalendarInvitationOccurrenceApplicationRecord.db.count(
                     session,
@@ -1302,6 +1393,22 @@ Future<void> main(List<String> args) async {
               await CalendarInvitationResponseRecord.db.delete(
                 session,
                 responseRows,
+              );
+            }
+            final grouped = await CalendarInvitationSuffixResponseRecord.db
+                .find(
+                  session,
+                  where: (t) => t.scopeKey.equals(host.scope),
+                );
+            if (grouped.isNotEmpty) {
+              await CalendarInvitationSuffixAttemptRecord.db.deleteWhere(
+                session,
+                where: (t) =>
+                    t.responseId.inSet(grouped.map((r) => r.id!).toSet()),
+              );
+              await CalendarInvitationSuffixResponseRecord.db.delete(
+                session,
+                grouped,
               );
             }
             final heads = await CalendarInvitationResponseSelectionHeadRecord.db

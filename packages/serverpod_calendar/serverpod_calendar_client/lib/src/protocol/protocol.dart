@@ -217,6 +217,10 @@ import 'calendar_invitation_response_request.dart' as _iw3qnr12;
 import 'calendar_invitation_response_view.dart' as _irmbkh1p;
 import 'calendar_invitation_source_kind.dart' as _ilccsff7;
 import 'calendar_invitation_source_view.dart' as _itix6re9;
+import 'calendar_invitation_suffix_response_preview.dart' as _imk05b8r;
+import 'calendar_invitation_suffix_response_receipt.dart' as _ie21cgh4;
+import 'calendar_invitation_suffix_response_request.dart' as _ihpz9x52;
+import 'calendar_invitation_suffix_response_target.dart' as _i3lxyy4g;
 import 'calendar_invitation_view.dart' as _ifs5c7mj;
 import 'calendar_item_category_group.dart' as _i3iolgr8;
 import 'calendar_item_comment.dart' as _itx19m90;
@@ -483,6 +487,10 @@ export 'calendar_invitation_response_request.dart';
 export 'calendar_invitation_response_view.dart';
 export 'calendar_invitation_source_kind.dart';
 export 'calendar_invitation_source_view.dart';
+export 'calendar_invitation_suffix_response_preview.dart';
+export 'calendar_invitation_suffix_response_receipt.dart';
+export 'calendar_invitation_suffix_response_request.dart';
+export 'calendar_invitation_suffix_response_target.dart';
 export 'calendar_invitation_view.dart';
 export 'calendar_item_category_group.dart';
 export 'calendar_item_comment.dart';
@@ -768,6 +776,10 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_irmbkh1p.CalendarInvitationResponseView>,
       _isc.getType<_ilccsff7.CalendarInvitationSourceKind>,
       _isc.getType<_itix6re9.CalendarInvitationSourceView>,
+      _isc.getType<_imk05b8r.CalendarInvitationSuffixResponsePreview>,
+      _isc.getType<_ie21cgh4.CalendarInvitationSuffixResponseReceipt>,
+      _isc.getType<_ihpz9x52.CalendarInvitationSuffixResponseRequest>,
+      _isc.getType<_i3lxyy4g.CalendarInvitationSuffixResponseTarget>,
       _isc.getType<_ifs5c7mj.CalendarInvitationView>,
       _isc.getType<_i3iolgr8.CalendarItemCategoryGroup>,
       _isc.getType<_itx19m90.CalendarItemComment>,
@@ -1040,6 +1052,10 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_irmbkh1p.CalendarInvitationResponseView?>,
       _isc.getType<_ilccsff7.CalendarInvitationSourceKind?>,
       _isc.getType<_itix6re9.CalendarInvitationSourceView?>,
+      _isc.getType<_imk05b8r.CalendarInvitationSuffixResponsePreview?>,
+      _isc.getType<_ie21cgh4.CalendarInvitationSuffixResponseReceipt?>,
+      _isc.getType<_ihpz9x52.CalendarInvitationSuffixResponseRequest?>,
+      _isc.getType<_i3lxyy4g.CalendarInvitationSuffixResponseTarget?>,
       _isc.getType<_ifs5c7mj.CalendarInvitationView?>,
       _isc.getType<_i3iolgr8.CalendarItemCategoryGroup?>,
       _isc.getType<_itx19m90.CalendarItemComment?>,
@@ -1192,6 +1208,8 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<List<_i2n6sv2t.CalendarIncomingPublicationView>>,
       _isc.getType<List<_iu3tvjvj.CalendarInvitationBundleComponentVersion>>,
       _isc.getType<List<_iu3tvjvj.CalendarInvitationBundleComponentVersion>?>,
+      _isc.getType<List<_i3lxyy4g.CalendarInvitationSuffixResponseTarget>>,
+      _isc.getType<List<_irmbkh1p.CalendarInvitationResponseView>>,
       _isc.getType<List<_i12tuyl5.CalendarItemTextMetadataField>>,
       _isc.getType<List<_i63ky642.CalendarSchedulingDeliveryView>>,
       _isc.getType<List<_ivspd2q7.CalendarView>>,
@@ -1402,6 +1420,10 @@ class Protocol extends _isc.SerializationManager
       'CalendarInvitationResponseView',
       'CalendarInvitationSourceKind',
       'CalendarInvitationSourceView',
+      'CalendarInvitationSuffixResponsePreview',
+      'CalendarInvitationSuffixResponseReceipt',
+      'CalendarInvitationSuffixResponseRequest',
+      'CalendarInvitationSuffixResponseTarget',
       'CalendarInvitationView',
       'CalendarItemCategoryGroup',
       'CalendarItemComment',
@@ -2091,6 +2113,22 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _itix6re9.CalendarInvitationSourceView) {
       return _itix6re9.CalendarInvitationSourceView.fromJson(data) as T;
+    }
+    if (t == _imk05b8r.CalendarInvitationSuffixResponsePreview) {
+      return _imk05b8r.CalendarInvitationSuffixResponsePreview.fromJson(data)
+          as T;
+    }
+    if (t == _ie21cgh4.CalendarInvitationSuffixResponseReceipt) {
+      return _ie21cgh4.CalendarInvitationSuffixResponseReceipt.fromJson(data)
+          as T;
+    }
+    if (t == _ihpz9x52.CalendarInvitationSuffixResponseRequest) {
+      return _ihpz9x52.CalendarInvitationSuffixResponseRequest.fromJson(data)
+          as T;
+    }
+    if (t == _i3lxyy4g.CalendarInvitationSuffixResponseTarget) {
+      return _i3lxyy4g.CalendarInvitationSuffixResponseTarget.fromJson(data)
+          as T;
     }
     if (t == _ifs5c7mj.CalendarInvitationView) {
       return _ifs5c7mj.CalendarInvitationView.fromJson(data) as T;
@@ -3479,6 +3517,34 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t ==
+        _isc.getType<_imk05b8r.CalendarInvitationSuffixResponsePreview?>()) {
+      return (data != null
+              ? _imk05b8r.CalendarInvitationSuffixResponsePreview.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t ==
+        _isc.getType<_ie21cgh4.CalendarInvitationSuffixResponseReceipt?>()) {
+      return (data != null
+              ? _ie21cgh4.CalendarInvitationSuffixResponseReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t ==
+        _isc.getType<_ihpz9x52.CalendarInvitationSuffixResponseRequest?>()) {
+      return (data != null
+              ? _ihpz9x52.CalendarInvitationSuffixResponseRequest.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t ==
+        _isc.getType<_i3lxyy4g.CalendarInvitationSuffixResponseTarget?>()) {
+      return (data != null
+              ? _i3lxyy4g.CalendarInvitationSuffixResponseTarget.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _isc.getType<_ifs5c7mj.CalendarInvitationView?>()) {
       return (data != null
               ? _ifs5c7mj.CalendarInvitationView.fromJson(data)
@@ -4522,6 +4588,25 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_i3lxyy4g.CalendarInvitationSuffixResponseTarget>) {
+      return (data as List)
+              .map(
+                (e) =>
+                    deserialize<
+                      _i3lxyy4g.CalendarInvitationSuffixResponseTarget
+                    >(e),
+              )
+              .toList()
+          as T;
+    }
+    if (t == List<_irmbkh1p.CalendarInvitationResponseView>) {
+      return (data as List)
+              .map(
+                (e) => deserialize<_irmbkh1p.CalendarInvitationResponseView>(e),
+              )
+              .toList()
+          as T;
+    }
     if (t == List<_i12tuyl5.CalendarItemTextMetadataField>) {
       return (data as List)
               .map(
@@ -5015,6 +5100,14 @@ class Protocol extends _isc.SerializationManager
         'CalendarInvitationResponseView',
       _ilccsff7.CalendarInvitationSourceKind => 'CalendarInvitationSourceKind',
       _itix6re9.CalendarInvitationSourceView => 'CalendarInvitationSourceView',
+      _imk05b8r.CalendarInvitationSuffixResponsePreview =>
+        'CalendarInvitationSuffixResponsePreview',
+      _ie21cgh4.CalendarInvitationSuffixResponseReceipt =>
+        'CalendarInvitationSuffixResponseReceipt',
+      _ihpz9x52.CalendarInvitationSuffixResponseRequest =>
+        'CalendarInvitationSuffixResponseRequest',
+      _i3lxyy4g.CalendarInvitationSuffixResponseTarget =>
+        'CalendarInvitationSuffixResponseTarget',
       _ifs5c7mj.CalendarInvitationView => 'CalendarInvitationView',
       _i3iolgr8.CalendarItemCategoryGroup => 'CalendarItemCategoryGroup',
       _itx19m90.CalendarItemComment => 'CalendarItemComment',
@@ -5509,6 +5602,14 @@ class Protocol extends _isc.SerializationManager
         return 'CalendarInvitationSourceKind';
       case _itix6re9.CalendarInvitationSourceView():
         return 'CalendarInvitationSourceView';
+      case _imk05b8r.CalendarInvitationSuffixResponsePreview():
+        return 'CalendarInvitationSuffixResponsePreview';
+      case _ie21cgh4.CalendarInvitationSuffixResponseReceipt():
+        return 'CalendarInvitationSuffixResponseReceipt';
+      case _ihpz9x52.CalendarInvitationSuffixResponseRequest():
+        return 'CalendarInvitationSuffixResponseRequest';
+      case _i3lxyy4g.CalendarInvitationSuffixResponseTarget():
+        return 'CalendarInvitationSuffixResponseTarget';
       case _ifs5c7mj.CalendarInvitationView():
         return 'CalendarInvitationView';
       case _i3iolgr8.CalendarItemCategoryGroup():
@@ -6376,6 +6477,26 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CalendarInvitationSourceView') {
       return deserialize<_itix6re9.CalendarInvitationSourceView>(data['data']);
+    }
+    if (dataClassName == 'CalendarInvitationSuffixResponsePreview') {
+      return deserialize<_imk05b8r.CalendarInvitationSuffixResponsePreview>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarInvitationSuffixResponseReceipt') {
+      return deserialize<_ie21cgh4.CalendarInvitationSuffixResponseReceipt>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarInvitationSuffixResponseRequest') {
+      return deserialize<_ihpz9x52.CalendarInvitationSuffixResponseRequest>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarInvitationSuffixResponseTarget') {
+      return deserialize<_i3lxyy4g.CalendarInvitationSuffixResponseTarget>(
+        data['data'],
+      );
     }
     if (dataClassName == 'CalendarInvitationView') {
       return deserialize<_ifs5c7mj.CalendarInvitationView>(data['data']);

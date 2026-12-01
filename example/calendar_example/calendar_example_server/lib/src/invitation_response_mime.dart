@@ -19,7 +19,9 @@ String composeSyntheticInvitationResponseMime(
     );
   }
   try {
+    final grouped = submission.isOccurrenceSuffix;
     if (refresh && counter ||
+        grouped && (refresh || counter) ||
         !isSyntheticSchedulingMailbox(submission.attendeeAddress) ||
         !isSyntheticSchedulingMailbox(submission.organizer.address)) {
       throw const SyntheticSchedulingMimeException(
@@ -64,40 +66,60 @@ String composeSyntheticInvitationResponseMime(
                 : refresh
                 ? IcalendarSchedulingMethod.refresh
                 : IcalendarSchedulingMethod.reply) ||
-        message.events.length != 1) {
+        (grouped
+            ? message.events.length < 2 || message.events.length > 64
+            : message.events.length != 1)) {
       throw const SyntheticSchedulingMimeException(
         SyntheticSchedulingMimeError.profile,
       );
     }
-    final event = message.events.single;
-    final zone = counter ? event.startTime?.zoneId : event.originalTime?.zoneId;
-    if (event.isThisAndFuture ||
-        counter &&
-            event.isOverride &&
-            event.originalTime?.zoneId != event.startTime?.zoneId ||
-        counter && event.recurrence != null ||
-        message.timeZones.length != (zone == null ? 0 : 1) ||
-        zone != null && !message.timeZones.containsKey(zone)) {
-      throw const SyntheticSchedulingMimeException(
-        SyntheticSchedulingMimeError.profile,
-      );
-    }
-    if (event.participants.organizer?.address != submission.organizer.address ||
-        event.participants.attendees.length != 1 ||
-        event.participants.attendees.single.address !=
-            submission.attendeeAddress ||
-        !refresh &&
-            !counter &&
-            !{
-              'ACCEPTED',
-              'TENTATIVE',
-              'DECLINED',
-            }.contains(
-              event.participants.attendees.single.participationStatus,
-            )) {
-      throw const SyntheticSchedulingMimeException(
-        SyntheticSchedulingMimeError.profile,
-      );
+    final first = message.events.first;
+    for (final event in message.events) {
+      final zone = counter
+          ? event.startTime?.zoneId
+          : event.originalTime?.zoneId;
+      if (event.isThisAndFuture ||
+          grouped &&
+              (!event.isOverride ||
+                  event.stamp != first.stamp ||
+                  event
+                          .participants
+                          .attendees
+                          .singleOrNull
+                          ?.participationStatus !=
+                      first
+                          .participants
+                          .attendees
+                          .singleOrNull
+                          ?.participationStatus) ||
+          counter &&
+              event.isOverride &&
+              event.originalTime?.zoneId != event.startTime?.zoneId ||
+          counter && event.recurrence != null ||
+          message.timeZones.length != (zone == null ? 0 : 1) ||
+          zone != null && !message.timeZones.containsKey(zone)) {
+        throw const SyntheticSchedulingMimeException(
+          SyntheticSchedulingMimeError.profile,
+        );
+      }
+      if (event.participants.organizer?.address !=
+              submission.organizer.address ||
+          event.participants.attendees.length != 1 ||
+          event.participants.attendees.single.address !=
+              submission.attendeeAddress ||
+          !refresh &&
+              !counter &&
+              !{
+                'ACCEPTED',
+                'TENTATIVE',
+                'DECLINED',
+              }.contains(
+                event.participants.attendees.single.participationStatus,
+              )) {
+        throw const SyntheticSchedulingMimeException(
+          SyntheticSchedulingMimeError.profile,
+        );
+      }
     }
     final calendar = message.source.components.single;
     for (final entry in calendar.entries) {
@@ -191,7 +213,7 @@ String composeSyntheticInvitationResponseMime(
               : refresh
               ? 'Request for current invitation'
               : 'Calendar response'
-          ..date = event.stamp
+          ..date = first.stamp
           ..messageId =
               '<calendar-${method.toLowerCase()}-${submission.deliveryKey}@example.invalid>';
     builder.setContentType(

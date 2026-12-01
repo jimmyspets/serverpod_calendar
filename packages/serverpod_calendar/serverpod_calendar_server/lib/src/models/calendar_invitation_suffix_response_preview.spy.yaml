@@ -1,0 +1,9 @@
+class: CalendarInvitationSuffixResponsePreview
+fields:
+  invitationId: UuidValue
+  invitationRevision: int
+  sourceId: UuidValue
+  evidenceId: UuidValue?
+  evidenceRevision: int?
+  evidenceDigest: String
+  targets: List<CalendarInvitationSuffixResponseTarget>

@@ -14,7 +14,11 @@ recurring-master extension preserves the exact published recurrence.
 [ADR 0201](adr/0201-bounded-occurrence-reply-projection.md) adds a
 [pure finite-suffix VEVENT REPLY projection](bounded-occurrence-reply-projection.md).
 Each selected original carries its controlling invitation version.
-Authorized grouped intake and sending remain open under FR-20.
+[ADR 0202](adr/0202-atomic-finite-suffix-reply-intake.md) implements
+verified atomic organizer intake for that packet.
+[ADR 0204](adr/0204-send-finite-suffix-attendee-reply.md) adds explicit
+authorized attendee preview, response and synthetic delivery.
+See the [finite-suffix attendee guide](finite-suffix-attendee-replies.md).
 
 Single-occurrence timing proposals and correlated declines for a retained
 published detached REQUEST extend the synthetic FR-20 evidence.

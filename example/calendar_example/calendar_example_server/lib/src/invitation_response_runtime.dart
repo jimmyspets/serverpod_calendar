@@ -40,10 +40,9 @@ final class DemoInvitationResponseHost
   bool _matchesTarget(
     CalendarInvitationResponsePolicyContext context,
     IcalendarSchedulingMessage source,
-    IcalendarSchedulingMessage outgoing,
+    IcalendarSchedulingEvent event,
   ) {
-    final event = outgoing.events.single,
-        original = context.responseOriginalStart;
+    final original = context.responseOriginalStart;
     if (event.isThisAndFuture) return false;
     if (original != null) {
       final component = context.responseComponentVersion;
@@ -82,10 +81,10 @@ final class DemoInvitationResponseHost
     CalendarInvitationResponsePolicyContext c,
     Transaction tx,
   ) async {
-    final nativeOrganizer =
+    final maintaining =
         c.operation ==
-            CalendarInvitationResponseOperation
-                .maintainRecurringResponseEvidence
+        CalendarInvitationResponseOperation.maintainRecurringResponseEvidence;
+    final nativeOrganizer = maintaining || c.suffixPreview != null
         ? demoOrganizerId(c.invitation.organizer)
         : null;
     if (!{'development', 'test'}.contains(session.serverpod.runMode) ||
@@ -119,10 +118,20 @@ final class DemoInvitationResponseHost
           CalendarInvitationResponseOperation.dispatchBundleMaster,
           CalendarInvitationResponseOperation.dispatchBundleOccurrence,
           CalendarInvitationResponseOperation.dispatchRecurringOccurrence,
+          CalendarInvitationResponseOperation.dispatchOccurrenceSuffix,
           CalendarInvitationResponseOperation.maintainRecurringResponseEvidence,
         }.contains(c.operation)) {
       return false;
     }
+    if (nativeOrganizer != null) {
+      final sender = await AuthUser.db.findById(
+        session,
+        UuidValue.fromString(nativeOrganizer),
+        transaction: tx,
+      );
+      if (sender == null || sender.blocked) return false;
+    }
+    if (c.suffixPreview != null) return _suffixAllowed(c);
     if (nativeOrganizer != null) {
       final source = c.sourceMessage;
       final event = source?.events.singleOrNull;
@@ -142,12 +151,7 @@ final class DemoInvitationResponseHost
           )) {
         return false;
       }
-      final sender = await AuthUser.db.findById(
-        session,
-        UuidValue.fromString(nativeOrganizer),
-        transaction: tx,
-      );
-      return sender != null && !sender.blocked;
+      return true;
     }
     if (!{
       CalendarInvitationResponseOperation.read,
@@ -174,7 +178,8 @@ final class DemoInvitationResponseHost
               ) ||
           outgoing.method != IcalendarSchedulingMethod.reply ||
           outgoing.uid != c.invitation.uid ||
-          !_matchesTarget(c, source, outgoing) ||
+          outgoing.events.length != 1 ||
+          !_matchesTarget(c, source, outgoing.events.single) ||
           outgoing.events.single.participants.attendees.single.address !=
               c.recipient.calendarAddress ||
           outgoing.events.single.participants.organizer?.address !=
@@ -187,6 +192,68 @@ final class DemoInvitationResponseHost
                   .convert(serializeIcalendarSyntax(outgoing.source))
                   .toString() !=
               c.payloadDigest) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool _suffixAllowed(CalendarInvitationResponsePolicyContext c) {
+    final source = c.sourceMessage, outgoing = c.outgoingMessage;
+    final vector = c.suffixPreview!.targets;
+    if (source == null ||
+        source.method != IcalendarSchedulingMethod.request ||
+        source.uid != c.invitation.uid ||
+        vector.length < 2 ||
+        vector.length > 64 ||
+        source.events
+                .where((e) => !e.isOverride)
+                .single
+                .participants
+                .attendees
+                .where((a) => a.address == c.recipient.calendarAddress)
+                .length !=
+            1) {
+      return false;
+    }
+    if ({
+      CalendarInvitationResponseOperation.readOccurrenceSuffix,
+      CalendarInvitationResponseOperation.read,
+      CalendarInvitationResponseOperation.readRecurringOccurrence,
+      CalendarInvitationResponseOperation.readBundleOccurrence,
+    }.contains(c.operation)) {
+      return true;
+    }
+    final authority = c.authority;
+    if (authority == null ||
+        authority.attendeeAddress != c.recipient.calendarAddress ||
+        authority.authorityRef != 'demo-recipient:${c.recipient.key}' ||
+        authority.organizer.address != c.invitation.organizer ||
+        authority.organizer.routeRef != 'demo-organizer:${c.recipient.key}' ||
+        outgoing == null ||
+        outgoing.method != IcalendarSchedulingMethod.reply ||
+        outgoing.uid != c.invitation.uid ||
+        outgoing.events.length != vector.length ||
+        sha256.convert(serializeIcalendarSyntax(outgoing.source)).toString() !=
+            c.payloadDigest) {
+      return false;
+    }
+    for (var i = 0; i < vector.length; i++) {
+      final event = outgoing.events[i], target = vector[i];
+      final checked = CalendarInvitationResponsePolicyContext(
+        operation: c.operation,
+        recipient: c.recipient,
+        invitation: c.invitation,
+        currentState: target.current,
+        responseOriginalStart: target.current.originalStart,
+        responseComponentVersion: target.version,
+      );
+      if (!_matchesTarget(checked, source, event) ||
+          event.participants.organizer?.address != c.invitation.organizer ||
+          event.participants.attendees.single.address !=
+              c.recipient.calendarAddress ||
+          event.participants.attendees.single.participationStatus !=
+              c.suffixRequest?.choice.name.toUpperCase()) {
         return false;
       }
     }

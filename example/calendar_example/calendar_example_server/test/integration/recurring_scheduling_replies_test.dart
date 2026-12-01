@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:calendar_example_server/src/imip_ingress.dart';
+import 'package:calendar_example_server/src/invitation_response_mime.dart';
 import 'package:calendar_example_server/src/synthetic_imip_input.dart';
 import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_calendar_core/serverpod_calendar_core.dart';
@@ -12,6 +13,8 @@ import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart';
 import 'package:test/test.dart';
 
 import 'calendar_test.dart' show TestPolicy, createInput, failure;
+import 'invitation_responses_test.dart' show ResponseHost, ResponseTransport;
+import 'invitation_test.dart' show InvitationTestHost, invitationDelivery;
 import 'scheduling_test.dart' show SchedulingHost, SchedulingTransport;
 import 'scheduling_replies_test.dart' show ReplyHost;
 import 'test_tools/serverpod_test_tools.dart';
@@ -269,6 +272,117 @@ void main() {
       deliveryKey: key,
       originReference: origin,
     );
+
+    test('attendee queues one mixed-version suffix and MIME reaches atomic organizer intake', () async {
+      await seed();
+      await service.changeOccurrence(
+        CalendarEventOccurrenceChange(
+          eventId: id,
+          expectedRevision: await revision(),
+          originalStart: timing(4),
+          action: CalendarEventOccurrenceAction.replaceSingleTiming,
+          replacement: timing(10),
+        ),
+      );
+      await publish();
+      final transport = ResponseTransport();
+      CalendarModule.install(
+        session.serverpod,
+        policy: policy,
+        options: const CalendarModuleOptions(
+          requiredWriteGuarantee: CalendarAuthorizationGuarantee.freshCheck,
+        ),
+        scheduling: CalendarSchedulingRuntime(
+          host: SchedulingHost(),
+          transport: SchedulingTransport(),
+          replies: CalendarSchedulingReplyRuntime(host: host),
+        ),
+        invitations: CalendarInvitationRuntime(
+          host: InvitationTestHost()
+            ..organizer = 'mailto:alice@example.invalid'
+            ..target = const CalendarInvitationRecipient(
+              scopeKey: 'test:bob',
+              key: 'bob',
+              calendarAddress: 'mailto:bob@example.invalid',
+            ),
+          responses: CalendarInvitationResponseRuntime(
+            host: ResponseHost(),
+            transport: transport,
+          ),
+        ),
+      );
+      final attendee = builder
+          .copyWith(
+            authentication: AuthenticationOverride.authenticationInfo(
+              'bob',
+              {},
+            ),
+          )
+          .build();
+      try {
+        final root = await CalendarModule.receiveSchedulingInvitation(
+          attendee,
+          invitationDelivery(
+            bytes: Uint8List.fromList(utf8.encode(carrier.payload)),
+          ),
+        );
+        final service = CalendarModule.service(attendee);
+        final preview = await service.occurrenceSuffixResponse(
+          root.entryId,
+          timing(3),
+          timing(5),
+        );
+        expect(
+          preview.targets[1].version.sequence,
+          greaterThan(preview.targets.first.version.sequence!),
+        );
+        final queued = await service.sendOccurrenceSuffixResponse(
+          CalendarInvitationSuffixResponseRequest(
+            commandId: const Uuid().v4obj(),
+            invitationId: root.entryId,
+            expectedInvitationRevision: preview.invitationRevision,
+            sourceId: preview.sourceId,
+            evidenceId: preview.evidenceId,
+            evidenceRevision: preview.evidenceRevision,
+            evidenceDigest: preview.evidenceDigest,
+            firstOriginal: timing(3),
+            lastOriginal: timing(5),
+            expectedRevisions: [0, 0, 0],
+            choice: CalendarInvitationResponseChoice.tentative,
+          ),
+        );
+        await CalendarModule.runInvitationResponseMaintenance(attendee);
+        final delivery = transport.submissions.single;
+        expect(delivery.deliveryKey, queued.id);
+        final saved = await receiveHostImipReplyBatch(
+          session,
+          raw: ascii.encode(
+            composeSyntheticInvitationResponseMime(
+              delivery,
+              requireProtection: false,
+            ),
+          ),
+          outerProtection: ImipProtection.none,
+          scopeKey: 'test:alice',
+          eventId: id,
+          namespace: 'synthetic-recurring',
+          deliveryKey: delivery.deliveryKey.toString(),
+          originReference: 'verified-bob',
+        );
+        expect(saved.targets.map((t) => t.originalStart.start.day), [3, 4, 5]);
+        expect(
+          saved.targets.map((t) => t.sequence),
+          preview.targets.map((t) => t.version.sequence),
+        );
+        expect((await view()).responses.single.sourceId, isNull);
+        expect(
+          (await service.invitationBundleResponse(root.entryId)).revision,
+          0,
+        );
+      } finally {
+        await attendee.close();
+      }
+    });
 
     test('finite suffix records mixed versions atomically and replays old receipt after publication', () async {
       await seed();

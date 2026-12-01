@@ -1,0 +1,4 @@
+class: CalendarInvitationSuffixResponseTarget
+fields:
+  current: CalendarInvitationResponseView
+  version: CalendarInvitationBundleComponentVersion

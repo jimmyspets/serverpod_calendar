@@ -103,6 +103,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_invitation_recu
     as _ia9u0mnt;
 import 'package:serverpod_calendar_server/src/generated/calendar_invitation_response_request.dart'
     as _iemmwj8c;
+import 'package:serverpod_calendar_server/src/generated/calendar_invitation_suffix_response_request.dart'
+    as _imz0p8ii;
 import 'package:serverpod_calendar_server/src/generated/calendar_metadata_update_request.dart'
     as _io29vhgw;
 import 'package:serverpod_calendar_server/src/generated/calendar_organizer_add_command.dart'
@@ -3518,6 +3520,61 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['calendarInvitation']
                           as _iolttv0d.CalendarInvitationEndpoint)
                       .sendRecurringOccurrenceResponse(
+                        session,
+                        params['request'],
+                      ),
+        ),
+        'occurrenceSuffixResponse': _is.MethodConnector(
+          name: 'occurrenceSuffixResponse',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'firstOriginal': _is.ParameterDescription(
+              name: 'firstOriginal',
+              type: _is.getType<_i3rsvgvx.CalendarEventTiming>(),
+              nullable: false,
+            ),
+            'lastOriginal': _is.ParameterDescription(
+              name: 'lastOriginal',
+              type: _is.getType<_i3rsvgvx.CalendarEventTiming>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .occurrenceSuffixResponse(
+                        session,
+                        params['id'],
+                        params['firstOriginal'],
+                        params['lastOriginal'],
+                      ),
+        ),
+        'sendOccurrenceSuffixResponse': _is.MethodConnector(
+          name: 'sendOccurrenceSuffixResponse',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is
+                  .getType<_imz0p8ii.CalendarInvitationSuffixResponseRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .sendOccurrenceSuffixResponse(
                         session,
                         params['request'],
                       ),
