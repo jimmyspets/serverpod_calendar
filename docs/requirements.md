@@ -203,6 +203,17 @@ The maintainer selected recurrence storage/bounded API and example previews firs
 
 The maintainer selected timing edits for one/this-and-future, single cancellation/restoration, preservation with orphaning-pattern rejection, and deferred future cancellation. [ADR 0055](adr/0055-native-occurrence-timing-edits.md) and [the guide](native-occurrence-timing.md) describe this FR-03/04/08/27 increment. Dedicated actions preserve original identity and master content, use current event revision and actual parent/event/action policy context, and revalidate retained overrides during master changes. Summary/description/location/status/transparency remain on the series. This supersedes earlier blanket pending statements for native timing edits only; content overrides, future cancellation, availability, ICS/feed/scheduling and alarm execution remain pending.
 
+## Proposed native event future content
+
+[Proposed ADR 0206](adr/0206-native-event-future-content.md) addresses
+native recurring-event editing under FR-03, FR-04 and FR-08, and
+relative reminder projection under FR-29. It proposes independent
+per-field rules from an exact original, protected occurrence previews,
+and explicit rejection of current-state wire projections that cannot
+represent the rules faithfully. It awaits maintainer review before
+implementation. Existing standalone and scheduling RANGE text remains
+anchor-local.
+
 ## First per-calendar free/busy increment, 2026-10-21
 
 The maintainer selected per-calendar free/busy before RFC 7953 working-hours rules and subject/common-slot search, with tentative opaque bookings blocking time and classified separately. [ADR 0056](adr/0056-first-calendar-free-busy.md) and [the guide](calendar-free-busy.md) describe this partial native FR-16/17/27 implementation: independent calendar/source busy authority, complete/unknown coverage, effective recurring/overridden booking intervals, saved fallback, UTC classifications and no private source identities/counts. Limits/denied coverage cannot appear free. Broader RFC 7953 metadata/override/interchange support, cross-scope/group-expansion coordination, VFREEBUSY serialization, scheduling, alarms and external-client/feed interoperability remain pending.
