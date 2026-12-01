@@ -80,6 +80,9 @@ final class _AlarmWorker {
             task!.data.content.timing.toJson(),
             task.data.content.recurrence?.toJson(),
             task.data.progress.toJson(),
+            if (row.definition.absoluteUtc == null &&
+                task.data.cancelledFrom != null)
+              task.data.cancelledFrom!.toJson(),
             [
               for (final r in records)
                 [
@@ -263,6 +266,7 @@ final class _AlarmWorker {
               snapshot.records,
               timing,
               anchors,
+              cancelledFrom: task.data.cancelledFrom,
             );
       final candidates = <AlarmFiringCandidate>[];
       for (final candidate in source) {
@@ -898,18 +902,13 @@ final class _AlarmWorker {
         CalendarEventStatus.cancelled) {
       return CalendarAlarmDeliveryCheck.withdrawn;
     }
-    final task = snapshot.parent.task;
-    if (task != null) {
-      final own = snapshot.records
-          .where((r) => taskOriginalKey(r.originalStart) == intent.originalKey)
-          .firstOrNull;
-      final p = own?.progress ?? task.data.progress;
-      if (p.status == CalendarTaskStatus.completed ||
-          p.status == CalendarTaskStatus.cancelled ||
-          p.percentComplete == 100 ||
-          p.completedAt != null) {
-        return CalendarAlarmDeliveryCheck.withdrawn;
-      }
+    if (snapshot.parent.task != null &&
+        !_alarmOriginalActive(
+          snapshot.parent,
+          intent.originalKey,
+          snapshot.records,
+        )) {
+      return CalendarAlarmDeliveryCheck.withdrawn;
     }
     final plan = await CalendarAlarmPlanRecord.db.findFirstRow(
       session,

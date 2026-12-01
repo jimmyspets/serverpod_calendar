@@ -35,7 +35,7 @@ class _TaskOccurrenceScreenState extends State<TaskOccurrenceScreen> {
   cal.CalendarEventTiming? _historyOriginal;
   final _history = <cal.CalendarTaskHistoryEntry>[];
   String? _cursor, _error;
-  bool _busy = false, _stale = false;
+  bool _busy = false, _stale = false, _includeCancelled = false;
   bool get _date => _task.timing!.kind == cal.CalendarTaskTimeKind.date;
   String _civil(cal.CalendarEventCivil c) =>
       '${c.year.toString().padLeft(4, '0')}-${c.month.toString().padLeft(2, '0')}-${c.day.toString().padLeft(2, '0')}${_date ? '' : 'T${c.hour.toString().padLeft(2, '0')}:${c.minute.toString().padLeft(2, '0')}:${c.second.toString().padLeft(2, '0')}'}';
@@ -112,6 +112,7 @@ class _TaskOccurrenceScreenState extends State<TaskOccurrenceScreen> {
           cal.CalendarTaskOccurrenceQuery(
             taskId: _task.id,
             expectedRevision: _task.revision,
+            includeCancelled: _includeCancelled,
             fieldGroups: [
               for (final g in _contentGroups)
                 if (_task.disclosedGroups.contains(g)) g,
@@ -156,6 +157,36 @@ class _TaskOccurrenceScreenState extends State<TaskOccurrenceScreen> {
     }
     await _load();
   });
+  Future<void> _changeCutoff(
+    cal.CalendarEventTiming original, {
+    required bool restore,
+  }) => _run(() async {
+    final api = widget.client.modules.serverpod_calendar.calendarTask;
+    final expected = _task.revision;
+    final command = cal.CalendarTaskOccurrenceCutoffRequest(
+      taskId: _task.id,
+      expectedRevision: expected,
+      originalStart: original,
+    );
+    if (restore) {
+      await api.restoreFuture(command);
+    } else {
+      await api.cancelFuture(command);
+    }
+    final fresh = await api.getTask(
+      _task.id,
+      cal.CalendarTaskFieldGroup.values,
+    );
+    if (fresh.revision != expected + 1) {
+      if (mounted) setState(() => _stale = true);
+      throw const FormatException(
+        'Another change was observed; reload before editing.',
+      );
+    }
+    _task = fresh;
+    await _load();
+  });
+
   Future<void> _change(
     cal.CalendarTaskOccurrence occurrence,
     cal.CalendarTaskProgressAction action,
@@ -337,6 +368,27 @@ class _TaskOccurrenceScreenState extends State<TaskOccurrenceScreen> {
             onPressed: _busy ? null : _reload,
             child: const Text('Reload current series'),
           ),
+          CheckboxListTile(
+            key: const Key('task-preview-include-cancelled'),
+            value: _includeCancelled,
+            onChanged: _busy || _stale
+                ? null
+                : (value) {
+                    setState(() => _includeCancelled = value!);
+                    if (_preview != null) _run(_load);
+                  },
+            title: const Text('Show occurrences cancelled by the cutoff'),
+          ),
+          if (_preview?.cancelledFrom case final cutoff?) ...[
+            Text('Future occurrences cancelled from ${_civil(cutoff.start)}'),
+            TextButton(
+              key: const Key('task-restore-future'),
+              onPressed: _busy || _stale
+                  ? null
+                  : () => _changeCutoff(cutoff, restore: true),
+              child: const Text('Restore future occurrences'),
+            ),
+          ],
           TextField(
             key: const Key('task-occurrence-percentage'),
             controller: _percentage,
@@ -378,6 +430,11 @@ class _TaskOccurrenceScreenState extends State<TaskOccurrenceScreen> {
               taskProgressLabel(_preview!.occurrences[i].progress),
               key: ValueKey('task-occurrence-state-$i'),
             ),
+            if (_preview!.occurrences[i].cancelledByCutoff)
+              Text(
+                'Cancelled by saved cutoff',
+                key: ValueKey('task-occurrence-cutoff-$i'),
+              ),
             Text(
               'Actual start: ${_civil((_preview!.occurrences[i].actualStart ?? _preview!.occurrences[i].originalStart).start)}',
               key: ValueKey('task-occurrence-actual-$i'),
@@ -388,6 +445,17 @@ class _TaskOccurrenceScreenState extends State<TaskOccurrenceScreen> {
               Text('Due UTC: ${_preview!.occurrences[i].dueUtc}'),
             Wrap(
               children: [
+                if (!_preview!.occurrences[i].cancelledByCutoff)
+                  TextButton(
+                    key: ValueKey('task-occurrence-$i-cancel-future'),
+                    onPressed: _busy || _stale
+                        ? null
+                        : () => _changeCutoff(
+                            _preview!.occurrences[i].originalStart,
+                            restore: false,
+                          ),
+                    child: const Text('Cancel this and future occurrences'),
+                  ),
                 TextButton(
                   key: ValueKey('task-occurrence-$i-content'),
                   onPressed:
@@ -444,7 +512,10 @@ class _TaskOccurrenceScreenState extends State<TaskOccurrenceScreen> {
                 for (final a in cal.CalendarTaskProgressAction.values)
                   TextButton(
                     key: ValueKey('task-occurrence-$i-${a.name}'),
-                    onPressed: _busy || _stale
+                    onPressed:
+                        _busy ||
+                            _stale ||
+                            _preview!.occurrences[i].cancelledByCutoff
                         ? null
                         : () => _change(_preview!.occurrences[i], a),
                     child: Text(a.name),

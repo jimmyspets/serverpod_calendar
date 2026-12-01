@@ -1,8 +1,9 @@
 # ADR 0203: Native recurring task future cancellation and restoration
 
-Status: **Accepted by explicit maintainer agreement on 2026-11-30. Implementation pending.**
+Status: **Accepted by explicit maintainer agreement on 2026-11-30. Scoped native cutoff implemented.**
 
 The reviewed design is recorded in [PR #239](https://github.com/jimmyspets/serverpod_calendar/pull/239).
+See the [implementation and validation](../native-task-future-cancellation.md).
 
 ## Context
 

@@ -109,6 +109,10 @@ Future<void> main(List<String> args) async {
         auth.refreshToken == null) {
       throw StateError('Expected JWT access and refresh credentials.');
     }
+    if (args.contains('--task-future-only')) {
+      await nativeTaskFutureSmoke(clients);
+      return;
+    }
     if (args.contains('--feeds-only')) {
       await feedSmoke(
         clients,

@@ -3,8 +3,52 @@ import 'dart:io';
 
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:serverpod_calendar_server/src/alarm_work_store.dart';
+import 'package:serverpod_calendar_server/src/task_recurrence_values.dart'
+    show taskOriginalKey;
 
 import 'package:calendar_example_server/src/generated/serverpod.dart';
+
+final class _TaskProbePolicy implements CalendarHostPolicy {
+  String scope = '';
+  @override
+  CalendarAuthorizationGuarantee get guarantee =>
+      CalendarAuthorizationGuarantee.freshCheck;
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('Unexpected synthetic task alarm permission');
+  @override
+  Future<CalendarHostContext> resolveContext(Session session) async =>
+      CalendarHostContext(
+        principalId: 'synthetic',
+        scopeKey: scope,
+        policyRevision: 'task-cutoff-probe-v1',
+      );
+  @override
+  Future<List<CalendarAuthorizationDecision>> authorizeBatch(
+    Session session,
+    CalendarHostContext context,
+    List<CalendarAuthorizationRequest> requests,
+    Transaction tx,
+    CalendarAuthorizationPhase phase,
+  ) async => [
+    for (final request in requests)
+      CalendarAuthorizationDecision(
+        key: request.key,
+        verdict:
+            context.scopeKey == scope && scope.startsWith('alarm-work-probe:')
+            ? CalendarAuthorizationVerdict.allow
+            : CalendarAuthorizationVerdict.deny,
+        discloseMutationReceipt: true,
+        disclosedGroups: CalendarFieldGroup.values,
+        taskDisclosedGroups: CalendarTaskFieldGroup.values,
+      ),
+  ];
+}
+
+CalendarEventTiming _cutoffOriginal(int day) => CalendarEventTiming(
+  kind: CalendarEventTimeKind.utc,
+  start: CalendarEventCivil(year: 2026, month: 11, day: day, hour: 9),
+);
 
 /// Internal synthetic process harness only; never installed as an endpoint.
 Future<void> main(List<String> args) async {
@@ -18,12 +62,29 @@ Future<void> main(List<String> args) async {
     final database = (await session.db.unsafeQuery('SELECT current_database()'))
         .single
         .single;
-    if (database != 'calendar_example_test') {
+    final taskProbe = args.contains('--task-cutoff');
+    if (database != 'calendar_example_test' &&
+        !(taskProbe &&
+            database == 'calendar_example_test_task_cutoff' &&
+            database == Platform.environment['SERVERPOD_DATABASE_NAME'])) {
       throw StateError('Synthetic test storage required');
     }
     // Start the real independent host only after checking the database name.
     // This applies the pinned generated migrations outside rollback fixtures.
     await pod.start();
+    final taskPolicy = _TaskProbePolicy();
+    if (taskProbe) {
+      CalendarModule.install(
+        pod,
+        policy: taskPolicy,
+        options: const CalendarModuleOptions(
+          requiredWriteGuarantee: CalendarAuthorizationGuarantee.freshCheck,
+        ),
+      );
+      session.updateAuthenticated(
+        AuthenticationInfo('synthetic', {}, authId: 'task-cutoff-probe'),
+      );
+    }
     final store = AlarmWorkStore(
       session,
       CalendarAlarmWorkOptions(
@@ -52,21 +113,74 @@ Future<void> main(List<String> args) async {
           final id = const Uuid().v4obj();
           final scope = 'alarm-work-probe:$id';
           final now = DateTime.utc(2026);
-          final calendar = await CalendarIdentityRecord.db.insertRow(
-            session,
-            CalendarIdentityRecord(scopeKey: scope, revision: 1),
-          );
+          final UuidValue calendarId;
+          final UuidValue? taskId;
+          if (taskProbe) {
+            taskPolicy.scope = scope;
+            final service = CalendarModule.service(session);
+            calendarId = (await service.create(
+              CalendarCreateRequest(
+                displayName: 'Synthetic task alarm recovery',
+                availabilityZoneId: 'UTC',
+                noRuleFallback: CalendarNoRuleFallback.free,
+              ),
+            ))!.calendarId;
+            taskId = (await service.createTask(
+              CalendarTaskCreateRequest(
+                calendarId: calendarId,
+                assignees: [],
+                content: CalendarTaskContent(
+                  timing: CalendarTaskTiming(
+                    kind: CalendarTaskTimeKind.utc,
+                    start: _cutoffOriginal(1).start,
+                  ),
+                  recurrence: CalendarEventRecurrence(
+                    rule: CalendarEventRule(
+                      frequency: CalendarEventFrequency.daily,
+                      count: 3,
+                      byDay: [],
+                      byMonthDay: [],
+                      byYearDay: [],
+                      byWeekNo: [],
+                      byMonth: [],
+                      byHour: [],
+                      byMinute: [],
+                      bySetPosition: [],
+                    ),
+                    inclusions: [],
+                    exclusions: [],
+                  ),
+                ),
+              ),
+            ))!.taskId;
+          } else {
+            calendarId = (await CalendarIdentityRecord.db.insertRow(
+              session,
+              CalendarIdentityRecord(scopeKey: scope, revision: 1),
+            )).id!;
+            taskId = null;
+          }
           final alarm = await CalendarAlarmRecord.db.insertRow(
             session,
             CalendarAlarmRecord(
               scopeKey: scope,
-              calendarId: calendar.id!,
-              parentKind: CalendarAlarmParentKind.event,
-              parentId: id,
+              calendarId: calendarId,
+              parentKind: taskProbe
+                  ? CalendarAlarmParentKind.task
+                  : CalendarAlarmParentKind.event,
+              parentId: taskId ?? id,
               recipientNamespace: 'synthetic',
               recipientKey: 'probe',
               revision: 1,
-              definition: CalendarAlarmDefinition(absoluteUtc: now),
+              definition: taskProbe
+                  ? CalendarAlarmDefinition(
+                      anchor: CalendarAlarmAnchor.start,
+                      relativeDuration: CalendarAlarmDuration(
+                        sign: -1,
+                        minutes: 5,
+                      ),
+                    )
+                  : CalendarAlarmDefinition(absoluteUtc: now),
               createdAt: now,
               updatedAt: now,
             ),
@@ -80,9 +194,27 @@ Future<void> main(List<String> args) async {
               nextScanAt: DateTime.utc(2020),
             ),
           );
+          if (taskProbe) {
+            await CalendarAlarmFiringRecord.db.insertRow(
+              session,
+              CalendarAlarmFiringRecord(
+                alarmId: alarm.id!,
+                generation: 1,
+                originalKey: taskOriginalKey(_cutoffOriginal(2)),
+                kind: CalendarAlarmFiringKind.automatic,
+                repeatOrdinal: 0,
+                dueAt: now,
+                expiresAt: now.add(const Duration(days: 1)),
+                nextAttemptAt: now,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+          }
           result = {
             'alarmId': alarm.id.toString(),
-            'calendarId': calendar.id.toString(),
+            'calendarId': calendarId.toString(),
+            if (taskId != null) 'taskId': taskId.toString(),
             'scopeKey': scope,
           };
         case 'claim':
@@ -110,6 +242,37 @@ Future<void> main(List<String> args) async {
           result = await session.db.transaction(
             (tx) async => await store.ownedPlan(lease, tx) != null,
           );
+        case 'task-cutoff':
+          final fixture = input['fixture'] as Map<String, dynamic>;
+          taskPolicy.scope = fixture['scopeKey'] as String;
+          if (!taskProbe || !taskPolicy.scope.startsWith('alarm-work-probe:')) {
+            throw StateError('Foreign task cutoff fixture');
+          }
+          final service = CalendarModule.service(session);
+          final restore = input['restore'] == true;
+          final request = CalendarTaskOccurrenceCutoffRequest(
+            taskId: UuidValue.fromString(fixture['taskId']),
+            expectedRevision: restore ? 2 : 1,
+            originalStart: _cutoffOriginal(2),
+          );
+          final saved = restore
+              ? await service.restoreTaskFuture(request)
+              : await service.cancelTaskFuture(request);
+          final alarmId = UuidValue.fromString(fixture['alarmId']);
+          final firing = (await CalendarAlarmFiringRecord.db.find(
+            session,
+            where: (r) => r.alarmId.equals(alarmId),
+          )).single;
+          final plan = (await CalendarAlarmPlanRecord.db.find(
+            session,
+            where: (r) => r.alarmId.equals(alarmId),
+          )).single;
+          result = {
+            'saved': saved != null,
+            'generation': plan.generation,
+            'dirty': plan.dirty,
+            'state': firing.state.name,
+          };
         case 'cleanup':
           final fixture = input['fixture'] as Map<String, dynamic>;
           if (!(fixture['scopeKey'] as String).startsWith(
@@ -121,6 +284,16 @@ Future<void> main(List<String> args) async {
           final alarm = await CalendarAlarmRecord.db.findById(session, alarmId);
           if (alarm == null || alarm.scopeKey != fixture['scopeKey']) {
             throw StateError('Fixture mismatch');
+          }
+          if (taskProbe) {
+            taskPolicy.scope = alarm.scopeKey;
+            final service = CalendarModule.service(session);
+            final task = await service.getTask(alarm.parentId, []);
+            await service.deleteTask(task.id, task.revision);
+            final calendar = await service.get(alarm.calendarId, []);
+            await service.delete(alarm.calendarId, calendar.revision);
+            result = true;
+            break;
           }
           await CalendarAlarmPlanRecord.db.deleteWhere(
             session,

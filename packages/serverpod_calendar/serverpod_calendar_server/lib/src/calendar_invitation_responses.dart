@@ -892,6 +892,20 @@ extension CalendarInvitationResponseOperations on CalendarService {
       CalendarAuthorizationPhase.read,
       work: work,
     );
+    if (responseOriginal != null) {
+      result.addAll(
+        await _suffixActivity(
+          actor,
+          recipient,
+          entry,
+          responseOriginal,
+          tx,
+          work!,
+          ordinary: false,
+        ),
+      );
+      result.sort((a, b) => b.stamp.compareTo(a.stamp));
+    }
     return List.unmodifiable(result);
   });
 
@@ -999,6 +1013,15 @@ extension CalendarInvitationResponseOperations on CalendarService {
             t.commandId.equals(request.commandId),
         transaction: tx,
       );
+      final grouped = await CalendarInvitationSuffixResponseRecord.db.count(
+        _session,
+        where: (t) =>
+            t.scopeKey.equals(recipient.scopeKey) &
+            t.recipientKey.equals(recipient.key) &
+            t.commandId.equals(request.commandId),
+        transaction: tx,
+      );
+      if (grouped != 0) throw _failure(CalendarFailureCode.validation);
       final criteria = recurring == null
           ? _irCriteria(request, bundleMaster, responseOriginal)
           : _rrCriteria(
@@ -1185,46 +1208,8 @@ extension CalendarInvitationResponseOperations on CalendarService {
           ),
           digest = sha256.convert(utf8.encode(payload)).toString();
       await _irCleanup(recipient.scopeKey, tx, now);
-      final rows = await _irRows(recipient.scopeKey, tx),
-          own = rows.where((r) => r.recipientKey == recipient.key).toList();
-      final inState = own.where((r) => r.entryId == entry.id).toList();
-      final states = await CalendarInvitationResponseStateRecord.db.find(
-        _session,
-        where: (t) => t.scopeKey.equals(recipient.scopeKey),
-        limit: 4097,
-        transaction: tx,
-      );
-      if (states.length > 4096 ||
-          own.length > 512 ||
-          inState.length > 32 ||
-          states.where((s) => s.recipientKey == recipient.key).length > 128) {
-        throw _failure(CalendarFailureCode.unavailable);
-      }
+      await _suffixCleanup(recipient.scopeKey, recipient.key, tx, now);
       final o = _irOptions, bytes = utf8.encode(payload).length;
-      if (bytes > o.maxPayloadBytes) {
-        throw _failure(CalendarFailureCode.limitExceeded);
-      }
-      if (state == null &&
-              (states.length >= o.maxStatesPerScope ||
-                  states.where((s) => s.recipientKey == recipient.key).length >=
-                      o.maxStatesPerRecipient) ||
-          rows.length >= o.maxResponsesPerScope ||
-          own.length >= o.maxResponsesPerRecipient ||
-          inState.length >= o.maxResponsesPerState ||
-          own
-                  .where(
-                    (r) =>
-                        r.terminalAt == null &&
-                        !(r.entryId == entry.id && r.targetKey == targetKey),
-                  )
-                  .length >=
-              o.maxPendingPerRecipient ||
-          own.fold<int>(bytes, (n, r) => n + r.byteCount) >
-              o.maxRecipientPayloadBytes ||
-          rows.fold<int>(bytes, (n, r) => n + r.byteCount) >
-              o.maxScopePayloadBytes) {
-        throw _failure(CalendarFailureCode.limitExceeded);
-      }
       final id = const Uuid().v4obj(), revision = current.revision + 1;
       final receipt = CalendarInvitationResponseReceipt(
         id: id,
@@ -1275,17 +1260,15 @@ extension CalendarInvitationResponseOperations on CalendarService {
         CalendarAuthorizationPhase.preliminaryWrite,
         work: work,
       );
-      for (final old in inState.where(
-        (r) => r.terminalAt == null && r.targetKey == targetKey,
-      )) {
-        await _irStop(
-          old,
-          tx,
-          now,
-          CalendarInvitationResponseDeliveryState.withdrawn,
-          'superseded',
-        );
-      }
+      await _suffixAdmit(
+        recipient,
+        entry.id!,
+        {targetKey},
+        state == null ? 1 : 0,
+        bytes,
+        tx,
+        now,
+      );
       if (state == null) {
         state = await CalendarInvitationResponseStateRecord.db.insertRow(
           _session,

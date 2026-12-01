@@ -57,6 +57,8 @@ part 'calendar_publication.dart';
 part 'calendar_invitations.dart';
 part 'calendar_recurring_response_evidence.dart';
 part 'calendar_recurring_responses.dart';
+part 'calendar_invitation_suffix_responses.dart';
+part 'calendar_invitation_suffix_worker.dart';
 part 'calendar_invitation_occurrences.dart';
 part 'calendar_invitation_responses.dart';
 part 'calendar_invitation_response_occurrences.dart';
@@ -116,6 +118,7 @@ part 'calendar_attendee_counter_worker.dart';
 part 'calendar_event_occurrence_content.dart';
 part 'calendar_tasks.dart';
 part 'calendar_task_occurrences.dart';
+part 'calendar_task_cutoff.dart';
 part 'calendar_task_occurrence_content.dart';
 part 'calendar_event_import.dart';
 part 'calendar_task_import.dart';
@@ -376,6 +379,7 @@ abstract final class CalendarModule {
     }
     if (runtime.invitations!.responses != null) {
       await _InvitationResponseWorker(service).run();
+      await _InvitationSuffixWorker(service).run();
     }
   }
 

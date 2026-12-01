@@ -341,6 +341,30 @@ class _InvitationScreenState extends State<InvitationScreen> {
                     ),
                   Wrap(
                     children: [
+                      if (entry.recurring &&
+                          entry.originalStart == null &&
+                          {
+                            cal.CalendarInvitationSourceKind.request,
+                            cal.CalendarInvitationSourceKind.requestBundle,
+                          }.contains(entry.kind))
+                        TextButton(
+                          key: ValueKey(
+                            'invitation-suffix-response-${entry.id}',
+                          ),
+                          onPressed: _busy
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        InvitationBundleOccurrenceResponseScreen(
+                                          client: widget.client,
+                                          id: entry.id,
+                                          suffix: true,
+                                        ),
+                                  ),
+                                ),
+                          child: const Text('Reply to future occurrences'),
+                        ),
                       if (!entry.isThisAndFuture &&
                           {
                             cal.CalendarInvitationSourceKind.request,

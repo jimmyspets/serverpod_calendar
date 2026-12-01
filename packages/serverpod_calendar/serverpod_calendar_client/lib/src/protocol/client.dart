@@ -207,6 +207,12 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_respo
     as _ikd0esaz;
 import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_source_view.dart'
     as _i7zq6sue;
+import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_suffix_response_preview.dart'
+    as _ii8hij7y;
+import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_suffix_response_receipt.dart'
+    as _igt6qall;
+import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_suffix_response_request.dart'
+    as _iebkvwb8;
 import 'package:serverpod_calendar_client/src/protocol/calendar_invitation_view.dart'
     as _igeeqe4z;
 import 'package:serverpod_calendar_client/src/protocol/calendar_metadata_update_request.dart'
@@ -285,6 +291,8 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_task_import_resu
     as _i0rbroow;
 import 'package:serverpod_calendar_client/src/protocol/calendar_task_occurrence_content_request.dart'
     as _i3yuxhmq;
+import 'package:serverpod_calendar_client/src/protocol/calendar_task_occurrence_cutoff_request.dart'
+    as _i1gz8f3n;
 import 'package:serverpod_calendar_client/src/protocol/calendar_task_occurrence_preview.dart'
     as _i9hybq8z;
 import 'package:serverpod_calendar_client/src/protocol/calendar_task_occurrence_progress_request.dart'
@@ -1713,6 +1721,32 @@ class EndpointCalendarInvitation extends _isc.EndpointRef {
     'sendRecurringOccurrenceResponse',
     {'request': request},
   );
+
+  _ida.Future<_ii8hij7y.CalendarInvitationSuffixResponsePreview>
+  occurrenceSuffixResponse(
+    _isc.UuidValue id,
+    _i71qtqle.CalendarEventTiming firstOriginal,
+    _i71qtqle.CalendarEventTiming lastOriginal,
+  ) => caller
+      .callServerEndpoint<_ii8hij7y.CalendarInvitationSuffixResponsePreview>(
+        'serverpod_calendar.calendarInvitation',
+        'occurrenceSuffixResponse',
+        {
+          'id': id,
+          'firstOriginal': firstOriginal,
+          'lastOriginal': lastOriginal,
+        },
+      );
+
+  _ida.Future<_igt6qall.CalendarInvitationSuffixResponseReceipt>
+  sendOccurrenceSuffixResponse(
+    _iebkvwb8.CalendarInvitationSuffixResponseRequest request,
+  ) => caller
+      .callServerEndpoint<_igt6qall.CalendarInvitationSuffixResponseReceipt>(
+        'serverpod_calendar.calendarInvitation',
+        'sendOccurrenceSuffixResponse',
+        {'request': request},
+      );
 }
 
 /// {@category Endpoint}
@@ -1721,6 +1755,22 @@ class EndpointCalendarTask extends _isc.EndpointRef {
 
   @override
   String get name => 'serverpod_calendar.calendarTask';
+
+  _ida.Future<_igkgk3pi.CalendarTaskReceipt?> cancelFuture(
+    _i1gz8f3n.CalendarTaskOccurrenceCutoffRequest request,
+  ) => caller.callServerEndpoint<_igkgk3pi.CalendarTaskReceipt?>(
+    'serverpod_calendar.calendarTask',
+    'cancelFuture',
+    {'request': request},
+  );
+
+  _ida.Future<_igkgk3pi.CalendarTaskReceipt?> restoreFuture(
+    _i1gz8f3n.CalendarTaskOccurrenceCutoffRequest request,
+  ) => caller.callServerEndpoint<_igkgk3pi.CalendarTaskReceipt?>(
+    'serverpod_calendar.calendarTask',
+    'restoreFuture',
+    {'request': request},
+  );
 
   _ida.Future<_igkgk3pi.CalendarTaskReceipt?> updateTextMetadata(
     _iv697v9l.CalendarTaskTextMetadataRequest request,

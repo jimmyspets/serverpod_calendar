@@ -42,7 +42,8 @@ final class _Probe {
 }
 
 /// Two real independent Serverpod worker processes share only synthetic storage.
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  final taskCutoff = args.contains('--task-cutoff');
   final root = Directory.current.absolute.path;
   final probes = <_Probe>[];
   Map<String, dynamic>? fixture;
@@ -56,13 +57,20 @@ Future<void> main() async {
         'test/support/alarm_work_probe.dart',
         '$root/.local/alarm-worker-$name.command.json',
         name,
+        if (taskCutoff) '--task-cutoff',
       ],
       workingDirectory:
           '$root/example/calendar_example/calendar_example_server',
       environment: {
-        'SERVERPOD_API_SERVER_PORT': name == 'a' ? '18380' : '18480',
-        'SERVERPOD_INSIGHTS_SERVER_PORT': name == 'a' ? '18381' : '18481',
-        'SERVERPOD_WEB_SERVER_PORT': name == 'a' ? '18382' : '18482',
+        'SERVERPOD_API_SERVER_PORT': taskCutoff
+            ? (name == 'a' ? '20380' : '20480')
+            : (name == 'a' ? '18380' : '18480'),
+        'SERVERPOD_INSIGHTS_SERVER_PORT': taskCutoff
+            ? (name == 'a' ? '20381' : '20481')
+            : (name == 'a' ? '18381' : '18481'),
+        'SERVERPOD_WEB_SERVER_PORT': taskCutoff
+            ? (name == 'a' ? '20382' : '20482')
+            : (name == 'a' ? '18382' : '18482'),
       },
     );
     final log = File('$root/.local/alarm-worker-$name.err.log').openWrite();
@@ -110,6 +118,45 @@ Future<void> main() async {
       throw StateError('Committed ownership was not visible across processes');
     }
     await both[winner].stop(); // Actual process loss, not a rewritten lease.
+    if (taskCutoff) {
+      final masked = (await both[survivor].command({
+        'command': 'task-cutoff',
+        'fixture': fixture,
+      })) as Map;
+      final newClaims =
+          (await both[survivor].command({'command': 'claim'})) as List;
+      if (masked['saved'] != true ||
+          masked['generation'] != 2 ||
+          masked['dirty'] != true ||
+          masked['state'] != 'suppressed' ||
+          newClaims.length != 1 ||
+          (newClaims.single as Map)['generation'] != 2 ||
+          await both[survivor].command({'command': 'validate', 'lease': old}) !=
+              false) {
+        throw StateError('Task cutoff failed to fence the lost alarm worker');
+      }
+      final restored = (await both[survivor].command({
+        'command': 'task-cutoff',
+        'fixture': fixture,
+        'restore': true,
+      })) as Map;
+      if (restored['saved'] != true ||
+          restored['generation'] != 3 ||
+          restored['state'] != 'suppressed' ||
+          await both[survivor].command({
+                'command': 'validate',
+                'lease': newClaims.single,
+              }) !=
+              false) {
+        throw StateError('Task restoration resurrected an old firing or lease');
+      }
+      await both[survivor].command({'command': 'cleanup', 'fixture': fixture});
+      fixture = null;
+      stdout.writeln(
+        'PASS: native task cutoff fenced a lost plan holder and restoration preserved obsolete firing suppression.',
+      );
+      return;
+    }
     await Future<void>.delayed(const Duration(seconds: 6));
     final recovered =
         (await both[survivor].command({'command': 'claim'})) as List;

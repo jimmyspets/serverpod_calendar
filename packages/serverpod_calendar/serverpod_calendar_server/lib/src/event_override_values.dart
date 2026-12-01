@@ -8,7 +8,13 @@ bool eventFutureCancelled(
   CalendarEventTiming original,
 ) {
   final cutoff = overrides?.cancelledFrom;
-  if (cutoff == null) return false;
+  return cutoff != null && originalAtOrAfter(cutoff, original);
+}
+
+bool originalAtOrAfter(
+  CalendarEventTiming cutoff,
+  CalendarEventTiming original,
+) {
   _profile(cutoff, original, anchor: true);
   return _anchorKey(original).compareTo(_anchorKey(cutoff)) >= 0;
 }

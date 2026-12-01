@@ -363,6 +363,18 @@ extension CalendarRecurringResponseOperations on CalendarService {
       CalendarAuthorizationPhase.read,
       work: work,
     );
+    result.addAll(
+      await _suffixActivity(
+        actor,
+        recipient,
+        s.master,
+        original,
+        tx,
+        work,
+        ordinary: true,
+      ),
+    );
+    result.sort((a, b) => b.stamp.compareTo(a.stamp));
     return List.unmodifiable(result);
   }
 

@@ -30,6 +30,12 @@ Future<void> runRecurringOccurrenceResponseJourney(
     2,
     false,
   );
+  final suffixSource = await client.invitationDemo.simulateRecurring(
+    const cal.Uuid().v4obj(),
+    const cal.Uuid().v4obj(),
+    0,
+    'Finite suffix response',
+  );
   final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
   Future<void> loaded() async {
     for (var i = 0; i < 150; i++) {
@@ -169,8 +175,58 @@ Future<void> runRecurringOccurrenceResponseJourney(
     );
     expect(restored.response.appliesToCurrentSource, isFalse);
     expect(await api.link(source.entryId), isNull);
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => InvitationBundleOccurrenceResponseScreen(
+          client: client,
+          id: suffixSource.entryId,
+          suffix: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await loaded();
+    await tester.enterText(
+      find.byKey(const Key('bundle-occurrence-date')),
+      '2030-01-03',
+    );
+    await tester.enterText(
+      find.byKey(const Key('suffix-response-last-date')),
+      '2030-01-05',
+    );
+    await tap(find.byKey(const Key('bundle-occurrence-check')));
+    expect(find.byKey(const Key('bundle-occurrence-error')), findsNothing);
+    expect(find.byKey(const Key('suffix-response-target-0')), findsOneWidget);
+    expect(find.byKey(const Key('suffix-response-target-1')), findsOneWidget);
+    await tap(find.byKey(const Key('suffix-response-tentative')));
+    expect(
+      find.text('This sends one reply for the 2 listed occurrences.'),
+      findsOneWidget,
+    );
+    await tap(find.byKey(const Key('suffix-response-confirm')));
+    expect(find.byKey(const Key('bundle-occurrence-error')), findsNothing);
+    expect(find.byKey(const Key('suffix-response-queued')), findsOneWidget);
+    final suffixOriginal = cal.CalendarEventTiming(
+      kind: cal.CalendarEventTimeKind.utc,
+      start: cal.CalendarEventCivil(year: 2030, month: 1, day: 5, hour: 9),
+    );
+    expect(
+      (await api.recurringOccurrenceResponse(
+        suffixSource.entryId,
+        suffixOriginal,
+      )).response.choice,
+      cal.CalendarInvitationResponseChoice.tentative,
+    );
+    expect((await api.response(suffixSource.entryId)).revision, 0);
+    navigator.pop();
+    await tester.pumpAndSettle();
   } finally {
-    for (final entry in [source.entryId, range.entryId, own.entryId]) {
+    for (final entry in [
+      source.entryId,
+      range.entryId,
+      own.entryId,
+      suffixSource.entryId,
+    ]) {
       final current = await api.getInvitation(entry);
       if (current.dismissedAt == null) {
         await api.dismiss(current.id, current.revision);

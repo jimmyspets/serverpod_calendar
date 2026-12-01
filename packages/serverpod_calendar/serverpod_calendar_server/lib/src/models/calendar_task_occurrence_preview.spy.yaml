@@ -4,4 +4,5 @@ fields:
   taskId: UuidValue
   revision: int
   disclosedGroups: List<CalendarTaskFieldGroup>
+  cancelledFrom: CalendarEventTiming?
   occurrences: List<CalendarTaskOccurrence>

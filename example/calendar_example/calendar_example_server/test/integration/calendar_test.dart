@@ -4019,6 +4019,308 @@ void main() {
         failure(CalendarFailureCode.validation),
       );
     });
+    test('task future cutoff masks moved originals and restoration retains progress and versions', () async {
+      final task = await recurringTask();
+      final initial = await service.previewTaskOccurrences(taskPreview(task));
+      final anchor = initial.occurrences[1].originalStart;
+      final moved = initial.occurrences[2].originalStart;
+      CalendarTaskOccurrenceCutoffRequest cutoff(
+        int revision,
+        CalendarEventTiming original,
+      ) => CalendarTaskOccurrenceCutoffRequest(
+        taskId: task.taskId,
+        expectedRevision: revision,
+        originalStart: original,
+      );
+      await service.changeTaskOccurrenceProgress(
+        occurrenceProgress(
+          task,
+          anchor,
+          1,
+          CalendarTaskProgressAction.complete,
+        ),
+      );
+      await service.changeTaskOccurrenceTiming(
+        CalendarTaskOccurrenceTimingRequest(
+          taskId: task.taskId,
+          expectedRevision: 2,
+          originalStart: moved,
+          replacement: CalendarTaskTiming(
+            kind: CalendarTaskTimeKind.date,
+            start: CalendarEventCivil(year: 2026, month: 3, day: 27),
+            duration: CalendarEventDuration(days: 1),
+          ),
+        ),
+      );
+      final savedRows = (await CalendarTaskOccurrenceRecord.db.find(session))
+          .map((r) => r.toJson())
+          .toList();
+      final before = (await CalendarTaskDataRecord.db.find(session)).single;
+      await service.cancelTaskFuture(cutoff(3, anchor));
+      final view = await service.previewTaskOccurrences(taskPreview(task, 4));
+      expect(view.cancelledFrom, anchor);
+      expect(view.occurrences.map((o) => o.originalStart), [
+        initial.occurrences.first.originalStart,
+      ]);
+      final retained = await service.previewTaskOccurrences(
+        taskPreview(task, 4).copyWith(includeCancelled: true),
+      );
+      expect(retained.occurrences.first.originalStart, moved);
+      expect(retained.occurrences.first.actualStart!.start.day, 27);
+      expect(retained.occurrences.first.cancelledByCutoff, isTrue);
+      expect(
+        retained.occurrences
+            .singleWhere((o) => o.originalStart == anchor)
+            .progress
+            .status,
+        CalendarTaskStatus.completed,
+      );
+      await expectLater(
+        service.changeTaskOccurrenceProgress(
+          occurrenceProgress(
+            task,
+            moved,
+            4,
+            CalendarTaskProgressAction.complete,
+          ),
+        ),
+        failure(CalendarFailureCode.dependencyConflict),
+      );
+      final history = await service.taskOccurrenceHistory(
+        taskHistory(task, anchor, 4),
+      );
+      expect(
+        history.entries.single.action,
+        CalendarTaskProgressAction.complete,
+      );
+      await expectLater(
+        service.restoreTaskFuture(cutoff(4, moved)),
+        failure(CalendarFailureCode.dependencyConflict),
+      );
+      await service.cancelTaskFuture(cutoff(4, moved));
+      final repeated = (await CalendarTaskDataRecord.db.find(session)).single;
+      expect(
+        repeated.protocolVersion.sequence,
+        (before.protocolVersion.sequence ?? 0) + 1,
+      );
+      expect(repeated.cancelledFrom, anchor);
+      await service.restoreTaskFuture(cutoff(5, anchor));
+      final after = (await CalendarTaskDataRecord.db.find(session)).single;
+      expect(
+        after.protocolVersion.sequence,
+        (before.protocolVersion.sequence ?? 0) + 2,
+      );
+      expect(after.cancelledFrom, isNull);
+      expect(
+        (await CalendarTaskOccurrenceRecord.db.find(session))
+            .map((r) => r.toJson()),
+        unorderedEquals(savedRows),
+      );
+      expect(
+        (await service.previewTaskOccurrences(taskPreview(task, 6)))
+            .occurrences,
+        hasLength(initial.occurrences.length),
+      );
+    });
+
+    test('task cutoff requires its independent permission and protects export and the anchor', () async {
+      final task = await recurringTask();
+      final anchor = (await service.previewTaskOccurrences(taskPreview(task)))
+          .occurrences[1]
+          .originalStart;
+      final request = CalendarTaskOccurrenceCutoffRequest(
+        taskId: task.taskId,
+        expectedRevision: 1,
+        originalStart: anchor,
+      );
+      policy.denied.add(CalendarPermission.cancelTaskFuture);
+      await expectLater(
+        service.cancelTaskFuture(request),
+        failure(CalendarFailureCode.accessDenied),
+      );
+      policy.denied.clear();
+      policy.denyFinal = true;
+      await expectLater(
+        service.cancelTaskFuture(request),
+        failure(CalendarFailureCode.accessDenied),
+      );
+      policy.denyFinal = false;
+      expect((await taskRead(task.taskId)).revision, 1);
+      await service.cancelTaskFuture(request);
+      final saved = await taskRead(task.taskId);
+      await expectLater(
+        service.cancelTaskFuture(request),
+        failure(CalendarFailureCode.staleRevision),
+      );
+      await expectLater(
+        service.updateTask(
+          CalendarTaskUpdateRequest(
+            taskId: task.taskId,
+            expectedRevision: 2,
+            content: CalendarTaskContent(
+              timing: saved.timing!,
+              recurrence: saved.recurrence!.copyWith(exclusions: [anchor]),
+            ),
+          ),
+        ),
+        failure(CalendarFailureCode.validation),
+      );
+      await expectLater(
+        service.exportTasks(
+          CalendarTaskExportRequest(
+            calendarId: saved.calendarId,
+            expectedRevision: 1,
+            selection: [
+              CalendarTaskExportSelection(
+                taskId: task.taskId,
+                expectedRevision: 2,
+              ),
+            ],
+          ),
+        ),
+        failure(CalendarFailureCode.dependencyConflict),
+      );
+      expect((await taskRead(task.taskId)).revision, 2);
+    });
+
+    test(
+      'task cutoff fences pending relative plans and preserves absolute alarms',
+      () async {
+        final task = await recurringTask(), now = DateTime.utc(2026, 3, 28);
+        final anchor = (await service.previewTaskOccurrences(taskPreview(task)))
+            .occurrences[1]
+            .originalStart;
+        final date = (await taskRead(task.taskId)).calendarId;
+        Future<(UuidValue, UuidValue, UuidValue)> seed(bool relative) async {
+          final alarm = await CalendarAlarmRecord.db.insertRow(
+            session,
+            CalendarAlarmRecord(
+              scopeKey: 'test:alice',
+              calendarId: date,
+              parentKind: CalendarAlarmParentKind.task,
+              parentId: task.taskId,
+              recipientNamespace: 'demo',
+              recipientKey: 'alice',
+              revision: 1,
+              armed: true,
+              definition: relative
+                  ? CalendarAlarmDefinition(
+                      relativeDuration: CalendarAlarmDuration(
+                        sign: -1,
+                        minutes: 5,
+                      ),
+                      anchor: CalendarAlarmAnchor.start,
+                      dateZoneId: 'Europe/Stockholm',
+                    )
+                  : CalendarAlarmDefinition(absoluteUtc: now),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+          final plan = await CalendarAlarmPlanRecord.db.insertRow(
+            session,
+            CalendarAlarmPlanRecord(
+              alarmId: alarm.id!,
+              scopeKey: 'test:alice',
+              generation: 1,
+              dirty: false,
+              status: CalendarAlarmPlanStatus.ready,
+              nextScanAt: now,
+              leaseOwner: const Uuid().v4obj(),
+              leaseUntil: now.add(const Duration(days: 1)),
+              leaseFence: 7,
+            ),
+          );
+          final firing = await CalendarAlarmFiringRecord.db.insertRow(
+            session,
+            CalendarAlarmFiringRecord(
+              alarmId: alarm.id!,
+              generation: 1,
+              originalKey: relative ? taskOriginalKey(anchor) : 'item',
+              kind: CalendarAlarmFiringKind.automatic,
+              repeatOrdinal: 0,
+              dueAt: now,
+              expiresAt: now.add(const Duration(days: 1)),
+              nextAttemptAt: now,
+              leaseOwner: const Uuid().v4obj(),
+              leaseUntil: now.add(const Duration(days: 1)),
+              leaseFence: 11,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+          return (alarm.id!, plan.id!, firing.id!);
+        }
+
+        final (relative, relativePlan, relativeFiring) = await seed(true);
+        final (absolute, absolutePlan, absoluteFiring) = await seed(false);
+        final request = CalendarTaskOccurrenceCutoffRequest(
+          taskId: task.taskId,
+          expectedRevision: 1,
+          originalStart: anchor,
+        );
+        await service.cancelTaskFuture(request);
+        final plan = (await CalendarAlarmPlanRecord.db.findById(
+          session,
+          relativePlan,
+        ))!;
+        final firing = (await CalendarAlarmFiringRecord.db.findById(
+          session,
+          relativeFiring,
+        ))!;
+        expect(
+          (await CalendarAlarmRecord.db.findById(
+            session,
+            relative,
+          ))!.generation,
+          2,
+        );
+        expect(plan.generation, 2);
+        expect(plan.dirty, isTrue);
+        expect(plan.leaseOwner, isNull);
+        expect(plan.leaseFence, 8);
+        expect(firing.state, CalendarAlarmFiringState.suppressed);
+        expect(firing.leaseOwner, isNull);
+        expect(firing.leaseFence, 12);
+        expect(
+          (await CalendarAlarmRecord.db.findById(
+            session,
+            absolute,
+          ))!.generation,
+          1,
+        );
+        expect(
+          (await CalendarAlarmPlanRecord.db.findById(
+            session,
+            absolutePlan,
+          ))!.generation,
+          1,
+        );
+        expect(
+          (await CalendarAlarmFiringRecord.db.findById(
+            session,
+            absoluteFiring,
+          ))!.state,
+          CalendarAlarmFiringState.pending,
+        );
+        await service.restoreTaskFuture(request.copyWith(expectedRevision: 2));
+        expect(
+          (await CalendarAlarmRecord.db.findById(
+            session,
+            relative,
+          ))!.generation,
+          3,
+        );
+        expect(
+          (await CalendarAlarmFiringRecord.db.findById(
+            session,
+            relativeFiring,
+          ))!.state,
+          CalendarAlarmFiringState.suppressed,
+        );
+      },
+    );
+
     test('recurring task rule changes preserve exact recorded originals and reject exclusion or recurrence removal', () async {
       final t = await recurringTask(),
           original = (await service.previewTaskOccurrences(taskPreview(t)))

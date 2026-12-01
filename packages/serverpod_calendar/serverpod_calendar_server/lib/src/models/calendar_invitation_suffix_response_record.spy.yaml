@@ -1,0 +1,39 @@
+class: CalendarInvitationSuffixResponseRecord
+serverOnly: true
+table: calendar_inv_suffix_response
+fields:
+  id: UuidValue?, defaultPersist=random
+  scopeKey: String
+  recipientKey: String
+  entryId: UuidValue, relation(parent=serverpod_calendar_invitation)
+  sourceId: UuidValue, relation(parent=serverpod_calendar_invitation_source)
+  evidenceId: UuidValue?, relation(parent=calendar_inv_response_selection_evidence)
+  commandId: UuidValue
+  criteriaDigest: String
+  request: CalendarInvitationSuffixResponseRequest
+  receipt: CalendarInvitationSuffixResponseReceipt
+  recipientAddress: String
+  organizerAddress: String
+  authorityRef: String
+  routeRef: String
+  payload: String
+  payloadDigest: String
+  byteCount: int
+  state: CalendarInvitationResponseDeliveryState, default=queued
+  attemptCount: int, default=0
+  expiresAt: DateTime
+  nextAttemptAt: DateTime
+  leaseOwner: UuidValue?
+  leaseToken: UuidValue?
+  leaseFence: int, default=0
+  leaseUntil: DateTime?
+  terminalAt: DateTime?
+  resultCode: String?
+indexes:
+  cal_inv_suffix_response_command:
+    fields: scopeKey, recipientKey, commandId
+    unique: true
+  cal_inv_suffix_response_due:
+    fields: terminalAt, nextAttemptAt, leaseUntil
+  cal_inv_suffix_response_scope:
+    fields: scopeKey, recipientKey, entryId

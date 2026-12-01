@@ -12,3 +12,4 @@ fields:
   dueDate: CalendarEventCivil?
   dueUtc: DateTime?
   progress: CalendarTaskProgress
+  cancelledByCutoff: bool, default=false

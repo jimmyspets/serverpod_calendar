@@ -26,7 +26,9 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
       limit: 1001,
       transaction: tx,
     );
-    if (rows.length > 1000) throw _failure(CalendarFailureCode.limitExceeded);
+    if (rows.length > _taskOccurrenceCapacity(task)) {
+      throw _failure(CalendarFailureCode.limitExceeded);
+    }
     for (final row in rows) {
       try {
         if (row.originalKey != taskOriginalKey(row.originalStart)) {
@@ -77,6 +79,7 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
     try {
       requireTaskOriginals(task.data.content, [
         for (final r in rows) r.originalStart,
+        ?task.data.cancelledFrom,
       ]);
     } on RecurrenceLimitException {
       throw _failure(CalendarFailureCode.limitExceeded);
@@ -200,28 +203,35 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
           CalendarTaskFieldGroup.progress,
           ...contentGroups,
         ],
+        cancelledFrom: task.data.cancelledFrom,
         occurrences: [
           for (final o in values)
-            o.copyWith(
-              content: contentGroups.isEmpty
-                  ? null
-                  : taskDisclosedOccurrenceContent(
-                      taskEffectiveOccurrenceContent(
-                        task.data.content,
-                        ownContent[taskOriginalKey(o.originalStart)],
+            if (query.includeCancelled ||
+                !_taskMasked(task.data.cancelledFrom, o.originalStart))
+              o.copyWith(
+                cancelledByCutoff: _taskMasked(
+                  task.data.cancelledFrom,
+                  o.originalStart,
+                ),
+                content: contentGroups.isEmpty
+                    ? null
+                    : taskDisclosedOccurrenceContent(
+                        taskEffectiveOccurrenceContent(
+                          task.data.content,
+                          ownContent[taskOriginalKey(o.originalStart)],
+                        ),
+                        contentGroups,
                       ),
-                      contentGroups,
-                    ),
-              contentOverrides: contentGroups.isEmpty
-                  ? null
-                  : taskDisclosedOccurrenceContent(
-                      ownContent[taskOriginalKey(o.originalStart)],
-                      contentGroups,
-                    ),
-              progress:
-                  records[taskOriginalKey(o.originalStart)] ??
-                  task.data.progress,
-            ),
+                contentOverrides: contentGroups.isEmpty
+                    ? null
+                    : taskDisclosedOccurrenceContent(
+                        ownContent[taskOriginalKey(o.originalStart)],
+                        contentGroups,
+                      ),
+                progress:
+                    records[taskOriginalKey(o.originalStart)] ??
+                    task.data.progress,
+              ),
         ],
       );
       await _verifyContext(c);
@@ -325,7 +335,9 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
       final changed =
           (input.thisAndFuture ? row?.futureTiming : row?.replacementTiming) !=
           replacement;
-      if (changed && row == null && rows.length >= 1000) {
+      if (changed &&
+          row == null &&
+          rows.length >= _taskOccurrenceCapacity(task)) {
         throw _failure(CalendarFailureCode.limitExceeded);
       }
       final now = await _revisionTime(tx, previous: task.data.updatedAt);
@@ -481,6 +493,9 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
       _taskValue(
         () => requireTaskOriginal(task.data.content, input.originalStart),
       );
+      if (_taskMasked(task.data.cancelledFrom, input.originalStart)) {
+        throw _failure(CalendarFailureCode.dependencyConflict);
+      }
       final now = await _revisionTime(tx, previous: task.data.updatedAt);
       final after = _taskValue(
         () => changeTaskProgressValue(
@@ -495,7 +510,9 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
         ),
       );
       final changed = jsonEncode(before.toJson()) != jsonEncode(after.toJson());
-      if (changed && row == null && rows.length >= 1000) {
+      if (changed &&
+          row == null &&
+          rows.length >= _taskOccurrenceCapacity(task)) {
         throw _failure(CalendarFailureCode.limitExceeded);
       }
       final version = changed
