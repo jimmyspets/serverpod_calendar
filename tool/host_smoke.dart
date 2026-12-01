@@ -323,6 +323,68 @@ Future<void> main(List<String> args) async {
         Uri.parse(flutterPackage['rootUri'] as String),
       ).parent.parent.path;
       final flutter = '$flutterRoot/bin/cache/flutter_tools.snapshot';
+      const connectedTarget = 'integration_test/connected_smoke_test.dart';
+      const invitationTarget = 'integration_test/invitation_smoke_test.dart';
+      final browserTarget = args.contains('--incoming-publications')
+          ? 'integration_test/incoming_publications_smoke_test.dart'
+          : args.contains('--information')
+          ? 'integration_test/information_publication_smoke_test.dart'
+          : args.contains('--subject-freebusy')
+          ? 'integration_test/subject_free_busy_export_smoke_test.dart'
+          : args.contains('--freebusy')
+          ? 'integration_test/free_busy_exchange_smoke_test.dart'
+          : args.contains('--recurring-responses')
+          ? 'integration_test/recurring_occurrence_response_smoke_test.dart'
+          : args.contains('--bundle-occurrence-responses')
+          ? 'integration_test/bundle_occurrence_response_smoke_test.dart'
+          : args.contains('--bundle-responses')
+          ? 'integration_test/bundle_response_smoke_test.dart'
+          : args.contains('--bundles')
+          ? 'integration_test/bundle_update_smoke_test.dart'
+          : args.contains('--native-future')
+          ? 'integration_test/native_future_smoke_test.dart'
+          : args.contains('--occurrences')
+          ? 'integration_test/occurrence_query_smoke_test.dart'
+          : args.contains('--range-applications')
+          ? 'integration_test/range_invitation_application_smoke_test.dart'
+          : args.contains('--ranges')
+          ? 'integration_test/range_invitation_smoke_test.dart'
+          : args.contains('--instance-responses')
+          ? 'integration_test/instance_invitation_response_smoke_test.dart'
+          : args.contains('--occurrence-applications')
+          ? 'integration_test/instance_invitation_application_smoke_test.dart'
+          : args.contains('--invitations') ||
+                args.contains('--instance-invitation') ||
+                args.contains('--attendee-refresh') ||
+                args.contains('--known-add')
+          ? invitationTarget
+          : args.contains('--categories')
+          ? 'integration_test/item_category_search_smoke_test.dart'
+          : args.contains('--text-metadata')
+          ? 'integration_test/item_text_metadata_smoke_test.dart'
+          : args.contains('--descriptive')
+          ? 'integration_test/event_descriptive_smoke_test.dart'
+          : args.contains('--replies')
+          ? 'integration_test/attendee_replies_smoke_test.dart'
+          : args.contains('--scheduling') ||
+                args.contains('--refresh') ||
+                args.contains('--counter') ||
+                args.contains('--attendee-counter') ||
+                args.contains('--organizer-add') ||
+                args.contains('--instance-counter') ||
+                args.contains('--accept-instance-counter') ||
+                args.contains('--instance-refresh') ||
+                args.contains('--recurring-refresh')
+          ? 'integration_test/scheduling_smoke_test.dart'
+          : args.contains('--feeds')
+          ? 'integration_test/feed_smoke_test.dart'
+          : args.contains('--event-content')
+          ? 'integration_test/event_content_smoke_test.dart'
+          : args.contains('--task-replacement')
+          ? 'integration_test/task_replace_smoke_test.dart'
+          : args.contains('--event-replacement')
+          ? 'integration_test/event_replace_smoke_test.dart'
+          : connectedTarget;
       final result = await Process.start(Platform.resolvedExecutable, [
         flutter,
         'drive',
@@ -330,66 +392,7 @@ Future<void> main(List<String> args) async {
         '-d',
         'web-server',
         '--driver=test_driver/integration_test.dart',
-        args.contains('--incoming-publications')
-            ? '--target=integration_test/incoming_publications_smoke_test.dart'
-            : args.contains('--information')
-            ? '--target=integration_test/information_publication_smoke_test.dart'
-            : args.contains('--subject-freebusy')
-            ? '--target=integration_test/subject_free_busy_export_smoke_test.dart'
-            : args.contains('--freebusy')
-            ? '--target=integration_test/free_busy_exchange_smoke_test.dart'
-            : args.contains('--recurring-responses')
-            ? '--target=integration_test/recurring_occurrence_response_smoke_test.dart'
-            : args.contains('--bundle-occurrence-responses')
-            ? '--target=integration_test/bundle_occurrence_response_smoke_test.dart'
-            : args.contains('--bundle-responses')
-            ? '--target=integration_test/bundle_response_smoke_test.dart'
-            : args.contains('--bundles')
-            ? '--target=integration_test/bundle_update_smoke_test.dart'
-            : args.contains('--native-future')
-            ? '--target=integration_test/native_future_smoke_test.dart'
-            : args.contains('--occurrences')
-            ? '--target=integration_test/occurrence_query_smoke_test.dart'
-            : args.contains('--range-applications')
-            ? '--target=integration_test/range_invitation_application_smoke_test.dart'
-            : args.contains('--ranges')
-            ? '--target=integration_test/range_invitation_smoke_test.dart'
-            : args.contains('--instance-responses')
-            ? '--target=integration_test/instance_invitation_response_smoke_test.dart'
-            : args.contains('--occurrence-applications')
-            ? '--target=integration_test/instance_invitation_application_smoke_test.dart'
-            : args.contains('--invitations') ||
-                  args.contains('--instance-invitation') ||
-                  args.contains('--attendee-refresh') ||
-                  args.contains('--known-add')
-            ? '--target=integration_test/invitation_smoke_test.dart'
-            : args.contains('--categories')
-            ? '--target=integration_test/item_category_search_smoke_test.dart'
-            : args.contains('--text-metadata')
-            ? '--target=integration_test/item_text_metadata_smoke_test.dart'
-            : args.contains('--descriptive')
-            ? '--target=integration_test/event_descriptive_smoke_test.dart'
-            : args.contains('--replies')
-            ? '--target=integration_test/attendee_replies_smoke_test.dart'
-            : args.contains('--scheduling') ||
-                  args.contains('--refresh') ||
-                  args.contains('--counter') ||
-                  args.contains('--attendee-counter') ||
-                  args.contains('--organizer-add') ||
-                  args.contains('--instance-counter') ||
-                  args.contains('--accept-instance-counter') ||
-                  args.contains('--instance-refresh') ||
-                  args.contains('--recurring-refresh')
-            ? '--target=integration_test/scheduling_smoke_test.dart'
-            : args.contains('--feeds')
-            ? '--target=integration_test/feed_smoke_test.dart'
-            : args.contains('--event-content')
-            ? '--target=integration_test/event_content_smoke_test.dart'
-            : args.contains('--task-replacement')
-            ? '--target=integration_test/task_replace_smoke_test.dart'
-            : args.contains('--event-replacement')
-            ? '--target=integration_test/event_replace_smoke_test.dart'
-            : '--target=integration_test/connected_smoke_test.dart',
+        '--target=$browserTarget',
         '--driver-port=$driverPort',
         '--web-port=${apiPort + 200}',
         '--web-hostname=localhost',
@@ -433,52 +436,26 @@ Future<void> main(List<String> args) async {
       );
       final output = result.stdout.transform(utf8.decoder).listen(stdout.write);
       final error = result.stderr.transform(utf8.decoder).listen(stderr.write);
-      final focused =
-          args.contains('--incoming-publications') ||
-          args.contains('--information') ||
-          args.contains('--subject-freebusy') ||
-          args.contains('--freebusy') ||
-          args.contains('--recurring-responses') ||
-          args.contains('--bundle-occurrence-responses') ||
-          args.contains('--bundle-responses') ||
-          args.contains('--bundles') ||
-          args.contains('--native-future') ||
-          args.contains('--range-applications') ||
-          args.contains('--ranges') ||
-          args.contains('--instance-responses') ||
-          args.contains('--occurrence-applications') ||
-          args.contains('--occurrences') ||
-          args.contains('--invitations') ||
-          args.contains('--instance-invitation') ||
-          args.contains('--attendee-refresh') ||
-          args.contains('--known-add') ||
-          args.contains('--categories') ||
-          args.contains('--text-metadata') ||
-          args.contains('--descriptive') ||
-          args.contains('--replies') ||
-          args.contains('--scheduling') ||
-          args.contains('--refresh') ||
-          args.contains('--counter') ||
-          args.contains('--attendee-counter') ||
-          args.contains('--organizer-add') ||
-          args.contains('--instance-counter') ||
-          args.contains('--accept-instance-counter') ||
-          args.contains('--instance-refresh') ||
-          args.contains('--recurring-refresh') ||
-          args.contains('--feeds') ||
-          args.contains('--task-replacement') ||
-          args.contains('--event-replacement') ||
-          args.contains('--event-content');
-      // The full journey includes all delivered features, occurrence source
-      // application and process shutdown. Its aggregate budget grows with the
-      // sequence; focused suites and per-action waits remain short.
-      // The 10-minute full budget expired during active invitation progress after
-      // adding combined source-history checks. Keep focused/per-action bounds.
+      final invitationSubset = args.any(
+        {'--attendee-refresh', '--instance-invitation', '--known-add'}.contains,
+      );
+      // The umbrella invitation target runs every invitation journey. Keep
+      // its aggregate budget separate from individual focused targets.
+      final browserBudget = Duration(
+        minutes: switch (browserTarget) {
+          connectedTarget => 15,
+          invitationTarget when !invitationSubset => 8,
+          _ => 4,
+        },
+      );
       final browserCode = await result.exitCode.timeout(
-        Duration(minutes: focused ? 4 : 15),
+        browserBudget,
         onTimeout: () {
           unawaited(stop(result));
-          throw TimeoutException('Flutter browser smoke timed out.');
+          throw TimeoutException(
+            'Flutter browser smoke timed out for $browserTarget.',
+            browserBudget,
+          );
         },
       );
       await output.cancel();

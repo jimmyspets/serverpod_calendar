@@ -392,7 +392,9 @@ The attendee-refresh-only run also passed with an already populated test
 inbox (`--browser-only --flutter --attendee-refresh`). Both browser runs
 skipped the generated-client and worker-loss phases. The broader
 invitation-only target reached later invitation cases before hitting its
-four-minute limit. These runs did not reproduce the missing refresh screen
+four-minute limit. A repeat with the dedicated eight-minute cap passed all
+invitation browser journeys in 5 minutes 19 seconds against two hosts and
+fresh synthetic storage. These runs did not reproduce the missing refresh screen
 seen during the earlier complete check at `85e80c4`. Full exact-commit
 validation is still required.
 
