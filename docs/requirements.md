@@ -378,6 +378,11 @@ links native recurring task cancellation and restoration to FR-25 and
 reminder invalidation to FR-29. It preserves the original progress and
 history and requires explicit authorization for the saved cutoff.
 
+[Proposed ADR 0205](adr/0205-native-task-future-content.md) extends the
+native recurring-task editing design with explicit per-field future
+rules. The proposal preserves the scoped standalone VTODO profile and
+requires explicit disclosure of effective future content.
+
 ## Selected task occurrence content, 2026-10-23
 
 [ADR 0103](adr/0103-single-task-content-overrides.md) and [the content guide](task-occurrence-content.md) add selected-field set/clear/inherit for summary, description, location and priority. Omitted fields follow the series; explicit source values stay pinned. RANGE content/progress apply only to the anchor while timing propagates. Opt-in preview groups independently protect effective values and override presence. Preserve progress/history and own versions; source baselines advance to v3 for the changed repetition policy, with explicit recreation/reimport of older imports and no development reset. This supersedes earlier blanket task-content rejection/pending and v2 compatibility notes for this later scoped increment. Future content, source reconciliation, feeds/runtime and client evidence remain separate.
