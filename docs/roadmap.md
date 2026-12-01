@@ -384,6 +384,18 @@ The local harness already satisfies scoped parts of NFR-14/NFR-15 for implemente
 
 ## Release evidence
 
+On 2026-12-01, clean checkouts of `c941db7` resolved the pinned lockfile
+and built the Windows example host and Flutter Web release output. The
+connected Flutter browser target passed against two hosts on fresh
+synthetic storage (`dart run tool/host_smoke.dart --browser-only --flutter`).
+The attendee-refresh-only run also passed with an already populated test
+inbox (`--browser-only --flutter --attendee-refresh`). Both browser runs
+skipped the generated-client and worker-loss phases. The broader
+invitation-only target reached later invitation cases before hitting its
+four-minute limit. These runs did not reproduce the missing refresh screen
+seen during the earlier complete check at `85e80c4`. Full exact-commit
+validation is still required.
+
 Local runtime evidence exists for the implemented native slices under [scaffold validation](scaffold-validation.md) and [temporal validation](temporal-core.md). The full release gates below remain open; no full ICS/external-client compatibility or production worker-recovery claim is made.
 
 - [x] Record local SDK pins, executable setup/check instructions and passing scoped unit/database/two-host/Flutter evidence through ADR 0056. This is the current baseline, not complete FR/NFR acceptance.
