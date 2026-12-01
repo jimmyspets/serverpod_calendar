@@ -4019,6 +4019,518 @@ void main() {
         failure(CalendarFailureCode.validation),
       );
     });
+    test('task future content resolves fields, single precedence and removal in original order', () async {
+      final task = await recurringTask();
+      final initial = await service.previewTaskOccurrences(taskPreview(task));
+      final [first, second, third] = initial.occurrences
+          .map((o) => o.originalStart)
+          .toList();
+      Future<void> change(
+        int revision,
+        CalendarEventTiming original,
+        List<CalendarTaskFutureContentChange> changes,
+      ) async {
+        await service.changeTaskFutureContent(
+          CalendarTaskFutureContentRequest(
+            taskId: task.taskId,
+            expectedRevision: revision,
+            originalStart: original,
+            changes: changes,
+          ),
+        );
+      }
+
+      Future<CalendarTaskOccurrencePreview> preview(int revision) =>
+          service.previewTaskOccurrences(
+            taskPreview(task, revision).copyWith(
+              fieldGroups: [
+                CalendarTaskFieldGroup.summary,
+                CalendarTaskFieldGroup.description,
+              ],
+            ),
+          );
+      final early = [
+        CalendarTaskFutureContentChange(
+          field: CalendarTaskContentField.summary,
+          action: CalendarTaskFutureContentAction.setValue,
+          text: 'Future title',
+        ),
+        CalendarTaskFutureContentChange(
+          field: CalendarTaskContentField.description,
+          action: CalendarTaskFutureContentAction.setValue,
+          text: 'Future description',
+        ),
+      ];
+      await change(1, first, early);
+      final private = await service.previewTaskOccurrences(
+        taskPreview(task, 2),
+      );
+      expect(
+        private.occurrences.every(
+          (o) =>
+              o.content == null &&
+              o.futureContentRules == null &&
+              o.futureContentAnchors == null,
+        ),
+        isTrue,
+      );
+      final native = (await CalendarTaskOccurrenceRecord.db.find(session))
+          .single;
+      expect(native.futureContentRules!.nativeOnly, isTrue);
+      expect(native.protocolVersion, isNull);
+      await service.changeTaskOccurrenceTiming(
+        CalendarTaskOccurrenceTimingRequest(
+          taskId: task.taskId,
+          expectedRevision: 2,
+          originalStart: second,
+          replacement: CalendarTaskTiming(
+            kind: CalendarTaskTimeKind.date,
+            start: CalendarEventCivil(year: 2026, month: 3, day: 27),
+            duration: CalendarEventDuration(days: 1),
+          ),
+        ),
+      );
+      expect(
+        (await preview(3)).occurrences.first.content!.summary,
+        'Future title',
+      );
+      await service.changeTaskOccurrenceContent(
+        CalendarTaskOccurrenceContentRequest(
+          taskId: task.taskId,
+          expectedRevision: 3,
+          originalStart: second,
+          changes: [
+            CalendarTaskOccurrenceContentChange(
+              field: CalendarTaskContentField.summary,
+              action: CalendarTaskContentAction.setValue,
+              text: 'Single title',
+            ),
+          ],
+        ),
+      );
+      await change(4, second, [
+        CalendarTaskFutureContentChange(
+          field: CalendarTaskContentField.description,
+          action: CalendarTaskFutureContentAction.clearValue,
+        ),
+      ]);
+      await change(5, third, [
+        CalendarTaskFutureContentChange(
+          field: CalendarTaskContentField.summary,
+          action: CalendarTaskFutureContentAction.followMaster,
+        ),
+      ]);
+      final values = (await preview(6)).occurrences;
+      final moved = values.singleWhere((o) => o.originalStart == second);
+      expect(moved.actualStart!.start.day, 27);
+      expect(moved.content!.summary, 'Single title');
+      expect(moved.content!.description, '');
+      expect(moved.futureContentAnchors!.single.originalStart, second);
+      final later = values.singleWhere((o) => o.originalStart == third);
+      expect(later.content!.summary, isNull);
+      expect(later.content!.description, '');
+      expect(
+        later.futureContentAnchors!
+            .where((a) => a.followsMaster)
+            .single
+            .originalStart,
+        third,
+      );
+      expect(later.futureContentRules, isNull);
+      final saved = await taskRead(task.taskId);
+      await service.updateTask(
+        CalendarTaskUpdateRequest(
+          taskId: task.taskId,
+          expectedRevision: 6,
+          content: CalendarTaskContent(
+            summary: 'Changed master',
+            timing: saved.timing!,
+            recurrence: saved.recurrence,
+          ),
+        ),
+      );
+      final limited = await service.previewTaskOccurrences(
+        taskPreview(
+          task,
+          7,
+        ).copyWith(fieldGroups: [CalendarTaskFieldGroup.summary]),
+      );
+      final following = limited.occurrences.singleWhere(
+        (o) => o.originalStart == third,
+      );
+      expect(following.content!.summary, 'Changed master');
+      expect(following.content!.description, isNull);
+      expect(
+        following.futureContentAnchors!.single.field,
+        CalendarTaskContentField.summary,
+      );
+      await change(7, third, [
+        CalendarTaskFutureContentChange(
+          field: CalendarTaskContentField.summary,
+          action: CalendarTaskFutureContentAction.removeRule,
+        ),
+      ]);
+      final revealed = (await preview(8)).occurrences
+          .singleWhere((o) => o.originalStart == third);
+      expect(revealed.content!.summary, 'Future title');
+      expect(await CalendarTaskOccurrenceRecord.db.count(session), 2);
+      expect(await CalendarTaskHistoryRecord.db.count(session), 0);
+    });
+
+    test(
+      'task future content retains exact named-zone anchors across DST',
+      () async {
+        final parent = (await service.create(createInput()))!.calendarId;
+        final task = (await service.createTask(
+          CalendarTaskCreateRequest(
+            calendarId: parent,
+            content: CalendarTaskContent(
+              summary: 'Master',
+              timing: CalendarTaskTiming(
+                kind: CalendarTaskTimeKind.zoned,
+                zoneId: 'Europe/Stockholm',
+                start: CalendarEventCivil(
+                  year: 2026,
+                  month: 3,
+                  day: 28,
+                  hour: 9,
+                ),
+              ),
+              recurrence: CalendarEventRecurrence(
+                rule: daily(),
+                inclusions: [],
+                exclusions: [],
+              ),
+            ),
+            assignees: [],
+          ),
+        ))!;
+        final query = CalendarTaskOccurrenceQuery(
+          taskId: task.taskId,
+          expectedRevision: 1,
+          fromUtc: DateTime.utc(2026, 3, 28),
+          untilUtc: DateTime.utc(2026, 4, 1),
+          fieldGroups: [CalendarTaskFieldGroup.summary],
+        );
+        final before = (await service.previewTaskOccurrences(query))
+            .occurrences;
+        expect(before.first.startUtc, DateTime.utc(2026, 3, 28, 8));
+        final anchor = before[1].originalStart;
+        await service.changeTaskFutureContent(
+          CalendarTaskFutureContentRequest(
+            taskId: task.taskId,
+            expectedRevision: 1,
+            originalStart: anchor,
+            changes: [
+              CalendarTaskFutureContentChange(
+                field: CalendarTaskContentField.summary,
+                action: CalendarTaskFutureContentAction.setValue,
+                text: 'After transition',
+              ),
+            ],
+          ),
+        );
+        final after = (await service.previewTaskOccurrences(
+          query.copyWith(expectedRevision: 2),
+        )).occurrences;
+        expect(after[1].startUtc, DateTime.utc(2026, 3, 29, 7));
+        expect(after.first.content!.summary, 'Master');
+        expect(
+          after.skip(1).map((o) => o.content?.summary),
+          everyElement('After transition'),
+        );
+        expect(after.last.futureContentAnchors!.single.originalStart, anchor);
+      },
+    );
+
+    test('task future content checks authorization, protects interchange and allows masked removal', () async {
+      final task = await recurringTask();
+      final original = (await service.previewTaskOccurrences(taskPreview(task)))
+          .occurrences[1]
+          .originalStart;
+      final request = CalendarTaskFutureContentRequest(
+        taskId: task.taskId,
+        expectedRevision: 1,
+        originalStart: original,
+        changes: [
+          CalendarTaskFutureContentChange(
+            field: CalendarTaskContentField.priority,
+            action: CalendarTaskFutureContentAction.setValue,
+            priority: 2,
+          ),
+        ],
+      );
+      policy.denied.add(CalendarPermission.updateTaskFutureContent);
+      await expectLater(
+        service.changeTaskFutureContent(request),
+        failure(CalendarFailureCode.accessDenied),
+      );
+      policy.denied.clear();
+      policy.denyFinal = true;
+      await expectLater(
+        service.changeTaskFutureContent(request),
+        failure(CalendarFailureCode.accessDenied),
+      );
+      policy.denyFinal = false;
+      expect(await CalendarTaskOccurrenceRecord.db.count(session), 0);
+      await service.changeTaskFutureContent(request);
+      final saved = await taskRead(task.taskId);
+      await expectLater(
+        service.changeTaskFutureContent(request),
+        failure(CalendarFailureCode.staleRevision),
+      );
+      await expectLater(
+        service.exportTasks(
+          CalendarTaskExportRequest(
+            calendarId: saved.calendarId,
+            expectedRevision: 1,
+            selection: [
+              CalendarTaskExportSelection(
+                taskId: task.taskId,
+                expectedRevision: 2,
+              ),
+            ],
+          ),
+        ),
+        failure(CalendarFailureCode.dependencyConflict),
+      );
+      await expectLater(
+        service.updateTask(
+          CalendarTaskUpdateRequest(
+            taskId: task.taskId,
+            expectedRevision: 2,
+            content: CalendarTaskContent(
+              timing: saved.timing!,
+              recurrence: saved.recurrence!.copyWith(exclusions: [original]),
+            ),
+          ),
+        ),
+        failure(CalendarFailureCode.validation),
+      );
+      await service.cancelTaskFuture(
+        CalendarTaskOccurrenceCutoffRequest(
+          taskId: task.taskId,
+          expectedRevision: 2,
+          originalStart: original,
+        ),
+      );
+      await expectLater(
+        service.changeTaskFutureContent(request.copyWith(expectedRevision: 3)),
+        failure(CalendarFailureCode.dependencyConflict),
+      );
+      await service.changeTaskFutureContent(
+        request.copyWith(
+          expectedRevision: 3,
+          changes: [
+            CalendarTaskFutureContentChange(
+              field: CalendarTaskContentField.priority,
+              action: CalendarTaskFutureContentAction.removeRule,
+            ),
+          ],
+        ),
+      );
+      await service.restoreTaskFuture(
+        CalendarTaskOccurrenceCutoffRequest(
+          taskId: task.taskId,
+          expectedRevision: 4,
+          originalStart: original,
+        ),
+      );
+      expect(await CalendarTaskOccurrenceRecord.db.count(session), 0);
+      final result = await service.previewTaskOccurrences(
+        taskPreview(
+          task,
+          5,
+        ).copyWith(fieldGroups: [CalendarTaskFieldGroup.priority]),
+      );
+      expect(
+        result.occurrences.every((o) => o.futureContentAnchors == null),
+        isTrue,
+      );
+    });
+
+    test('task future content keeps imported rows source-independent until an ordinary occurrence edit', () async {
+      final parent = (await service.create(createInput()))!.calendarId;
+      final bytes = taskCalendar(
+        importedTask(
+          'future-rule@example.invalid',
+          properties: ['RRULE:FREQ=DAILY;COUNT=3', 'SUMMARY:Source title'],
+        ),
+      );
+      final task = (await service.importTasks(
+        taskImportRequest(parent, text: bytes),
+      )).receipts.single;
+      final anchor = (await service.previewTaskOccurrences(taskPreview(task)))
+          .occurrences
+          .first
+          .originalStart;
+      await service.changeTaskFutureContent(
+        CalendarTaskFutureContentRequest(
+          taskId: task.taskId,
+          expectedRevision: 1,
+          originalStart: anchor,
+          changes: [
+            CalendarTaskFutureContentChange(
+              field: CalendarTaskContentField.summary,
+              action: CalendarTaskFutureContentAction.setValue,
+              text: 'Native title',
+            ),
+          ],
+        ),
+      );
+      final changed = (await CalendarTaskDataRecord.db.find(session)).single;
+      expect(changed.sourceState!.master.content.summary, 'Source title');
+      expect(changed.sourceState!.occurrences, isEmpty);
+      await expectLater(
+        service.replaceTasksFromImport(
+          taskReplacement(parent, task.taskId, revision: 2, text: bytes),
+        ),
+        failure(CalendarFailureCode.dependencyConflict),
+      );
+      await service.changeTaskOccurrenceProgress(
+        occurrenceProgress(
+          task,
+          anchor,
+          2,
+          CalendarTaskProgressAction.complete,
+        ),
+      );
+      final row = (await CalendarTaskOccurrenceRecord.db.find(session)).single;
+      expect(row.futureContentRules!.nativeOnly, isFalse);
+      expect(row.progress.status, CalendarTaskStatus.completed);
+      final promoted = (await CalendarTaskDataRecord.db.find(session)).single;
+      expect(
+        promoted.sourceState!.occurrences.single.version,
+        row.protocolVersion,
+      );
+      final preview = await service.previewTaskOccurrences(
+        taskPreview(
+          task,
+          3,
+        ).copyWith(fieldGroups: [CalendarTaskFieldGroup.summary]),
+      );
+      expect(
+        preview.occurrences.map((o) => o.content?.summary),
+        everyElement('Native title'),
+      );
+      expect(
+        preview.occurrences.first.progress.status,
+        CalendarTaskStatus.completed,
+      );
+      expect(
+        preview.occurrences[1].progress.status,
+        isNot(CalendarTaskStatus.completed),
+      );
+    });
+
+    test('task future content refreshes relative reminder text and retains accepted alarm identities', () async {
+      installAlarmRuntime();
+      final parent = (await service.create(createInput()))!.calendarId;
+      final now = await alarmNow(),
+          start = (await alarmNow()).subtract(const Duration(minutes: 1));
+      final anchor = CalendarEventTiming(
+        kind: CalendarEventTimeKind.utc,
+        start: CalendarEventCivil(
+          year: start.year,
+          month: start.month,
+          day: start.day,
+          hour: start.hour,
+          minute: start.minute,
+          second: start.second,
+        ),
+      );
+      final task = (await service.createTask(
+        CalendarTaskCreateRequest(
+          calendarId: parent,
+          content: CalendarTaskContent(
+            summary: 'Master reminder',
+            timing: CalendarTaskTiming(
+              kind: CalendarTaskTimeKind.utc,
+              start: anchor.start,
+            ),
+            recurrence: CalendarEventRecurrence(
+              rule: daily(),
+              inclusions: [],
+              exclusions: [],
+            ),
+          ),
+          assignees: [],
+        ),
+      ))!;
+      final alarmParent = CalendarAlarmParent(
+        kind: CalendarAlarmParentKind.task,
+        id: task.taskId,
+      );
+      Future<CalendarAlarmView> arm(CalendarAlarmDefinition definition) async {
+        final alarm = (await service.createPersonalAlarm(
+          CalendarAlarmCreateRequest(
+            parent: alarmParent,
+            definition: definition,
+          ),
+        ))!;
+        return (await service.setPersonalAlarmArmed(
+          alarmParent,
+          alarm.id,
+          1,
+          true,
+        ))!;
+      }
+
+      final relative = await arm(
+        CalendarAlarmDefinition(
+          relativeDuration: CalendarAlarmDuration(
+            sign: -1,
+            seconds: 1,
+          ),
+          anchor: CalendarAlarmAnchor.start,
+        ),
+      );
+      final absolute = await arm(
+        CalendarAlarmDefinition(
+          absoluteUtc: now.subtract(const Duration(minutes: 1)),
+        ),
+      );
+      await CalendarModule.runAlarmMaintenance(session);
+      final relativeIntent = alarmDelivery.accepted.values.singleWhere(
+        (i) => i.alarmId == relative.id,
+      );
+      final absoluteIntent = alarmDelivery.accepted.values.singleWhere(
+        (i) => i.alarmId == absolute.id,
+      );
+      final beforeAlarmIds = alarmDelivery.accepted.keys.toSet();
+      await service.changeTaskFutureContent(
+        CalendarTaskFutureContentRequest(
+          taskId: task.taskId,
+          expectedRevision: 1,
+          originalStart: anchor,
+          changes: [
+            CalendarTaskFutureContentChange(
+              field: CalendarTaskContentField.summary,
+              action: CalendarTaskFutureContentAction.setValue,
+              text: 'Current relative reminder',
+            ),
+          ],
+        ),
+      );
+      await CalendarModule.runAlarmMaintenance(session);
+      expect(alarmDelivery.accepted.keys.toSet(), beforeAlarmIds);
+      expect(
+        (await CalendarModule.projectAlarmNotification(
+          session,
+          relativeIntent,
+        ))!.summary,
+        'Current relative reminder',
+      );
+      expect(
+        (await CalendarModule.projectAlarmNotification(
+          session,
+          absoluteIntent,
+        ))!.summary,
+        'Master reminder',
+      );
+      expect((await acceptedFiring(relative)).id, relativeIntent.firingId);
+    });
+
     test('task future cutoff masks moved originals and restoration retains progress and versions', () async {
       final task = await recurringTask();
       final initial = await service.previewTaskOccurrences(taskPreview(task));

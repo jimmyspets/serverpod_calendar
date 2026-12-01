@@ -1,0 +1,5 @@
+class: CalendarTaskFutureContentRules
+immutable: true
+fields:
+  changes: List<CalendarTaskFutureContentChange>
+  nativeOnly: bool, default=false

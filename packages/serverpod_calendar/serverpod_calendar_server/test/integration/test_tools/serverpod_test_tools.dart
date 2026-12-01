@@ -284,6 +284,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_task_export_req
     as _iqudlnxz;
 import 'package:serverpod_calendar_server/src/generated/calendar_task_field_group.dart'
     as _ik0gz7r1;
+import 'package:serverpod_calendar_server/src/generated/calendar_task_future_content_request.dart'
+    as _ijwyy9b8;
 import 'package:serverpod_calendar_server/src/generated/calendar_task_history_page.dart'
     as _iqgurf9e;
 import 'package:serverpod_calendar_server/src/generated/calendar_task_history_query.dart'
@@ -5467,6 +5469,35 @@ class _CalendarTaskEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'calendarTask',
           methodName: 'changeOccurrenceContent',
+          parameters: _ist.testObjectToJson({'request': request}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_ix5y5076.CalendarTaskReceipt?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ix5y5076.CalendarTaskReceipt?> changeFutureContent(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ijwyy9b8.CalendarTaskFutureContentRequest request,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarTask',
+            method: 'changeFutureContent',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarTask',
+          methodName: 'changeFutureContent',
           parameters: _ist.testObjectToJson({'request': request}),
           serializationManager: _serializationManager,
         );

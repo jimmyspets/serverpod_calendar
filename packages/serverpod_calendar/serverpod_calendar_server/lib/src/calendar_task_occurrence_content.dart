@@ -14,7 +14,9 @@ extension CalendarTaskOccurrenceContentOperations on CalendarService {
       final task = await _task(c, input.taskId, tx),
           rows = await _taskRecords(task, tx);
       final row = rows.where((r) => r.originalKey == key).firstOrNull;
-      final progress = row?.progress ?? task.data.progress;
+      final progress = _taskRowProgress(task, row);
+      final records = [for (final r in rows) _taskRecordValue(r, task: task)];
+      final future = _TaskContentRules(records);
       final proposed = _taskValue(
         () => changeTaskOccurrenceContentValues(
           row?.contentOverrides,
@@ -38,8 +40,16 @@ extension CalendarTaskOccurrenceContentOperations on CalendarService {
               },
             ),
           ).copyWith(
-            content: taskEffectiveOccurrenceContent(task.data.content, own),
+            content: future
+                .resolve(
+                  task.data.content,
+                  input.originalStart,
+                  own,
+                  taskOccurrenceContentGroups,
+                )
+                .content,
             contentOverrides: own,
+            futureContentRules: row?.futureContentRules,
           );
       final currentValue = value(row?.contentOverrides),
           proposedValue = value(proposed);
@@ -53,7 +63,7 @@ extension CalendarTaskOccurrenceContentOperations on CalendarService {
         contentChange: input,
         currentOccurrence: currentValue,
         proposedOccurrence: proposedValue,
-        recordedOccurrences: [for (final r in rows) _taskRecordValue(r)],
+        recordedOccurrences: records,
         content: task.data.content,
         progress: task.data.progress,
         assignees: task.data.assignees,
@@ -78,8 +88,10 @@ extension CalendarTaskOccurrenceContentOperations on CalendarService {
       final initial =
           row?.protocolVersion ??
           taskOccurrenceInitialVersion(
-            row == null ? now : task.data.updatedAt,
-            legacy: row != null,
+            row == null || _taskNativeContentOnly(row)
+                ? now
+                : task.data.updatedAt,
+            legacy: row != null && !_taskNativeContentOnly(row),
           );
       var changed = row?.contentOverrides != proposed;
       final candidate = task.data.sourceState == null
@@ -106,7 +118,9 @@ extension CalendarTaskOccurrenceContentOperations on CalendarService {
       }
       final version = changed
           ? _taskValue(
-              () => row == null ? initial : advanceTaskVersion(initial, now),
+              () => row == null || _taskNativeContentOnly(row)
+                  ? initial
+                  : advanceTaskVersion(initial, now),
             )
           : row?.protocolVersion;
       final source = !changed
@@ -147,6 +161,10 @@ extension CalendarTaskOccurrenceContentOperations on CalendarService {
           );
         } else {
           row.contentOverrides = proposed;
+          row.progress = progress;
+          row.futureContentRules = row.futureContentRules?.copyWith(
+            nativeOnly: false,
+          );
           row.protocolVersion = version;
           await CalendarTaskOccurrenceRecord.db.updateRow(
             _session,

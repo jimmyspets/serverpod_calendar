@@ -281,6 +281,8 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_task_export_requ
     as _i3mct00g;
 import 'package:serverpod_calendar_client/src/protocol/calendar_task_field_group.dart'
     as _i6s1er1y;
+import 'package:serverpod_calendar_client/src/protocol/calendar_task_future_content_request.dart'
+    as _ihm5d3db;
 import 'package:serverpod_calendar_client/src/protocol/calendar_task_history_page.dart'
     as _ih2z634b;
 import 'package:serverpod_calendar_client/src/protocol/calendar_task_history_query.dart'
@@ -1907,6 +1909,14 @@ class EndpointCalendarTask extends _isc.EndpointRef {
   ) => caller.callServerEndpoint<_igkgk3pi.CalendarTaskReceipt?>(
     'serverpod_calendar.calendarTask',
     'changeOccurrenceContent',
+    {'request': request},
+  );
+
+  _ida.Future<_igkgk3pi.CalendarTaskReceipt?> changeFutureContent(
+    _ihm5d3db.CalendarTaskFutureContentRequest request,
+  ) => caller.callServerEndpoint<_igkgk3pi.CalendarTaskReceipt?>(
+    'serverpod_calendar.calendarTask',
+    'changeFutureContent',
     {'request': request},
   );
 

@@ -182,16 +182,39 @@ Future<void> _runTaskFutureJourney(
     expect(find.byKey(const Key('task-occurrence-cutoff-1')), findsOneWidget);
     await tap('task-restore-future');
     expect(find.byKey(const Key('task-restore-future')), findsNothing);
+    await tap('task-occurrence-1-future-content');
+    expect(find.textContaining('From original 2026-02-02'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('task-content-action-summary')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set own value').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('task-content-value-summary')),
+      'Reviewed future tasks',
+    );
+    await tap('task-content-save');
+    expect(find.byKey(const Key('task-occurrence-error')), findsNothing);
     final preview = await api.calendarTask.previewOccurrences(
       cal.CalendarTaskOccurrenceQuery(
         taskId: task.taskId,
-        expectedRevision: 4,
+        expectedRevision: 5,
         fromDate: cal.CalendarEventCivil(year: 2026, month: 2, day: 1),
         untilDate: cal.CalendarEventCivil(year: 2026, month: 2, day: 5),
+        fieldGroups: [cal.CalendarTaskFieldGroup.summary],
       ),
     );
     expect(preview.cancelledFrom, isNull);
     expect(preview.occurrences, hasLength(4));
+    expect(preview.occurrences.map((o) => o.content?.summary), [
+      'Native task cutoff',
+      'Reviewed future tasks',
+      'Reviewed future tasks',
+      'Reviewed future tasks',
+    ]);
+    expect(
+      preview.occurrences[3].futureContentAnchors!.single.originalStart,
+      preview.occurrences[1].originalStart,
+    );
     expect(
       preview.occurrences[1].progress.status,
       cal.CalendarTaskStatus.completed,

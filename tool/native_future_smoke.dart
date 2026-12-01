@@ -267,6 +267,53 @@ Future<void> nativeTaskFutureSmoke(List<Client> clients) async {
     stdout.writeln(
       'PASS: task cutoff and restoration serialize across two authenticated generated clients.',
     );
+    final choices = await Future.wait([
+      for (final (host, value) in [(a, 'First rules'), (b, 'Second rules')])
+        (() async {
+          try {
+            await host.calendarTask.changeFutureContent(
+              cal.CalendarTaskFutureContentRequest(
+                taskId: task.taskId,
+                expectedRevision: 3,
+                originalStart: command.originalStart,
+                changes: [
+                  cal.CalendarTaskFutureContentChange(
+                    field: cal.CalendarTaskContentField.summary,
+                    action: cal.CalendarTaskFutureContentAction.setValue,
+                    text: value,
+                  ),
+                ],
+              ),
+            );
+            return value;
+          } on cal.CalendarException catch (error) {
+            if (error.code != cal.CalendarFailureCode.staleRevision) rethrow;
+            return null;
+          }
+        })(),
+    ]);
+    final winner = choices.nonNulls.single;
+    for (final host in [a, b]) {
+      final preview = await host.calendarTask.previewOccurrences(
+        query(4).copyWith(fieldGroups: [cal.CalendarTaskFieldGroup.summary]),
+      );
+      if (preview.occurrences.first.content?.summary != null ||
+          preview.occurrences
+              .skip(1)
+              .any(
+                (o) =>
+                    o.content?.summary != winner ||
+                    o.futureContentAnchors?.single.originalStart !=
+                        command.originalStart,
+              )) {
+        throw StateError(
+          'Generated clients disagreed about the future content rule',
+        );
+      }
+    }
+    stdout.writeln(
+      'PASS: competing future content writes serialize and both generated clients agree on the protected anchor.',
+    );
   } finally {
     final current = await a.calendarTask.getTask(task.taskId, []);
     await a.calendarTask.deleteTask(task.taskId, current.revision);

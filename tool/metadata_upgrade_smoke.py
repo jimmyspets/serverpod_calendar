@@ -1584,12 +1584,63 @@ $suffix_schema$;
         sql("postgres", f"DROP DATABASE {fresh};")
     print("PASS: Fresh and populated suffix upgrade preserves saved task cutoffs, occurrence progress and scalar responses and attempts.")
 
+def verify_task_future_content_upgrade(database):
+    migrations = SERVER / "migrations"
+    before = migrations / "20261201062720972-finite-suffix-attendee-response"
+    after = migrations / "20261201112953854-native-task-future-content"
+    sql(database, (before / "definition.sql").read_text(encoding="utf-8"))
+    seed_task_cutoff_upgrade(database)
+    sql(database, """
+UPDATE serverpod_calendar_task_data
+SET "cancelledFrom"='{"kind":"date","start":{"year":2026,"month":3,"day":1}}';
+CREATE TABLE future_task_guard AS SELECT to_jsonb(t) AS payload FROM serverpod_calendar_task_data t;
+CREATE TABLE future_occurrence_guard AS SELECT to_jsonb(o) AS payload FROM serverpod_calendar_task_occurrence o;
+""")
+    sql(database, (after / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, """
+DO $future_content_preserved$
+BEGIN
+ IF (SELECT to_jsonb(t) FROM serverpod_calendar_task_data t)
+      IS DISTINCT FROM (SELECT payload FROM future_task_guard)
+ OR (SELECT to_jsonb(o)-'futureContentRules' FROM serverpod_calendar_task_occurrence o)
+      IS DISTINCT FROM (SELECT payload FROM future_occurrence_guard)
+ OR EXISTS(SELECT 1 FROM serverpod_calendar_task_occurrence WHERE "futureContentRules" IS NOT NULL)
+ THEN RAISE EXCEPTION 'Future content upgrade changed retained cutoff or progress'; END IF;
+END;
+$future_content_preserved$;
+""")
+    fresh = f"{database}_future_content"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_future_content", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (after / "definition.sql").read_text(encoding="utf-8"))
+        schema = """
+DO $future_content_schema$
+BEGIN
+ IF to_regclass('calendar_inv_suffix_response') IS NULL
+ OR NOT EXISTS (SELECT 1 FROM information_schema.columns
+   WHERE table_name='serverpod_calendar_task_occurrence'
+     AND column_name='futureContentRules' AND data_type='json' AND is_nullable='YES')
+ THEN RAISE EXCEPTION 'Future content schema differs from generated definition'; END IF;
+END;
+$future_content_schema$;
+"""
+        sql(fresh, schema)
+        sql(database, schema)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: Fresh and populated future-content migrations preserve cutoff and occurrence progress.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--task-future-content-upgrade-only" in __import__("sys").argv:
+            verify_task_future_content_upgrade(database)
+            return
         if "--task-cutoff-upgrade-only" in __import__("sys").argv:
             verify_task_cutoff_upgrade(database)
             return

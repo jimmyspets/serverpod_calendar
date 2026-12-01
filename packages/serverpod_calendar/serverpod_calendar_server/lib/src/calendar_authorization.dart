@@ -51,6 +51,7 @@ enum CalendarPermission {
   readTask,
   createTask,
   updateTask,
+  updateTaskFutureContent,
   changeTaskProgress,
   cancelTaskFuture,
   restoreTaskFuture,
@@ -224,6 +225,7 @@ final class CalendarAuthorizationRequest {
     this.taskOccurrenceProgressChange,
     this.taskOccurrenceTimingChange,
     this.taskOccurrenceContentChange,
+    this.taskFutureContentChange,
     this.taskOccurrenceCutoffChange,
     this.proposedTaskCancelledFrom,
     this.taskHistoryQuery,
@@ -302,6 +304,7 @@ final class CalendarAuthorizationRequest {
   final CalendarTaskOccurrenceProgressRequest? taskOccurrenceProgressChange;
   final CalendarTaskOccurrenceTimingRequest? taskOccurrenceTimingChange;
   final CalendarTaskOccurrenceContentRequest? taskOccurrenceContentChange;
+  final CalendarTaskFutureContentRequest? taskFutureContentChange;
   final CalendarTaskOccurrenceCutoffRequest? taskOccurrenceCutoffChange;
   final CalendarEventTiming? proposedTaskCancelledFrom;
   final CalendarTaskHistoryQuery? taskHistoryQuery;

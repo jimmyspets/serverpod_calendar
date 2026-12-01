@@ -1,18 +1,21 @@
 part of 'calendar_module.dart';
 
-CalendarTaskOccurrence _taskRecordValue(CalendarTaskOccurrenceRecord r) =>
-    CalendarTaskOccurrence(
-      originalStart: r.originalStart,
-      actualStart: r.replacementTiming != null
-          ? taskAnchor(r.replacementTiming!)
-          : r.futureTiming != null
-          ? taskAnchor(r.futureTiming!)
-          : null,
-      replacementTiming: r.replacementTiming,
-      futureTiming: r.futureTiming,
-      contentOverrides: r.contentOverrides,
-      progress: r.progress,
-    );
+CalendarTaskOccurrence _taskRecordValue(
+  CalendarTaskOccurrenceRecord r, {
+  required _Task task,
+}) => CalendarTaskOccurrence(
+  originalStart: r.originalStart,
+  actualStart: r.replacementTiming != null
+      ? taskAnchor(r.replacementTiming!)
+      : r.futureTiming != null
+      ? taskAnchor(r.futureTiming!)
+      : null,
+  replacementTiming: r.replacementTiming,
+  futureTiming: r.futureTiming,
+  contentOverrides: r.contentOverrides,
+  futureContentRules: r.futureContentRules,
+  progress: _taskRowProgress(task, r),
+);
 
 extension CalendarTaskOccurrenceOperations on CalendarService {
   Future<List<CalendarTaskOccurrenceRecord>> _taskRecords(
@@ -35,6 +38,22 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
           throw ArgumentError('Stored identity mismatch');
         }
         validateTaskProgress(row.progress);
+        if (row.futureContentRules case final rules?) {
+          final canonical = _taskFutureChanges(
+            null,
+            rules.changes,
+            nativeOnly: rules.nativeOnly,
+          );
+          if (canonical != rules ||
+              rules.nativeOnly &&
+                  (row.contentOverrides != null ||
+                      row.protocolVersion != null ||
+                      row.replacementTiming != null ||
+                      row.futureTiming != null)) {
+            throw ArgumentError('Invalid native future content');
+          }
+          row.futureContentRules = canonical;
+        }
         if (validateTaskOccurrenceContent(row.contentOverrides) !=
             row.contentOverrides) {
           throw ArgumentError('Noncanonical content overrides');
@@ -61,8 +80,9 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
         for (final o in task.data.sourceState!.occurrences)
           taskOriginalKey(o.originalStart!): o,
       };
-      if (components.length != rows.length ||
-          rows.any(
+      final componentRows = rows.where((r) => !_taskNativeContentOnly(r));
+      if (components.length != componentRows.length ||
+          componentRows.any(
             (r) =>
                 components[r.originalKey]?.progress != r.progress ||
                 components[r.originalKey]?.version != r.protocolVersion ||
@@ -102,7 +122,7 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
     if (history != null) {
       final key = taskOriginalKey(history.originalStart);
       for (final r in records) {
-        if (r.originalKey == key) current = _taskRecordValue(r);
+        if (r.originalKey == key) current = _taskRecordValue(r, task: task);
       }
     }
     final groups = {
@@ -126,7 +146,9 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
         occurrenceQuery: query,
         historyQuery: history,
         currentOccurrence: current,
-        recordedOccurrences: [for (final r in records) _taskRecordValue(r)],
+        recordedOccurrences: [
+          for (final r in records) _taskRecordValue(r, task: task),
+        ],
       );
       final decisions = await _decide(
         c,
@@ -188,13 +210,44 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
         ),
       );
       final records = {
-        for (final r in stored) r.originalKey: r.progress,
+        for (final r in stored) r.originalKey: r,
       };
       final ownContent = {
         for (final r in stored) r.originalKey: r.contentOverrides,
       };
       final contentGroups =
           (query.fieldGroups ?? const <CalendarTaskFieldGroup>[]).toSet();
+      final future = _TaskContentRules([
+        for (final row in stored) _taskRecordValue(row, task: task),
+      ]);
+      CalendarTaskOccurrence project(CalendarTaskOccurrence occurrence) {
+        final key = taskOriginalKey(occurrence.originalStart);
+        final own = ownContent[key];
+        final resolved = contentGroups.isEmpty
+            ? null
+            : future.resolve(
+                task.data.content,
+                occurrence.originalStart,
+                own,
+                contentGroups,
+              );
+        return occurrence.copyWith(
+          cancelledByCutoff: _taskMasked(
+            task.data.cancelledFrom,
+            occurrence.originalStart,
+          ),
+          content: taskDisclosedOccurrenceContent(
+            resolved?.content,
+            contentGroups,
+          ),
+          contentOverrides: taskDisclosedOccurrenceContent(own, contentGroups),
+          futureContentAnchors: resolved?.anchors.isEmpty ?? true
+              ? null
+              : resolved!.anchors,
+          progress: _taskRowProgress(task, records[key]),
+        );
+      }
+
       final result = CalendarTaskOccurrencePreview(
         taskId: query.taskId,
         revision: task.identity.revision,
@@ -208,30 +261,7 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
           for (final o in values)
             if (query.includeCancelled ||
                 !_taskMasked(task.data.cancelledFrom, o.originalStart))
-              o.copyWith(
-                cancelledByCutoff: _taskMasked(
-                  task.data.cancelledFrom,
-                  o.originalStart,
-                ),
-                content: contentGroups.isEmpty
-                    ? null
-                    : taskDisclosedOccurrenceContent(
-                        taskEffectiveOccurrenceContent(
-                          task.data.content,
-                          ownContent[taskOriginalKey(o.originalStart)],
-                        ),
-                        contentGroups,
-                      ),
-                contentOverrides: contentGroups.isEmpty
-                    ? null
-                    : taskDisclosedOccurrenceContent(
-                        ownContent[taskOriginalKey(o.originalStart)],
-                        contentGroups,
-                      ),
-                progress:
-                    records[taskOriginalKey(o.originalStart)] ??
-                    task.data.progress,
-              ),
+              project(o),
         ],
       );
       await _verifyContext(c);
@@ -248,7 +278,7 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
       final task = await _task(c, input.taskId, tx),
           rows = await _taskRecords(task, tx);
       final row = rows.where((r) => r.originalKey == key).firstOrNull;
-      final progress = row?.progress ?? task.data.progress;
+      final progress = _taskRowProgress(task, row);
       final replacement = input.replacement == null
           ? null
           : _taskValue(
@@ -311,7 +341,9 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
         timingChange: input,
         currentOccurrence: currentValue,
         proposedOccurrence: proposedValue,
-        recordedOccurrences: [for (final r in rows) _taskRecordValue(r)],
+        recordedOccurrences: [
+          for (final r in rows) _taskRecordValue(r, task: task),
+        ],
         content: task.data.content,
         progress: task.data.progress,
         assignees: task.data.assignees,
@@ -343,7 +375,7 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
       final now = await _revisionTime(tx, previous: task.data.updatedAt);
       final version = changed
           ? _taskValue(
-              () => row == null
+              () => row == null || _taskNativeContentOnly(row)
                   ? taskOccurrenceInitialVersion(now)
                   : advanceTaskVersion(
                       row.protocolVersion ??
@@ -396,6 +428,10 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
           } else {
             row.replacementTiming = replacement;
           }
+          row.progress = progress;
+          row.futureContentRules = row.futureContentRules?.copyWith(
+            nativeOnly: false,
+          );
           row.protocolVersion = version;
           await CalendarTaskOccurrenceRecord.db.updateRow(
             _session,
@@ -434,7 +470,7 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
       for (final r in rows) {
         if (r.originalKey == key) row = r;
       }
-      final before = row?.progress ?? task.data.progress;
+      final before = _taskRowProgress(task, row);
       CalendarAuthorizationRequest request(
         CalendarTaskProgress after, [
         CalendarTaskProtocolVersion? version,
@@ -517,7 +553,7 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
       }
       final version = changed
           ? _taskValue(
-              () => row == null
+              () => row == null || _taskNativeContentOnly(row)
                   ? taskOccurrenceInitialVersion(now)
                   : advanceTaskVersion(
                       row.protocolVersion ??
@@ -565,6 +601,9 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
           );
         } else {
           row.progress = after;
+          row.futureContentRules = row.futureContentRules?.copyWith(
+            nativeOnly: false,
+          );
           row.protocolVersion = version;
           await CalendarTaskOccurrenceRecord.db.updateRow(
             _session,

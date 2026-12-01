@@ -7,6 +7,8 @@ fields:
   futureTiming: CalendarTaskTiming?
   content: CalendarTaskOccurrenceContent?
   contentOverrides: CalendarTaskOccurrenceContent?
+  futureContentRules: CalendarTaskFutureContentRules?
+  futureContentAnchors: List<CalendarTaskFutureContentAnchor>?
   startUtc: DateTime?
   duration: CalendarEventDuration?
   dueDate: CalendarEventCivil?

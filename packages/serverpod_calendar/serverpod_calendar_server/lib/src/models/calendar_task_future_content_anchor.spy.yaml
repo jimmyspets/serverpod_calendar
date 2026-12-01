@@ -1,0 +1,6 @@
+class: CalendarTaskFutureContentAnchor
+immutable: true
+fields:
+  field: CalendarTaskContentField
+  originalStart: CalendarEventTiming
+  followsMaster: bool

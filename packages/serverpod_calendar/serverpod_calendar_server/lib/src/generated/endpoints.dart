@@ -145,6 +145,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_task_export_req
     as _iqudlnxz;
 import 'package:serverpod_calendar_server/src/generated/calendar_task_field_group.dart'
     as _ik0gz7r1;
+import 'package:serverpod_calendar_server/src/generated/calendar_task_future_content_request.dart'
+    as _ijwyy9b8;
 import 'package:serverpod_calendar_server/src/generated/calendar_task_history_query.dart'
     as _issl6zlo;
 import 'package:serverpod_calendar_server/src/generated/calendar_task_import_request.dart'
@@ -3962,6 +3964,26 @@ class Endpoints extends _is.EndpointDispatch {
               ) async =>
                   (endpoints['calendarTask'] as _i4tukef9.CalendarTaskEndpoint)
                       .changeOccurrenceContent(
+                        session,
+                        params['request'],
+                      ),
+        ),
+        'changeFutureContent': _is.MethodConnector(
+          name: 'changeFutureContent',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is.getType<_ijwyy9b8.CalendarTaskFutureContentRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarTask'] as _i4tukef9.CalendarTaskEndpoint)
+                      .changeFutureContent(
                         session,
                         params['request'],
                       ),

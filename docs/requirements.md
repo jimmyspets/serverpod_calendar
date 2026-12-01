@@ -378,10 +378,11 @@ links native recurring task cancellation and restoration to FR-25 and
 reminder invalidation to FR-29. It preserves the original progress and
 history and requires explicit authorization for the saved cutoff.
 
-[Proposed ADR 0205](adr/0205-native-task-future-content.md) extends the
-native recurring-task editing design with explicit per-field future
-rules. The proposal preserves the scoped standalone VTODO profile and
+[Accepted ADR 0205](adr/0205-native-task-future-content.md) extends
+native recurring-task editing with explicit per-field future rules.
+The feature preserves the scoped standalone VTODO profile and
 requires explicit disclosure of effective future content.
+[Implementation guide](native-task-future-content.md)
 
 ## Selected task occurrence content, 2026-10-23
 

@@ -1,0 +1,7 @@
+enum: CalendarTaskFutureContentAction
+serialized: byName
+values:
+  - setValue
+  - clearValue
+  - followMaster
+  - removeRule
