@@ -28,7 +28,9 @@ The Flutter task list offers “Replace task source” for one explicitly select
 
 Validation commands and outcomes are recorded in [the validation record](scaffold-validation.md). This increment does not implement adoption/force overwrite, native rich-source editors, future content/cancellation, feeds, scheduling, alarm runtime or external-client compatibility.
 
-[Proposed ADR 0207](adr/0207-explicit-task-and-availability-source-reconciliation.md)
-defines exact source adoption and separates intentional overwrite from
-mixed imports and upstream synchronization. ADR 0104 remains the active
-replacement contract.
+[ADR 0207](adr/0207-explicit-task-and-availability-source-reconciliation.md)
+adds [explicit equivalent-source adoption](equivalent-source-adoption.md).
+An adopted native task can use this replacement endpoint if its current
+source is representable and the accepted baseline still matches. Adoption
+does not convert it to an imported task. A later changed replacement applies
+source using the ADR 0104 contract.

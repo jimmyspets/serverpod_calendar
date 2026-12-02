@@ -128,6 +128,13 @@ Test aggregation and URL lifecycle along with published temporal/metadata fixtur
 
 ## Scheduling, availability and extension evidence
 
+[ADR 0207](adr/0207-explicit-task-and-availability-source-reconciliation.md)
+adds [explicit equivalent-source adoption](equivalent-source-adoption.md)
+for supported standalone task masters and availability definitions.
+Adoption establishes a private baseline under independent authorization
+while preserving the active item's protocol state. Intentional overwrite,
+mixed import and upstream synchronization remain proposed.
+
 The scoped VEVENT REFRESH profile exercises attendee origination,
 authorized organizer resend and REQUEST intake through synthetic host
 transport. Compatibility testing with external scheduling clients remains

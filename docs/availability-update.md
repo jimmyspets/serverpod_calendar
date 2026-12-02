@@ -8,9 +8,10 @@ Explicitly replace selected existing definitions within one actual calendar. Sup
 
 The entire file is atomic. No missing definition is created; no unselected definition is changed or deleted. Missing openings **inside an explicitly selected full definition replacement** are removed, as approved; that is distinct from deleting an unselected definition. No force overwrite, baseline adoption, mixed upsert, upstream fetch, automatic polling, snapshot deletion or scheduling reconciliation is included.
 
-[Proposed ADR 0207](adr/0207-explicit-task-and-availability-source-reconciliation.md)
-defines an equivalent-source adoption operation with separate contracts
-for overwrite, mixed import and upstream synchronization.
+[ADR 0207](adr/0207-explicit-task-and-availability-source-reconciliation.md)
+adds [explicit equivalent-source adoption](equivalent-source-adoption.md).
+An adopted definition can use the existing baseline-aware replacement
+operation.
 
 The current Gregorian/whole-second/date/known-zone/strict UTF-8/CRLF profile, supported wire properties and aggregate budgets remain authoritative. Parsing success establishes no authority. Do not flatten recurrence, discard unsupported state or turn a skipped native occurrence with retained restoration timing into a lossy wire exclusion.
 

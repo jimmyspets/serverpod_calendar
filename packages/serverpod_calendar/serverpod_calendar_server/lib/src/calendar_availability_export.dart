@@ -1,6 +1,23 @@
 part of 'calendar_module.dart';
 
 extension CalendarAvailabilityExportOperations on CalendarService {
+  IcalendarAvailabilityExtensionRegistry _availabilityWireExtensions() =>
+      IcalendarAvailabilityExtensionRegistry([
+        for (final r in _runtime.availabilityExtensions.values)
+          IcalendarAvailabilityExtensionRegistration(
+            name: r.name,
+            contexts: r.contexts.map(
+              (v) => switch (v) {
+                CalendarAvailabilityExtensionContext.definition =>
+                  IcalendarAvailabilityExtensionContext.definition,
+                CalendarAvailabilityExtensionContext.opening =>
+                  IcalendarAvailabilityExtensionContext.opening,
+              },
+            ),
+            validateText: (_) => true,
+          ),
+      ]);
+
   Future<ByteData> exportAvailability(
     CalendarAvailabilityExportRequest input,
   ) async {
@@ -94,21 +111,7 @@ extension CalendarAvailabilityExportOperations on CalendarService {
       try {
         bytes = availabilityExportBytes(
           members.map((m) => m.view).toList(),
-          extensions: IcalendarAvailabilityExtensionRegistry([
-            for (final r in _runtime.availabilityExtensions.values)
-              IcalendarAvailabilityExtensionRegistration(
-                name: r.name,
-                contexts: r.contexts.map(
-                  (v) => switch (v) {
-                    CalendarAvailabilityExtensionContext.definition =>
-                      IcalendarAvailabilityExtensionContext.definition,
-                    CalendarAvailabilityExtensionContext.opening =>
-                      IcalendarAvailabilityExtensionContext.opening,
-                  },
-                ),
-                validateText: (_) => true,
-              ),
-          ]),
+          extensions: _availabilityWireExtensions(),
         );
       } on IcalendarSyntaxException catch (e) {
         throw _failure(

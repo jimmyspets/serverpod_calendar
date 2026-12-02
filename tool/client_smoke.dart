@@ -6,6 +6,7 @@ import 'occurrence_query_smoke.dart';
 import 'native_future_smoke.dart';
 import 'invitation_smoke.dart';
 import 'item_category_smoke.dart';
+import 'source_adoption_smoke.dart';
 
 import 'dart:convert';
 import 'dart:io';
@@ -109,6 +110,14 @@ Future<void> main(List<String> args) async {
         auth.refreshToken == null) {
       throw StateError('Expected JWT access and refresh credentials.');
     }
+    final sourceAdoptionOnly = args.contains('--source-adoption-only');
+    if (mode == 'test' &&
+        clients.length == 2 &&
+        (sourceAdoptionOnly ||
+            !args.any((v) => v.endsWith('-only') || v == '--feeds'))) {
+      await sourceAdoptionSmoke(clients);
+    }
+    if (sourceAdoptionOnly) return;
     if (args.contains('--task-future-only')) {
       await nativeTaskFutureSmoke(clients);
       return;

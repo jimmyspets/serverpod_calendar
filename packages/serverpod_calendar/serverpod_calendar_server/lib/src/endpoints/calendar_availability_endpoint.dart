@@ -8,6 +8,11 @@ import '../generated/protocol.dart';
 class CalendarAvailabilityEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
+  Future<CalendarAvailabilityReceipt?> adoptSource(
+    Session session,
+    CalendarSourceAdoptionRequest request,
+  ) => CalendarModule.service(session).adoptAvailabilitySource(request);
+
   Future<CalendarAvailabilityReplaceResult> replaceFromImport(
     Session session,
     CalendarAvailabilityReplaceRequest request,

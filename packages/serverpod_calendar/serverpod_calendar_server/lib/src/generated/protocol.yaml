@@ -9,6 +9,7 @@ calendarAlarm:
   - act:
   - activity:
 calendarAvailability:
+  - adoptSource:
   - replaceFromImport:
   - exportCalendar:
   - importCalendar:
@@ -154,6 +155,7 @@ calendarTask:
   - cancelFuture:
   - restoreFuture:
   - updateTextMetadata:
+  - adoptSource:
   - replaceFromImport:
   - exportTasks:
   - importTasks:

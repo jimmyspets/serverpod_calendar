@@ -401,7 +401,14 @@ requires explicit disclosure of effective future content.
 
 ## Explicit task source replacement, 2026-10-24
 
-[ADR 0104](adr/0104-task-source-replacements.md) and [the replacement guide](task-source-replacement.md) extend create-only task import with explicit revision-matched, all-or-nothing existing-series replacements. Current v3 baselines protect local content/progress, native assignments survive, lower master SEQUENCE rejects, equal is allowed and exact source timestamps/omissions remain intact. Identical replacements are true no-ops without adopting local edits. Require independent import/replacement, full ordinary-detail and rich-source-read authority plus applicable update/progress gates; historical snapshots stay private and source alarms stay unarmed. Adoption/overwrite, mixed upsert, scheduling, feeds and runtime remain separate. This supersedes earlier task-replacement-pending statements only for this bounded slice.
+[ADR 0104](adr/0104-task-source-replacements.md) and [the replacement guide](task-source-replacement.md) extend create-only task import with explicit revision-matched, all-or-nothing existing-series replacements. Current v3 baselines protect local content/progress, native assignments survive, lower master SEQUENCE rejects, equal is allowed and exact source timestamps/omissions remain intact. Identical replacements are true no-ops without adopting local edits. Require independent import/replacement, full ordinary-detail and rich-source-read authority plus applicable update/progress gates; historical snapshots stay private and source alarms stay unarmed.
+
+Accepted [ADR 0207](adr/0207-explicit-task-and-availability-source-reconciliation.md)
+adds [equivalent-source adoption](equivalent-source-adoption.md) for existing
+task masters and availability definitions under FR-18, FR-25 and FR-27.
+It preserves native state and establishes the private baseline for later
+authorized replacement. Intentional overwrite, mixed import and upstream
+synchronization remain separate decisions.
 
 ## Explicit event source replacement, 2026-10-24
 

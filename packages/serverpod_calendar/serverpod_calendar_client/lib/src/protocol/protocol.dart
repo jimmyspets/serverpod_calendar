@@ -268,6 +268,7 @@ import 'calendar_scheduling_responses_view.dart' as _ixbxcx0r;
 import 'calendar_scheduling_save_request.dart' as _icabxeyo;
 import 'calendar_scheduling_view.dart' as _is73suzs;
 import 'calendar_settings_update_request.dart' as _i66us6t1;
+import 'calendar_source_adoption_request.dart' as _i98lzah5;
 import 'calendar_subject_action.dart' as _i41idnki;
 import 'calendar_subject_availability.dart' as _imo3vsmf;
 import 'calendar_subject_change_request.dart' as _iuzjb8ji;
@@ -547,6 +548,7 @@ export 'calendar_scheduling_responses_view.dart';
 export 'calendar_scheduling_save_request.dart';
 export 'calendar_scheduling_view.dart';
 export 'calendar_settings_update_request.dart';
+export 'calendar_source_adoption_request.dart';
 export 'calendar_subject_action.dart';
 export 'calendar_subject_availability.dart';
 export 'calendar_subject_change_request.dart';
@@ -845,6 +847,7 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_icabxeyo.CalendarSchedulingSaveRequest>,
       _isc.getType<_is73suzs.CalendarSchedulingView>,
       _isc.getType<_i66us6t1.CalendarSettingsUpdateRequest>,
+      _isc.getType<_i98lzah5.CalendarSourceAdoptionRequest>,
       _isc.getType<_i41idnki.CalendarSubjectAction>,
       _isc.getType<_imo3vsmf.CalendarSubjectAvailability>,
       _isc.getType<_iuzjb8ji.CalendarSubjectChangeRequest>,
@@ -1130,6 +1133,7 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_icabxeyo.CalendarSchedulingSaveRequest?>,
       _isc.getType<_is73suzs.CalendarSchedulingView?>,
       _isc.getType<_i66us6t1.CalendarSettingsUpdateRequest?>,
+      _isc.getType<_i98lzah5.CalendarSourceAdoptionRequest?>,
       _isc.getType<_i41idnki.CalendarSubjectAction?>,
       _isc.getType<_imo3vsmf.CalendarSubjectAvailability?>,
       _isc.getType<_iuzjb8ji.CalendarSubjectChangeRequest?>,
@@ -1513,6 +1517,7 @@ class Protocol extends _isc.SerializationManager
       'CalendarSchedulingSaveRequest',
       'CalendarSchedulingView',
       'CalendarSettingsUpdateRequest',
+      'CalendarSourceAdoptionRequest',
       'CalendarSubjectAction',
       'CalendarSubjectAvailability',
       'CalendarSubjectChangeRequest',
@@ -2328,6 +2333,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i66us6t1.CalendarSettingsUpdateRequest) {
       return _i66us6t1.CalendarSettingsUpdateRequest.fromJson(data) as T;
+    }
+    if (t == _i98lzah5.CalendarSourceAdoptionRequest) {
+      return _i98lzah5.CalendarSourceAdoptionRequest.fromJson(data) as T;
     }
     if (t == _i41idnki.CalendarSubjectAction) {
       return _i41idnki.CalendarSubjectAction.fromJson(data) as T;
@@ -3911,6 +3919,12 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == _isc.getType<_i98lzah5.CalendarSourceAdoptionRequest?>()) {
+      return (data != null
+              ? _i98lzah5.CalendarSourceAdoptionRequest.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _isc.getType<_i41idnki.CalendarSubjectAction?>()) {
       return (data != null
               ? _i41idnki.CalendarSubjectAction.fromJson(data)
@@ -5379,6 +5393,8 @@ class Protocol extends _isc.SerializationManager
       _is73suzs.CalendarSchedulingView => 'CalendarSchedulingView',
       _i66us6t1.CalendarSettingsUpdateRequest =>
         'CalendarSettingsUpdateRequest',
+      _i98lzah5.CalendarSourceAdoptionRequest =>
+        'CalendarSourceAdoptionRequest',
       _i41idnki.CalendarSubjectAction => 'CalendarSubjectAction',
       _imo3vsmf.CalendarSubjectAvailability => 'CalendarSubjectAvailability',
       _iuzjb8ji.CalendarSubjectChangeRequest => 'CalendarSubjectChangeRequest',
@@ -5917,6 +5933,8 @@ class Protocol extends _isc.SerializationManager
         return 'CalendarSchedulingView';
       case _i66us6t1.CalendarSettingsUpdateRequest():
         return 'CalendarSettingsUpdateRequest';
+      case _i98lzah5.CalendarSourceAdoptionRequest():
+        return 'CalendarSourceAdoptionRequest';
       case _i41idnki.CalendarSubjectAction():
         return 'CalendarSubjectAction';
       case _imo3vsmf.CalendarSubjectAvailability():
@@ -6917,6 +6935,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CalendarSettingsUpdateRequest') {
       return deserialize<_i66us6t1.CalendarSettingsUpdateRequest>(data['data']);
+    }
+    if (dataClassName == 'CalendarSourceAdoptionRequest') {
+      return deserialize<_i98lzah5.CalendarSourceAdoptionRequest>(data['data']);
     }
     if (dataClassName == 'CalendarSubjectAction') {
       return deserialize<_i41idnki.CalendarSubjectAction>(data['data']);

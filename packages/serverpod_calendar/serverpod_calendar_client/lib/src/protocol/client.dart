@@ -267,6 +267,8 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_scheduling_view.
     as _i6q8if2a;
 import 'package:serverpod_calendar_client/src/protocol/calendar_settings_update_request.dart'
     as _ixxutfio;
+import 'package:serverpod_calendar_client/src/protocol/calendar_source_adoption_request.dart'
+    as _iyv6jaju;
 import 'package:serverpod_calendar_client/src/protocol/calendar_subject_change_request.dart'
     as _i4hdn2j8;
 import 'package:serverpod_calendar_client/src/protocol/calendar_subject_free_busy_export_request.dart'
@@ -447,6 +449,14 @@ class EndpointCalendarAvailability extends _isc.EndpointRef {
 
   @override
   String get name => 'serverpod_calendar.calendarAvailability';
+
+  _ida.Future<_izuu9p5h.CalendarAvailabilityReceipt?> adoptSource(
+    _iyv6jaju.CalendarSourceAdoptionRequest request,
+  ) => caller.callServerEndpoint<_izuu9p5h.CalendarAvailabilityReceipt?>(
+    'serverpod_calendar.calendarAvailability',
+    'adoptSource',
+    {'request': request},
+  );
 
   _ida.Future<_ihsoxc70.CalendarAvailabilityReplaceResult> replaceFromImport(
     _iw2usnc9.CalendarAvailabilityReplaceRequest request,
@@ -1789,6 +1799,14 @@ class EndpointCalendarTask extends _isc.EndpointRef {
   ) => caller.callServerEndpoint<_igkgk3pi.CalendarTaskReceipt?>(
     'serverpod_calendar.calendarTask',
     'updateTextMetadata',
+    {'request': request},
+  );
+
+  _ida.Future<_igkgk3pi.CalendarTaskReceipt?> adoptSource(
+    _iyv6jaju.CalendarSourceAdoptionRequest request,
+  ) => caller.callServerEndpoint<_igkgk3pi.CalendarTaskReceipt?>(
+    'serverpod_calendar.calendarTask',
+    'adoptSource',
     {'request': request},
   );
 
