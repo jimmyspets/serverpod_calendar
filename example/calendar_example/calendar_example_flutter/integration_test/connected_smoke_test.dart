@@ -1691,15 +1691,29 @@ Future<void> _liveReminderJourney(WidgetTester tester, Client client) async {
     }
     expect(find.text('Synthetic connected reminder'), findsOneWidget);
     expect(find.byKey(const Key('notifications-error')), findsNothing);
-    await _tap(tester, 'notifications-toggle');
-    expect(find.text('Synthetic connected reminder'), findsNothing);
-    await _tap(tester, 'notifications-toggle');
-    await _waitFor(tester, find.text('Synthetic connected reminder'));
+    final status = find.byKey(const Key('notification-stream-status'));
+    final connected = find.descendant(
+      of: status,
+      matching: find.text('Connected'),
+      matchRoot: true,
+    );
+    await _waitFor(tester, connected);
     final page = await client.modules.serverpod_notifications.notification
         .recover(100, null);
     final item = page.notifications.singleWhere(
       (v) => v.title == 'Synthetic connected reminder',
     );
+    final reminder = find.byKey(ValueKey('notification-${item.id}'));
+    expect(reminder, findsOneWidget);
+    await _tap(tester, 'notifications-toggle');
+    expect(
+      tester.widget<Text>(status).data,
+      'Updates paused; saved alarms remain armed.',
+    );
+    expect(reminder, findsNothing);
+    await _tap(tester, 'notifications-toggle');
+    await _waitFor(tester, connected);
+    await _waitFor(tester, reminder);
     await _tap(tester, 'notification-ack-${item.id}');
     expect(find.text('Synthetic connected reminder'), findsNothing);
     expect(find.byKey(const Key('notifications-error')), findsNothing);
