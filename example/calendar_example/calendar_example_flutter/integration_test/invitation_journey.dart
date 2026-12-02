@@ -26,6 +26,13 @@ Future<void> runInvitationJourney(WidgetTester tester, Client client) async {
     'Synthetic invitation review',
   );
   final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+  final card = find.byKey(ValueKey('invitation-${receipt.entryId}'));
+  final inboxList = find
+      .descendant(
+        of: find.byType(InvitationScreen),
+        matching: find.byType(Scrollable),
+      )
+      .first;
   Future<void> loaded() async {
     for (var n = 0; n < 150; n++) {
       await tester.runAsync(
@@ -39,9 +46,21 @@ Future<void> runInvitationJourney(WidgetTester tester, Client client) async {
 
   Future<void> tap(Finder target) async {
     await tester.ensureVisible(target);
-    await tester.tap(target);
+    await tester.pumpAndSettle();
+    expect(target.hitTestable(), findsOneWidget);
+    await tester.tap(target.hitTestable());
     await tester.pump();
     await loaded();
+  }
+
+  Future<void> showCard() async {
+    if (card.evaluate().isEmpty) {
+      tester.state<ScrollableState>(inboxList).position.jumpTo(0);
+      await tester.pump();
+      await tester.scrollUntilVisible(card, 240, scrollable: inboxList);
+    }
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
   }
 
   try {
@@ -55,19 +74,7 @@ Future<void> runInvitationJourney(WidgetTester tester, Client client) async {
       visibleInvitations.any((entry) => entry.id == receipt.entryId),
       isTrue,
     );
-    final card = find.byKey(ValueKey('invitation-${receipt.entryId}'));
-    if (card.evaluate().isEmpty) {
-      await tester.scrollUntilVisible(
-        card,
-        240,
-        scrollable: find
-            .descendant(
-              of: find.byType(InvitationScreen),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-    }
+    await showCard();
     expect(card, findsOneWidget);
     expect(find.text('Synthetic invitation review'), findsOneWidget);
     expect(
@@ -114,18 +121,24 @@ Future<void> runInvitationJourney(WidgetTester tester, Client client) async {
     expect(find.byKey(const Key('invitation-error')), findsNothing);
     expect(find.text('Updated invitation review'), findsOneWidget);
     await tap(find.byKey(ValueKey('invitation-cancel-${receipt.entryId}')));
-    expect(find.text('Meeting cancellation notice'), findsOneWidget);
-    expect(find.text('No start time supplied.'), findsOneWidget);
-    expect(
-      find.text('Review only. The calendar event is unchanged.'),
-      findsOneWidget,
-    );
     final cancellation = await api.getInvitation(receipt.entryId);
     expect(
       cancellation.kind,
       cal.CalendarInvitationSourceKind.meetingCancellation,
     );
     expect(cancellation.timing, isNull);
+    expect(find.byKey(const Key('invitation-error')), findsNothing);
+    await showCard();
+    for (final text in [
+      'Meeting cancellation notice',
+      'No start time supplied.',
+      'Review only. The calendar event is unchanged.',
+    ]) {
+      expect(
+        find.descendant(of: card, matching: find.text(text)),
+        findsOneWidget,
+      );
+    }
     await tap(find.byKey(ValueKey('invitation-refresh-${receipt.entryId}')));
     expect(
       tester

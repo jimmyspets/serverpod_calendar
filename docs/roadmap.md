@@ -409,6 +409,18 @@ the hidden progress indicator with the inbox scrolled. The inbox now keeps
 progress and errors visible above the list, and the test verifies that
 refresh clears the stale-dismiss error and shows the updated invitation.
 
+On 2026-12-02, the separate generated-client and connected browser run
+passed its cross-host checks and then stopped when the browser could not
+find the protocol UID after tapping a calendar row in the populated list.
+The calendar journey now settles the scroll before tapping the visible
+title and waits for the editor and its protocol UID. The browser rerun
+against the same synthetic database reached the subsequent calendar rename.
+It later stopped while checking the invitation cancellation notice, although
+the host had already selected the cancellation. The invitation journey now
+finds the refreshed card by invitation ID and checks its notice there.
+The focused attendee refresh and cancellation journey passed on the same
+synthetic database.
+
 On 2026-12-02, the connected browser run with phase markers reached the
 invitation journey 8 minutes 33 seconds after the test started. Flutter
 also spent about 85 seconds starting the web target. The outer harness

@@ -87,11 +87,10 @@ void main() {
     await _idle(tester);
     final createdCalendar = await _findCalendar(client, label);
     await _openCalendarRow(tester, createdCalendar.id, label);
-    await _idle(tester);
+    final protocolUid = find.byKey(const Key('calendar-protocol-uid'));
+    await _waitFor(tester, protocolUid);
     final initialProtocolLabel = tester
-        .widget<SelectableText>(
-          find.byKey(const Key('calendar-protocol-uid')),
-        )
+        .widget<SelectableText>(protocolUid)
         .data!;
     expect(find.byKey(const Key('calendar-protocol-modified')), findsOneWidget);
     await tester.enterText(
@@ -1411,20 +1410,22 @@ Future<void> _openCalendarRow(
     await tester.pump();
     for (var step = 0; step < 100; step++) {
       if (row.evaluate().isNotEmpty) {
+        final title = find.descendant(of: row, matching: find.text(label));
         await tester.ensureVisible(row);
-        expect(
-          find.descendant(of: row, matching: find.text(label)),
-          findsOneWidget,
-        );
+        await tester.pumpAndSettle();
         expect(tester.widget<ListTile>(row).onTap, isNotNull);
-        await tester.tap(row);
-        await tester.pump();
+        expect(title.hitTestable(), findsOneWidget);
+        await tester.tap(title.hitTestable());
+        await tester.pumpAndSettle();
+        expect(find.text('Edit calendar'), findsOneWidget);
         return;
       }
       if (more.evaluate().isNotEmpty) {
         await tester.ensureVisible(more);
+        await tester.pumpAndSettle();
         expect(tester.widget<TextButton>(more).onPressed, isNotNull);
-        await tester.tap(more);
+        expect(more.hitTestable(), findsOneWidget);
+        await tester.tap(more.hitTestable());
         await tester.pump();
         break;
       }
