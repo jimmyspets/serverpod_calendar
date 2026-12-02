@@ -434,6 +434,13 @@ extension CalendarSchedulingCutoffLifecycle on CalendarService {
       meeting,
       transaction: tx,
     );
+    _eventProtocolValue(
+      () => validateEventFutureContent(
+        proposed.content,
+        event.data.timingOverrides,
+        event.data.futureContentRules,
+      ),
+    );
     event.data.content = proposed.content;
     event.data.protocolState = proposed.protocolState;
     event.data.updatedAt = now;

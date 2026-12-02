@@ -1632,12 +1632,71 @@ $future_content_schema$;
     print("PASS: Fresh and populated future-content migrations preserve cutoff and occurrence progress.")
 
 
+
+def verify_event_future_content_upgrade(database):
+    migrations = SERVER / "migrations"
+    before = migrations / "20261201112953854-native-task-future-content"
+    after = migrations / "20261202052710063-native-event-future-content"
+    sql(database, (before / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+INSERT INTO serverpod_calendar_identity (id,"scopeKey",revision)
+VALUES ('20300000-0000-4000-8000-000000000001','event-future-upgrade',1);
+INSERT INTO serverpod_calendar_event (id,"calendarId",revision)
+VALUES ('20300000-0000-4000-8000-000000000002','20300000-0000-4000-8000-000000000001',5);
+INSERT INTO serverpod_calendar_event_data
+("eventId","calendarId","protocolUid","uidDigest","protocolState","timingOverrides",content,"createdAt","updatedAt")
+VALUES ('20300000-0000-4000-8000-000000000002','20300000-0000-4000-8000-000000000001',
+ 'synthetic-event',repeat('1',64),'{"version":{"sequence":3,"stamp":"2026-03-01T00:00:00Z"},"overrides":[]}',
+ '{"singles":[],"future":[],"cancelledFrom":{"kind":"date","start":{"year":2026,"month":3,"day":3}}}',
+ '{"summary":"Retained event","timing":{"kind":"date","start":{"year":2026,"month":3,"day":1}}}',
+ '2026-03-01','2026-03-02');
+CREATE TABLE old_event_future_data AS SELECT to_jsonb(e) AS payload FROM serverpod_calendar_event_data e;
+CREATE TABLE old_event_future_identity AS SELECT to_jsonb(e) AS payload FROM serverpod_calendar_event e;
+""")
+    sql(database, (after / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, """
+DO $event_future$
+BEGIN
+ IF (SELECT to_jsonb(e)-'futureContentRules' FROM serverpod_calendar_event_data e)
+      IS DISTINCT FROM (SELECT payload FROM old_event_future_data)
+ OR (SELECT to_jsonb(e) FROM serverpod_calendar_event e)
+      IS DISTINCT FROM (SELECT payload FROM old_event_future_identity)
+ OR EXISTS(SELECT 1 FROM serverpod_calendar_event_data WHERE "futureContentRules" IS NOT NULL)
+ THEN RAISE EXCEPTION 'Future content upgrade changed the retained event state'; END IF;
+END;
+$event_future$;
+""")
+    fresh = f"{database}_event_future"
+    assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+_event_future", fresh)
+    sql("postgres", f"CREATE DATABASE {fresh};")
+    try:
+        sql(fresh, (after / "definition.sql").read_text(encoding="utf-8"))
+        schema = """
+DO $event_future_schema$
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+   WHERE table_name='serverpod_calendar_event_data'
+     AND column_name='futureContentRules' AND data_type='json' AND is_nullable='YES')
+ THEN RAISE EXCEPTION 'Missing nullable future content column'; END IF;
+END;
+$event_future_schema$;
+"""
+        sql(fresh, schema)
+        sql(database, schema)
+    finally:
+        sql("postgres", f"DROP DATABASE {fresh};")
+    print("PASS: Fresh and populated event future-content migrations preserve legacy event state.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--event-future-content-upgrade-only" in __import__("sys").argv:
+            verify_event_future_content_upgrade(database)
+            return
         if "--task-future-content-upgrade-only" in __import__("sys").argv:
             verify_task_future_content_upgrade(database)
             return

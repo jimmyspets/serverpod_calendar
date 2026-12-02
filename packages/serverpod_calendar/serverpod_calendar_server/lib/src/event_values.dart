@@ -9,6 +9,7 @@ part 'event_override_values.dart';
 part 'event_occurrence_query_values.dart';
 part 'event_alarm_candidates.dart';
 part 'event_occurrence_content_values.dart';
+part 'event_future_content_values.dart';
 part 'event_source_metadata_values.dart';
 part 'event_source_alarm_values.dart';
 part 'event_scheduling_projection_values.dart';
@@ -398,8 +399,10 @@ CalendarEventOccurrencePreview previewEventOccurrences(
   CalendarEventOccurrenceQuery q, {
   CalendarEventTimingOverrides? overrides,
   List<CalendarEventTiming>? periods,
+  List<CalendarEventFutureContentRule>? futureRules,
 }) {
   periods ??= content.periods;
+  final futureWork = RecurrenceWorkBudget(maxWork: eventMaxCandidateWork);
   final extra = q.fieldGroups ?? const <CalendarEventFieldGroup>[];
   if (extra.length > 3 || !eventOccurrenceContentGroups.containsAll(extra)) {
     throw ArgumentError('Only content preview groups may be added');
@@ -488,11 +491,17 @@ CalendarEventOccurrencePreview previewEventOccurrences(
             start: row.originalStart,
           );
           final own = eventOriginalContent(overrides, original);
+          final (effective, anchors) = resolveEventFutureContent(
+            content,
+            own,
+            original,
+            futureRules,
+            groups,
+            work: futureWork,
+          );
           return row.copyWith(
-            content: eventDisclosedOccurrenceContent(
-              eventEffectiveOccurrenceContent(content, own),
-              groups,
-            ),
+            content: eventDisclosedOccurrenceContent(effective, groups),
+            futureContentAnchors: anchors,
             contentOverrides: eventDisclosedOccurrenceContent(own, groups),
           );
         })(),

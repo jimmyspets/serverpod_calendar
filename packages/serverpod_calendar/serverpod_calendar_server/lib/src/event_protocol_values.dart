@@ -197,6 +197,7 @@ CalendarEventProtocolState advanceEventProtocol(
   CalendarEventContent after,
   CalendarEventTimingOverrides? afterEdits,
   DateTime now, {
+  bool nativeMasterChanged = false,
   bool replaceSourceMetadata = false,
   CalendarEventSourceMetadata? sourceMetadata,
 }) {
@@ -204,6 +205,7 @@ CalendarEventProtocolState advanceEventProtocol(
       ? validateEventSourceMetadata(sourceMetadata)
       : current.sourceMetadata;
   final masterChanged =
+      nativeMasterChanged ||
       _json(beforeEdits?.cancelledFrom?.toJson()) !=
           _json(afterEdits?.cancelledFrom?.toJson()) ||
       _json(before.toJson()) != _json(after.toJson()) ||

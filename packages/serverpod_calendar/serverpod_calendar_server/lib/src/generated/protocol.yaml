@@ -79,6 +79,7 @@ calendarEvent:
   - changeStatus:
   - changeOccurrence:
   - changeOccurrenceContent:
+  - changeFutureContent:
   - deleteEvent:
 calendarFreeBusyExchange:
   - listFreeBusyInbox:

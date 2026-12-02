@@ -60,6 +60,7 @@ List<EventOccurrenceWindowProjection> eventOccurrenceWindow(
   required Set<CalendarEventFieldGroup> groups,
   required EventOccurrenceQueryWork work,
   bool includeCancelled = true,
+  List<CalendarEventFutureContentRule>? futureRules,
 }) {
   final cancelled = {
     for (final own in overrides?.singles ?? <CalendarEventSingleOverride>[])
@@ -83,13 +84,19 @@ List<EventOccurrenceWindowProjection> eventOccurrenceWindow(
       start: row.originalStart,
     );
     final own = eventOriginalContent(overrides, original);
+    final (effective, anchors) = resolveEventFutureContent(
+      content,
+      own,
+      original,
+      futureRules,
+      groups,
+      work: work.recurrence,
+    );
     result.add(
       EventOccurrenceWindowProjection(
         row.copyWith(
-          content: eventDisclosedOccurrenceContent(
-            eventEffectiveOccurrenceContent(content, own),
-            groups,
-          ),
+          content: eventDisclosedOccurrenceContent(effective, groups),
+          futureContentAnchors: anchors,
           contentOverrides: eventDisclosedOccurrenceContent(own, groups),
         ),
         start,

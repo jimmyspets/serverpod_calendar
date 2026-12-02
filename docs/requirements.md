@@ -203,16 +203,16 @@ The maintainer selected recurrence storage/bounded API and example previews firs
 
 The maintainer selected timing edits for one/this-and-future, single cancellation/restoration, preservation with orphaning-pattern rejection, and deferred future cancellation. [ADR 0055](adr/0055-native-occurrence-timing-edits.md) and [the guide](native-occurrence-timing.md) describe this FR-03/04/08/27 increment. Dedicated actions preserve original identity and master content, use current event revision and actual parent/event/action policy context, and revalidate retained overrides during master changes. Summary/description/location/status/transparency remain on the series. This supersedes earlier blanket pending statements for native timing edits only; content overrides, future cancellation, availability, ICS/feed/scheduling and alarm execution remain pending.
 
-## Proposed native event future content
+## Native event future content
 
-[Proposed ADR 0206](adr/0206-native-event-future-content.md) addresses
-native recurring-event editing under FR-03, FR-04 and FR-08, and
-relative reminder projection under FR-29. It proposes independent
-per-field rules from an exact original, protected occurrence previews,
-and explicit rejection of current-state wire projections that cannot
-represent the rules faithfully. It awaits maintainer review before
-implementation. Existing standalone and scheduling RANGE text remains
-anchor-local.
+[Accepted ADR 0206](adr/0206-native-event-future-content.md) extends
+native recurring-event editing under FR-03, FR-04 and FR-08 and
+relative reminder projection under FR-29. The scoped implementation
+adds independent per-field rules from an exact original, protected
+occurrence previews, and explicit rejection of current-state wire
+projections that cannot represent the rules faithfully. Existing
+standalone and scheduling RANGE text remains anchor-local.
+[Implementation and validation](native-event-future-content.md)
 
 ## First per-calendar free/busy increment, 2026-10-21
 

@@ -1,6 +1,8 @@
 # ADR 0206: Native future content for recurring events
 
-Status: **Proposed. Maintainer approval is required before implementation.** Date: 2026-12-01.
+Status: **Accepted by explicit maintainer agreement on 2026-12-02. Scoped implementation validated locally.**
+
+See the [implementation and validation](../native-event-future-content.md).
 
 ## Context
 
@@ -12,7 +14,7 @@ establishes per-field future content for tasks. The event roadmap still
 calls for the equivalent native operation without changing the existing
 meaning of imported detached VEVENT text.
 
-## Proposed native contract
+## Accepted native contract
 
 Add a separate action on a saved recurring event for summary, description
 and location from an exact original onward. Require one to three unique

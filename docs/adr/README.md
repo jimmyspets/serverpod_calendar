@@ -238,7 +238,7 @@ The retained ADRs distinguish confirmed scope from proposed implementation detai
 | [0203](0203-native-task-future-cancellation.md) | Native recurring task future cancellation and restoration | Accepted by explicit maintainer agreement. Implement one saved cutoff independent of progress across previews, reminders and interchange guards. |
 | [0204](0204-send-finite-suffix-attendee-reply.md) | Send one explicit finite-suffix attendee REPLY | Accepted by explicit maintainer agreement. Use exact source proof, shared response state and atomic grouped delivery. |
 | [0205](0205-native-task-future-content.md) | Native future content for recurring tasks | Accepted by explicit maintainer agreement. Keep independent field precedence, protected previews, reminder behavior and interchange guards. |
-| [0206](0206-native-event-future-content.md) | Native future content for recurring events | Proposed. Review exact original resolution, native-only storage, disclosure and feed/scheduling consequences. |
+| [0206](0206-native-event-future-content.md) | Native future content for recurring events | Accepted by explicit maintainer agreement. Native original resolution, protected previews and representability guards are implemented. |
 
 The maintainer authorized consolidating superseded uncommitted drafts and renumbering the remaining records consecutively before the first commit. Relevant guidance is retained in the availability and metadata records and the current RFC tables. Filenames, titles, index entries and references follow the current numbering.
 

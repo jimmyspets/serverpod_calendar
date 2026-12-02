@@ -1,0 +1,5 @@
+class: CalendarEventFutureContentAnchor
+immutable: true
+fields:
+  field: CalendarEventContentField
+  originalStart: CalendarEventTiming

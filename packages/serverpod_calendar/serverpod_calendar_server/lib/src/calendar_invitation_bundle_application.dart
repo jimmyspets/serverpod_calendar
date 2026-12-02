@@ -959,6 +959,7 @@ extension CalendarInvitationBundleOperations on CalendarService {
           _invOptions.maxDismissed) {
         throw _failure(CalendarFailureCode.limitExceeded);
       }
+      _requireRepresentableEventDraft(event);
       event.data.content = member.content;
       event.data.timingOverrides = member.timingOverrides;
       event.data.protocolState = member.protocolState;

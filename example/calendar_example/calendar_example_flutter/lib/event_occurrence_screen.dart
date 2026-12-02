@@ -190,29 +190,58 @@ class _EventOccurrenceScreenState extends State<EventOccurrenceScreen> {
     if (changed == true && mounted) await _load(refresh: true);
   }
 
-  Future<void> _content(cal.CalendarEventOccurrence occurrence) async {
-    final changes =
-        await showDialog<List<cal.CalendarEventOccurrenceContentChange>>(
-          context: context,
-          builder: (_) => EventContentEditor(occurrence: occurrence),
+  Future<void> _content(
+    cal.CalendarEventOccurrence occurrence, {
+    bool future = false,
+  }) async {
+    final api = widget.client.modules.serverpod_calendar.calendarEvent;
+    final original = _anchor(occurrence.originalStart);
+    final event = _event;
+    final Future<void> Function() save;
+    if (future) {
+      final changes =
+          await showDialog<List<cal.CalendarEventFutureContentChange>>(
+            context: context,
+            builder: (_) => EventContentEditor(
+              occurrence: occurrence,
+              futureOriginalLabel: _label(occurrence.originalStart),
+            ),
+          );
+      if (changes == null || !mounted) return;
+      save = () async {
+        await api.changeFutureContent(
+          cal.CalendarEventFutureContentRequest(
+            eventId: event.id,
+            expectedRevision: event.revision,
+            originalStart: original,
+            changes: changes,
+          ),
         );
-    if (changes == null || !mounted) {
-      return;
+      };
+    } else {
+      final changes =
+          await showDialog<List<cal.CalendarEventOccurrenceContentChange>>(
+            context: context,
+            builder: (_) => EventContentEditor(occurrence: occurrence),
+          );
+      if (changes == null || !mounted) return;
+      save = () async {
+        await api.changeOccurrenceContent(
+          cal.CalendarEventOccurrenceContentRequest(
+            eventId: event.id,
+            expectedRevision: event.revision,
+            originalStart: original,
+            changes: changes,
+          ),
+        );
+      };
     }
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.client.modules.serverpod_calendar.calendarEvent
-          .changeOccurrenceContent(
-            cal.CalendarEventOccurrenceContentRequest(
-              eventId: _event.id,
-              expectedRevision: _event.revision,
-              originalStart: _anchor(occurrence.originalStart),
-              changes: changes,
-            ),
-          );
+      await save();
       await _load(refresh: true);
     } catch (e) {
       if (mounted) {
@@ -309,6 +338,12 @@ class _EventOccurrenceScreenState extends State<EventOccurrenceScreen> {
                 Text(
                   'Summary: ${o.content?.summary ?? ""}; description: ${o.content?.description ?? ""}; location: ${o.content?.location ?? ""}',
                 ),
+              for (final anchor
+                  in o.futureContentAnchors ??
+                      const <cal.CalendarEventFutureContentAnchor>[])
+                Text(
+                  '${anchor.field.name} from original ${_label(anchor.originalStart.start)}',
+                ),
               Wrap(
                 children: [
                   if ([
@@ -322,6 +357,23 @@ class _EventOccurrenceScreenState extends State<EventOccurrenceScreen> {
                       ),
                       onPressed: _busy || _stale ? null : () => _content(o),
                       child: const Text('Edit this content'),
+                    ),
+                  if ([
+                        cal.CalendarEventFieldGroup.summary,
+                        cal.CalendarEventFieldGroup.description,
+                        cal.CalendarEventFieldGroup.location,
+                      ].every((g) => _preview!.disclosedGroups.contains(g)) &&
+                      (_event.recurrence?.rule != null ||
+                          (_event.recurrence?.inclusions.isNotEmpty ?? false) ||
+                          (_event.periods?.isNotEmpty ?? false)))
+                    TextButton(
+                      key: ValueKey(
+                        'event-future-content-${occurrenceKey(o.originalStart)}',
+                      ),
+                      onPressed: _busy || _stale
+                          ? null
+                          : () => _content(o, future: true),
+                      child: const Text('Edit this and future content'),
                     ),
                   TextButton(
                     key: ValueKey(

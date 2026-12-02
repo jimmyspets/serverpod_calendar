@@ -89,6 +89,8 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_event_export_req
     as _ietvbrxp;
 import 'package:serverpod_calendar_client/src/protocol/calendar_event_field_group.dart'
     as _icxx5h8a;
+import 'package:serverpod_calendar_client/src/protocol/calendar_event_future_content_request.dart'
+    as _ifaqomq9;
 import 'package:serverpod_calendar_client/src/protocol/calendar_event_import_request.dart'
     as _i0or7p8q;
 import 'package:serverpod_calendar_client/src/protocol/calendar_event_import_result.dart'
@@ -1071,6 +1073,14 @@ class EndpointCalendarEvent extends _isc.EndpointRef {
   ) => caller.callServerEndpoint<_ieh64e0q.CalendarEventReceipt?>(
     'serverpod_calendar.calendarEvent',
     'changeOccurrenceContent',
+    {'request': request},
+  );
+
+  _ida.Future<_ieh64e0q.CalendarEventReceipt?> changeFutureContent(
+    _ifaqomq9.CalendarEventFutureContentRequest request,
+  ) => caller.callServerEndpoint<_ieh64e0q.CalendarEventReceipt?>(
+    'serverpod_calendar.calendarEvent',
+    'changeFutureContent',
     {'request': request},
   );
 

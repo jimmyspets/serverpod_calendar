@@ -731,6 +731,13 @@ extension CalendarSchedulingOccurrenceOperations on CalendarService {
         transaction: tx,
       );
       e.data.content = content;
+      _eventProtocolValue(
+        () => validateEventFutureContent(
+          content,
+          edits,
+          e.data.futureContentRules,
+        ),
+      );
       e.data.timingOverrides = edits;
       e.data.protocolState = state;
       e.data.updatedAt = now;

@@ -480,6 +480,43 @@ void main() {
       );
     }
 
+    test('future content blocks new draft publication and preserves retained operations', () async {
+      final content = masterContent();
+      final id = await masterEvent(content);
+      final command = masterRequest(id, content);
+      final first = await service.saveAndNotify(command);
+      final future = (await service.changeEventFutureContent(
+        CalendarEventFutureContentRequest(
+          eventId: id,
+          expectedRevision: first.eventRevision,
+          originalStart: originalDay(28),
+          changes: const [
+            CalendarEventFutureContentChange(
+              field: CalendarEventContentField.summary,
+              action: CalendarEventFutureContentAction.setValue,
+              text: 'Private future draft',
+            ),
+          ],
+        ),
+      ))!;
+      await expectLater(
+        notifyCurrent(id, content),
+        failure(CalendarFailureCode.dependencyConflict),
+      );
+      final retry = await service.saveAndNotify(command);
+      expect(retry.publicationId, first.publicationId);
+      final cancel = await service.cancelAndNotify(
+        cancelRequest(id, revision: future.revision),
+      );
+      final payload = (await publication(cancel.publicationId)).payload;
+      expect(payload, contains('METHOD:CANCEL'));
+      expect(payload, isNot(contains('Private future draft')));
+      expect(
+        (await eventData(id)).futureContentRules!.single.changes.single.text,
+        'Private future draft',
+      );
+    });
+
     Future<IcalendarSchedulingMessage> messageFor(
       CalendarSchedulingReceipt receipt,
     ) async => parseIcalendarSchedulingMessage(

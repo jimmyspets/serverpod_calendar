@@ -964,25 +964,18 @@ final class _AlarmWorker {
       String? summary;
       final event = snapshot.parent.event;
       if (event != null) {
-        CalendarEventOccurrenceContent? own;
-        for (final s
-            in event.data.timingOverrides?.singles ??
-                <CalendarEventSingleOverride>[]) {
-          if (taskOriginalKey(s.originalStart) == intent.originalKey) {
-            own = s.contentOverrides;
-          }
-        }
-        for (final s
-            in event.data.timingOverrides?.future ??
-                <CalendarEventFutureOverride>[]) {
-          if (taskOriginalKey(s.originalStart) == intent.originalKey) {
-            own = s.contentOverrides;
-          }
-        }
-        summary = eventEffectiveOccurrenceContent(
-          event.data.content,
-          own,
-        ).summary;
+        final original = snapshot.row.definition.absoluteUtc == null
+            ? _alarmOriginal(intent.originalKey)
+            : null;
+        summary = original == null
+            ? event.data.content.summary
+            : resolveEventFutureContent(
+                event.data.content,
+                eventOriginalContent(event.data.timingOverrides, original),
+                original,
+                event.data.futureContentRules,
+                const {CalendarEventFieldGroup.summary},
+              ).$1.summary;
       } else {
         final task = snapshot.parent.task!;
         final own = snapshot.records

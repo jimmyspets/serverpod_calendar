@@ -15,6 +15,7 @@ import 'package:serverpod_calendar_server/src/generated/protocol.dart'
     as _ix00hwbf;
 
 import 'calendar_event_civil.dart' as _i1bb5k1r;
+import 'calendar_event_future_content_anchor.dart' as _iz0iq46x;
 import 'calendar_event_occurrence_content.dart' as _io4uvjqi;
 
 abstract class CalendarEventOccurrence
@@ -27,6 +28,7 @@ abstract class CalendarEventOccurrence
     this.endUtc,
     this.content,
     this.contentOverrides,
+    this.futureContentAnchors,
   });
 
   factory CalendarEventOccurrence({
@@ -37,6 +39,7 @@ abstract class CalendarEventOccurrence
     DateTime? endUtc,
     _io4uvjqi.CalendarEventOccurrenceContent? content,
     _io4uvjqi.CalendarEventOccurrenceContent? contentOverrides,
+    List<_iz0iq46x.CalendarEventFutureContentAnchor>? futureContentAnchors,
   }) = _CalendarEventOccurrenceImpl;
 
   factory CalendarEventOccurrence.fromJson(
@@ -73,6 +76,12 @@ abstract class CalendarEventOccurrence
                 .deserialize<_io4uvjqi.CalendarEventOccurrenceContent>(
                   jsonSerialization['contentOverrides'],
                 ),
+      futureContentAnchors: jsonSerialization['futureContentAnchors'] == null
+          ? null
+          : _ix00hwbf.Protocol()
+                .deserialize<List<_iz0iq46x.CalendarEventFutureContentAnchor>>(
+                  jsonSerialization['futureContentAnchors'],
+                ),
     );
   }
 
@@ -90,6 +99,8 @@ abstract class CalendarEventOccurrence
 
   _io4uvjqi.CalendarEventOccurrenceContent? contentOverrides;
 
+  List<_iz0iq46x.CalendarEventFutureContentAnchor>? futureContentAnchors;
+
   /// Returns a shallow copy of this [CalendarEventOccurrence]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -104,6 +115,8 @@ abstract class CalendarEventOccurrence
         const _UndefinedCalendarEventOccurrence$content(),
     _io4uvjqi.CalendarEventOccurrenceContent? contentOverrides =
         const _UndefinedCalendarEventOccurrence$content(),
+    List<_iz0iq46x.CalendarEventFutureContentAnchor>? futureContentAnchors =
+        const _is.$UndefinedList<_iz0iq46x.CalendarEventFutureContentAnchor>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -117,6 +130,10 @@ abstract class CalendarEventOccurrence
       if (content != null) 'content': content?.toJson(),
       if (contentOverrides != null)
         'contentOverrides': contentOverrides?.toJson(),
+      if (futureContentAnchors != null)
+        'futureContentAnchors': futureContentAnchors?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
     };
   }
 
@@ -132,6 +149,10 @@ abstract class CalendarEventOccurrence
       if (content != null) 'content': content?.toJsonForProtocol(),
       if (contentOverrides != null)
         'contentOverrides': contentOverrides?.toJsonForProtocol(),
+      if (futureContentAnchors != null)
+        'futureContentAnchors': futureContentAnchors?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
     };
   }
 
@@ -160,6 +181,7 @@ class _CalendarEventOccurrenceImpl extends CalendarEventOccurrence {
     DateTime? endUtc,
     _io4uvjqi.CalendarEventOccurrenceContent? content,
     _io4uvjqi.CalendarEventOccurrenceContent? contentOverrides,
+    List<_iz0iq46x.CalendarEventFutureContentAnchor>? futureContentAnchors,
   }) : super._(
          originalStart: originalStart,
          start: start,
@@ -168,6 +190,7 @@ class _CalendarEventOccurrenceImpl extends CalendarEventOccurrence {
          endUtc: endUtc,
          content: content,
          contentOverrides: contentOverrides,
+         futureContentAnchors: futureContentAnchors,
        );
 
   /// Returns a shallow copy of this [CalendarEventOccurrence]
@@ -185,6 +208,8 @@ class _CalendarEventOccurrenceImpl extends CalendarEventOccurrence {
         const _UndefinedCalendarEventOccurrence$content(),
     _io4uvjqi.CalendarEventOccurrenceContent? contentOverrides =
         const _UndefinedCalendarEventOccurrence$content(),
+    List<_iz0iq46x.CalendarEventFutureContentAnchor>? futureContentAnchors =
+        const _is.$UndefinedList<_iz0iq46x.CalendarEventFutureContentAnchor>(),
   }) {
     return CalendarEventOccurrence(
       originalStart: originalStart ?? this.originalStart.copyWith(),
@@ -200,6 +225,9 @@ class _CalendarEventOccurrenceImpl extends CalendarEventOccurrence {
       contentOverrides: contentOverrides is _is.UndefinedSentinel
           ? this.contentOverrides?.copyWith()
           : contentOverrides,
+      futureContentAnchors: futureContentAnchors is _is.UndefinedSentinel
+          ? this.futureContentAnchors?.map((e0) => e0.copyWith()).toList()
+          : futureContentAnchors,
     );
   }
 }

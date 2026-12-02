@@ -1,0 +1,6 @@
+class: CalendarEventFutureContentRule
+serverOnly: true
+immutable: true
+fields:
+  originalStart: CalendarEventTiming
+  changes: List<CalendarEventFutureContentChange>

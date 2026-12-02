@@ -17,6 +17,7 @@ import 'package:serverpod_calendar_server/src/generated/protocol.dart'
     as _ix00hwbf;
 
 import 'calendar_event_content.dart' as _id4cvk34;
+import 'calendar_event_future_content_rule.dart' as _ih1cjb2e;
 import 'calendar_event_import_baseline.dart' as _iblybidp;
 import 'calendar_event_origin.dart' as _ipbrznp8;
 import 'calendar_event_protocol_state.dart' as _i8iqsbco;
@@ -34,6 +35,7 @@ abstract class CalendarEventDataRecord
     this.protocolState,
     this.importBaseline,
     this.timingOverrides,
+    this.futureContentRules,
     required this.content,
     required this.createdAt,
     required this.updatedAt,
@@ -49,6 +51,7 @@ abstract class CalendarEventDataRecord
     _i8iqsbco.CalendarEventProtocolState? protocolState,
     _iblybidp.CalendarEventImportBaseline? importBaseline,
     _ijijze99.CalendarEventTimingOverrides? timingOverrides,
+    List<_ih1cjb2e.CalendarEventFutureContentRule>? futureContentRules,
     required _id4cvk34.CalendarEventContent content,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -90,6 +93,12 @@ abstract class CalendarEventDataRecord
                 .deserialize<_ijijze99.CalendarEventTimingOverrides>(
                   jsonSerialization['timingOverrides'],
                 ),
+      futureContentRules: jsonSerialization['futureContentRules'] == null
+          ? null
+          : _ix00hwbf.Protocol()
+                .deserialize<List<_ih1cjb2e.CalendarEventFutureContentRule>>(
+                  jsonSerialization['futureContentRules'],
+                ),
       content: _ix00hwbf.Protocol().deserialize<_id4cvk34.CalendarEventContent>(
         jsonSerialization['content'],
       ),
@@ -125,6 +134,8 @@ abstract class CalendarEventDataRecord
 
   _ijijze99.CalendarEventTimingOverrides? timingOverrides;
 
+  List<_ih1cjb2e.CalendarEventFutureContentRule>? futureContentRules;
+
   _id4cvk34.CalendarEventContent content;
 
   DateTime createdAt;
@@ -150,6 +161,8 @@ abstract class CalendarEventDataRecord
         const _UndefinedCalendarEventDataRecord$importBaseline(),
     _ijijze99.CalendarEventTimingOverrides? timingOverrides =
         const _UndefinedCalendarEventDataRecord$timingOverrides(),
+    List<_ih1cjb2e.CalendarEventFutureContentRule>? futureContentRules =
+        const _is.$UndefinedList<_ih1cjb2e.CalendarEventFutureContentRule>(),
     _id4cvk34.CalendarEventContent? content,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -167,6 +180,10 @@ abstract class CalendarEventDataRecord
       if (protocolState != null) 'protocolState': protocolState?.toJson(),
       if (importBaseline != null) 'importBaseline': importBaseline?.toJson(),
       if (timingOverrides != null) 'timingOverrides': timingOverrides?.toJson(),
+      if (futureContentRules != null)
+        'futureContentRules': futureContentRules?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
       'content': content.toJson(),
       'createdAt': createdAt.toJson(),
       'updatedAt': updatedAt.toJson(),
@@ -237,6 +254,7 @@ class _CalendarEventDataRecordImpl extends CalendarEventDataRecord {
     _i8iqsbco.CalendarEventProtocolState? protocolState,
     _iblybidp.CalendarEventImportBaseline? importBaseline,
     _ijijze99.CalendarEventTimingOverrides? timingOverrides,
+    List<_ih1cjb2e.CalendarEventFutureContentRule>? futureContentRules,
     required _id4cvk34.CalendarEventContent content,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -250,6 +268,7 @@ class _CalendarEventDataRecordImpl extends CalendarEventDataRecord {
          protocolState: protocolState,
          importBaseline: importBaseline,
          timingOverrides: timingOverrides,
+         futureContentRules: futureContentRules,
          content: content,
          createdAt: createdAt,
          updatedAt: updatedAt,
@@ -272,6 +291,8 @@ class _CalendarEventDataRecordImpl extends CalendarEventDataRecord {
         const _UndefinedCalendarEventDataRecord$importBaseline(),
     _ijijze99.CalendarEventTimingOverrides? timingOverrides =
         const _UndefinedCalendarEventDataRecord$timingOverrides(),
+    List<_ih1cjb2e.CalendarEventFutureContentRule>? futureContentRules =
+        const _is.$UndefinedList<_ih1cjb2e.CalendarEventFutureContentRule>(),
     _id4cvk34.CalendarEventContent? content,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -292,6 +313,9 @@ class _CalendarEventDataRecordImpl extends CalendarEventDataRecord {
       timingOverrides: timingOverrides is _is.UndefinedSentinel
           ? this.timingOverrides?.copyWith()
           : timingOverrides,
+      futureContentRules: futureContentRules is _is.UndefinedSentinel
+          ? this.futureContentRules?.map((e0) => e0.copyWith()).toList()
+          : futureContentRules,
       content: content ?? this.content.copyWith(),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -362,6 +386,16 @@ class CalendarEventDataRecordUpdateTable
       );
 
   _is.ColumnValue<
+    List<_ih1cjb2e.CalendarEventFutureContentRule>,
+    List<_ih1cjb2e.CalendarEventFutureContentRule>
+  >
+  futureContentRules(List<_ih1cjb2e.CalendarEventFutureContentRule>? value) =>
+      _is.ColumnValue(
+        table.futureContentRules,
+        value,
+      );
+
+  _is.ColumnValue<
     _id4cvk34.CalendarEventContent,
     _id4cvk34.CalendarEventContent
   >
@@ -424,6 +458,11 @@ class CalendarEventDataRecordTable extends _is.Table<int?> {
           'timingOverrides',
           this,
         );
+    futureContentRules =
+        _is.ColumnSerializable<List<_ih1cjb2e.CalendarEventFutureContentRule>>(
+          'futureContentRules',
+          this,
+        );
     content = _is.ColumnSerializable<_id4cvk34.CalendarEventContent>(
       'content',
       this,
@@ -459,6 +498,11 @@ class CalendarEventDataRecordTable extends _is.Table<int?> {
   late final _is.ColumnSerializable<_ijijze99.CalendarEventTimingOverrides>
   timingOverrides;
 
+  late final _is.ColumnSerializable<
+    List<_ih1cjb2e.CalendarEventFutureContentRule>
+  >
+  futureContentRules;
+
   late final _is.ColumnSerializable<_id4cvk34.CalendarEventContent> content;
 
   late final _is.ColumnDateTime createdAt;
@@ -476,6 +520,7 @@ class CalendarEventDataRecordTable extends _is.Table<int?> {
     protocolState,
     importBaseline,
     timingOverrides,
+    futureContentRules,
     content,
     createdAt,
     updatedAt,

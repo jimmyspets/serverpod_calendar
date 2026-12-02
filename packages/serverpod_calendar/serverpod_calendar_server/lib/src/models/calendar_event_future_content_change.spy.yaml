@@ -1,0 +1,6 @@
+class: CalendarEventFutureContentChange
+immutable: true
+fields:
+  field: CalendarEventContentField
+  action: CalendarEventFutureContentAction
+  text: String?
