@@ -250,7 +250,7 @@ Native metadata editing is partial evidence for FR-24, not ICS interoperability.
 - [x] Record the confirmed [event export boundary](adr/0081-authenticated-event-export-contract.md): explicit complete series from one calendar, all-or-nothing availability/authorization, separate export permission and full supported field disclosure.
 - [x] Add [explicit event source replacement](event-source-replacement.md) under ADR 0105 with exact selection, recorded baselines, local conflicts, no-op retries and separate lifecycle authority.
 - [x] Implement [current-state event export](event-export.md) under ADR 0082 with full disclosure, atomic selection, current semantic validation, regenerated zones and explicit unrepresentable-state rejection. Explicit event replacement follows under ADR 0105; adoption/overwrite remains separate.
-- [ ] Review the concrete ADR 0079 representation, limits and migration mechanics in the draft PR before accepting them as final contracts.
+- [x] Review the ADR 0079 event storage representation, limits and migration against the merged implementation and populated-upgrade evidence. Maintainer acceptance of the concrete contract remains separate. [Engineering review](event-storage.md#engineering-review-of-adr-0079)
 
 
 - [x] Preserve bounded read-only VEVENT CLASS/URL and grouped CATEGORIES/COMMENT/CONTACT through storage, edits and authorized import/export/replacement under [ADR 0107](adr/0107-read-only-event-source-metadata.md), with independent source-read permission and bounded own-component matching. Native metadata editors remain separate.

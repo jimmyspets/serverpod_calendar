@@ -1,6 +1,25 @@
 # Source-preserving event storage
 
-Status: **implemented prerequisite under ADR 0078; concrete storage mechanics under draft review**. [ADR 0079](adr/0079-source-preserving-event-storage.md) records this batch. Authenticated create-only VEVENT import now follows under ADR 0080; current-state event export now follows under ADR 0082; source replacement remains separate. Pure conversion is not an import permission or database operation.
+The storage prerequisite under ADR 0078 is implemented. An engineering review of the concrete mechanics is recorded below. [ADR 0079](adr/0079-source-preserving-event-storage.md) records the original batch. Authenticated create-only VEVENT import follows under ADR 0080 and current-state event export under ADR 0082.
+
+## Engineering review of ADR 0079
+
+Reviewed the merged storage implementation and its retained behavior on
+2026-12-02. The representation and populated-upgrade checks support the
+following findings. Maintainer acceptance of the concrete ADR remains
+separate. [Original implementation PR](https://github.com/jimmyspets/serverpod_calendar/pull/34)
+
+| Area | Finding |
+| --- | --- |
+| Identity and physical layout | The active data model retains one row per native event and stores the actual parent UUID, exact TEXT source UID and SHA-256 digest. The non-unique parent/digest index finds candidates. Exact string comparison under the scope transaction decides a conflict. |
+| Migration | The module and example migrations convert the existing UID to TEXT in place, remove the UUID default, and backfill the parent and digest before enforcing non-null columns. Generated definitions agree with the resulting columns and candidate index. The populated probe verifies row count, original payloads and revisions, correct backfill and null protocol/baseline history for legacy rows. |
+| Baseline and limits | The active-row snapshot remains private and bounded to 2 MiB of UTF-8. Current code checks the profile, exact UID, component state and stored source sequence. ADR 0106 superseded the original v1 snapshot with v2. Unsupported v1 snapshots fail without being initialized as current history. |
+| Edit and disclosure rules | The event storage integration cases verify retention and explicit clearing, independent occurrence and master versions, stable no-op versions, rollback on stale/denied/overflow writes, and legacy initialization without inventing stored history. The authorization groups govern which version and annotation values a caller can see. |
+
+Historical validation includes the populated migration and focused storage
+tests. In the later exact-head run on `98a879c`, the storage integration
+cases and the populated migration probe passed again. That run supplies
+evidence for these stages. [Historical validation record](scaffold-validation.md#event-source-storage-2026-10-23)
 
 Native UUIDs, actual parent calendars and optimistic API revisions remain independent of protocol UIDs and versions. Active rows now store exact TEXT protocol UIDs (up to the existing 4,096-code-point profile), their actual calendar UUID and a SHA-256 candidate digest. The non-unique calendar/digest index narrows candidates; exact case-sensitive strings decide conflicts under the shared scope lock. Native creation generates its UID. A source UID never grants ownership or chooses a native identity.
 
