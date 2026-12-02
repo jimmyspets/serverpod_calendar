@@ -240,6 +240,7 @@ The retained ADRs distinguish confirmed scope from proposed implementation detai
 | [0205](0205-native-task-future-content.md) | Native future content for recurring tasks | Accepted by explicit maintainer agreement. Keep independent field precedence, protected previews, reminder behavior and interchange guards. |
 | [0206](0206-native-event-future-content.md) | Native future content for recurring events | Accepted by explicit maintainer agreement. Native original resolution, protected previews and representability guards are implemented. |
 | [0207](0207-explicit-task-and-availability-source-reconciliation.md) | Explicit task and availability source reconciliation | Proposed. Review exact adoption first, with separately gated overwrite, mixed import and upstream synchronization. |
+| [0208](0208-subject-and-common-freebusy-mail.md) | Subject and common-free VFREEBUSY mail | Proposed. Review single-subject publication first, with separate group and correlated request/reply batches. |
 
 The maintainer authorized consolidating superseded uncommitted drafts and renumbering the remaining records consecutively before the first commit. Relevant guidance is retained in the availability and metadata records and the current RFC tables. Filenames, titles, index entries and references follow the current numbering.
 

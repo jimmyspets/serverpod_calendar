@@ -26,4 +26,8 @@ The example availability screen offers explicit export using the current target 
 
 Focused tests cover geometry/ordering/privacy/whole-file limits, independent source/export permissions, changed contributor/policy state after candidate serialization, input immutability, duplicate target contexts, complete all-free versus unknown, working hours, DATE/DST and the 2100 boundary. Real generated JWT clients use two hosts to observe committed event/rule/association changes; connected Flutter exercises both modes, minimum-filter independence, duplicate targets and failure recovery. See [development commands](development.md) and [actual validation](scaffold-validation.md).
 
-Subject/common-free scheduling mail still needs a separate mailbox/owner/retention/dispatch design. Larger or cross-scope queries, exclusive bookings, real provider trust and external-client release evidence remain separate. Standalone VFREEBUSY import stays deferred; this download does not claim blanket calendar-client compatibility.
+[Proposed ADR 0208](adr/0208-subject-and-common-freebusy-mail.md) defines
+separate mailbox ownership, source authorization, retention and dispatch
+for subject and common-free mail. Larger or cross-scope queries, exclusive
+bookings, real provider trust and external-client release evidence remain
+separate. Standalone VFREEBUSY import stays deferred.
