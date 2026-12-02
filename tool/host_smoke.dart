@@ -444,11 +444,12 @@ Future<void> main(List<String> args) async {
       final invitationSubset = args.any(
         {'--attendee-refresh', '--instance-invitation', '--known-add'}.contains,
       );
-      // The umbrella invitation target runs every invitation journey. Keep
-      // its aggregate budget separate from individual focused targets.
+      // The default Flutter integration driver allows 20 minutes for the
+      // application result. The outer deadline also includes web compilation,
+      // browser startup and teardown. Keep focused targets on their own limits.
       final browserBudget = Duration(
         minutes: switch (browserTarget) {
-          connectedTarget => 15,
+          connectedTarget => 25,
           invitationTarget when !invitationSubset => 8,
           _ => 4,
         },
