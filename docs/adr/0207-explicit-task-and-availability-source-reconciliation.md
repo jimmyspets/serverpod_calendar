@@ -1,6 +1,6 @@
 # ADR 0207: Explicit task and availability source reconciliation
 
-Status: **Initial equivalent-source adoption accepted by explicit maintainer agreement**. Date: 2026-12-02. Overwrite, mixed import and upstream synchronization remain proposed.
+Status: **Proposed**. Date: 2026-12-02.
 
 ## Context
 

@@ -239,9 +239,12 @@ The retained ADRs distinguish confirmed scope from proposed implementation detai
 | [0204](0204-send-finite-suffix-attendee-reply.md) | Send one explicit finite-suffix attendee REPLY | Accepted by explicit maintainer agreement. Use exact source proof, shared response state and atomic grouped delivery. |
 | [0205](0205-native-task-future-content.md) | Native future content for recurring tasks | Accepted by explicit maintainer agreement. Keep independent field precedence, protected previews, reminder behavior and interchange guards. |
 | [0206](0206-native-event-future-content.md) | Native future content for recurring events | Accepted by explicit maintainer agreement. Native original resolution, protected previews and representability guards are implemented. |
-| [0207](0207-explicit-task-and-availability-source-reconciliation.md) | Explicit task and availability source reconciliation | Initial equivalent-source adoption accepted by explicit maintainer agreement. Overwrite, mixed import and upstream synchronization remain proposed. |
-| [0208](0208-subject-and-common-freebusy-mail.md) | Subject and common-free VFREEBUSY mail | Proposed. Review single-subject publication first, with separate group and correlated request/reply batches. |
+| [0207](0207-explicit-task-and-availability-source-reconciliation.md) | Explicit task and availability source reconciliation | Proposed. Review exact adoption first, with separately gated overwrite, mixed import and upstream synchronization. |
 
 The maintainer authorized consolidating superseded uncommitted drafts and renumbering the remaining records consecutively before the first commit. Relevant guidance is retained in the availability and metadata records and the current RFC tables. Filenames, titles, index entries and references follow the current numbering.
 
 Use the next consecutive number for a new ADR covering a material decision. Include context, proposal/decision, alternatives, consequences, and acceptance conditions. Preserve committed/accepted decision history; supersede accepted decisions with a linked ADR. Superseded uncommitted drafts may be removed under the maintainer-authorized cleanup. Mark an ADR accepted only after explicit maintainer agreement recorded in the PR or issue.
+
+- [ADR 0208](0208-subject-and-common-freebusy-mail.md) proposes subject
+  and common-free VFREEBUSY mail. The first review covers single-subject
+  publication, with separate group and correlated request/reply batches.
