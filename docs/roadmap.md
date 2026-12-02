@@ -415,6 +415,11 @@ find the protocol UID after tapping a calendar row in the populated list.
 The calendar journey now settles the scroll before tapping the visible
 title and waits for the editor and its protocol UID. The browser rerun
 against the same synthetic database reached the subsequent calendar rename.
+It later stopped while checking the invitation cancellation notice, although
+the host had already selected the cancellation. The invitation journey now
+finds the refreshed card by invitation ID and checks its notice there.
+The focused attendee refresh and cancellation journey passed on the same
+synthetic database.
 
 On 2026-12-02, the connected browser run with phase markers reached the
 invitation journey 8 minutes 33 seconds after the test started. Flutter
