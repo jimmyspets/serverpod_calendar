@@ -27,3 +27,8 @@ Snapshot selection and the exact ByteData slice before awaiting. Apply existing 
 The Flutter task list offers “Replace task source” for one explicitly selected series. It loads the authorized current export into an editor, explains full replacement/local conflicts and requires an explicit submission. A disclosed identical result leaves the editor usable because the expected revision remains valid; changed or undisclosed results disable resubmission until reopened. The text editor normalizes line endings to CRLF; the byte API remains strict. Return to the task list and reopen to review fresh revisions after a stale/conflicting request; there is no automatic overwrite or stale retry. The typed API supports multiple selected series atomically.
 
 Validation commands and outcomes are recorded in [the validation record](scaffold-validation.md). This increment does not implement adoption/force overwrite, native rich-source editors, future content/cancellation, feeds, scheduling, alarm runtime or external-client compatibility.
+
+[Proposed ADR 0207](adr/0207-explicit-task-and-availability-source-reconciliation.md)
+defines exact source adoption and separates intentional overwrite from
+mixed imports and upstream synchronization. ADR 0104 remains the active
+replacement contract.
