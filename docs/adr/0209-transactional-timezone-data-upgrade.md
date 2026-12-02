@@ -1,6 +1,8 @@
 # ADR 0209: Transactional timezone-data upgrade
 
-Status: **Proposed**. Date: 2026-12-02.
+Status: **Offline upgrade design approved by explicit maintainer agreement**.
+Date: 2026-12-02. Physical records and database rollout mechanics remain
+under review.
 
 ## Context
 
@@ -16,7 +18,7 @@ delivery also pins its source and timezone identity. An artifact change
 alone cannot coordinate workers, rebuild projections or validate evidence
 retained under the previous artifact.
 
-## Proposed first implementation
+## Approved scope and implementation boundary
 
 Use an offline, resumable upgrade for one database shared by independently
 started hosts. The active identity contains the IANA release, exact
@@ -111,6 +113,30 @@ publication or share action. Preserve previously accepted receipts and
 wire payloads subject to existing retention and deletion policies.
 Previously accepted external delivery and downloaded files cannot be
 recalled by changing the active timezone data.
+
+## Database activation model under review
+
+| Private record | Proposed fields and keys |
+| --- | --- |
+| Activation | Fixed primary key `1`. Active IANA release, exact artifact digest, calculation profile, and monotonic generation. Mode, pending upgrade UUID, optional candidate identity, and database update time. Reject missing, duplicate or inconsistent state. Only the reviewed initialization migration inserts the row. |
+| Scope preparation | Unique `(upgradeId, scopeKey)`. Captured base scope revision, typed scan phase, opaque private continuation, planned mutation and byte counts, blocker count, and completion state. The upgrade UUID identifies the pair of exact artifacts in the activation record. |
+| Staged mutation | Unique `(upgradeId, scopeKey, family, sourceKey)`, indexed by upgrade then scope for ordered traversal and cleanup. An allowlisted action, expected row revision or fingerprint, and typed bounded evidence for that action. No serialized SQL, client IDs as authority, or copies of received wire bodies. |
+
+Roll out the gate on the unchanged pinned artifact before any transition.
+The host's maintenance command obtains the activation row exclusively,
+while normal timezone-dependent transactions hold a shared lock before
+acquiring the existing scope locks. Feed reads must check the same
+identity before content or 304. Workers check it before claiming and
+again before submission, and maintenance drains in-flight transport before
+changing generation. Missing state fails closed after the baseline gate
+is enabled. Keep the offline command outside the generated client.
+
+Review hard activation caps, the physical singleton constraint and
+initialization, and the complete read/write and worker entry-point
+inventory before schema generation. The first database batch should
+prove that old, matching and maintenance-mode hosts fail or proceed
+as expected on the unchanged artifact before any migration can
+promote a candidate.
 
 ## Alternatives and rollback
 

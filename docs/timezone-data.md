@@ -44,12 +44,31 @@ The reference fixture covers January and July of all 130 supported years across 
 
 Source archives are available from [IANA releases](https://data.iana.org/time-zones/releases/). [RFC 9636](https://www.rfc-editor.org/rfc/rfc9636.html#section-3.3) describes future-rule information in TZif. This repository retains its Apache 2.0 LICENSE; IANA source/data provenance is recorded in the pins and generated header.
 
-## Imported definition comparison
+## Artifact comparison
 
-[Proposed ADR 0209](adr/0209-transactional-timezone-data-upgrade.md)
+[ADR 0209](adr/0209-transactional-timezone-data-upgrade.md)
 defines the application-layer gate and staged recalculation needed to
 activate a new artifact. It keeps generated-data maintenance and durable
 database activation separate.
+
+Retain the generated `bounded.tzf` and independently reviewed
+`toolchain.json` for each release before generating its candidate. From
+the repository root, compare those artifacts with the pinned SDK.
+
+```powershell
+dart run packages/serverpod_calendar_core/tool/compare_timezone_artifacts.dart OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json
+```
+
+The command verifies both checksums and the supported calculation
+profile. The JSON report lists added and removed exact keys, changed
+UTC offset functions and changed publication daylight flags. Each
+artifact's unknown coverage appears separately. A difference report is
+valid output. A checksum, profile, format, or bounds failure exits
+nonzero without a partial report. This comparison checks artifacts only.
+Persisted data, source-proof revalidation and activation require the
+later database batch.
+
+## Imported definition comparison
 
 The first [VEVENT/VTIMEZONE adapter](icalendar-event-adapter.md) under [ADR 0065](adr/0065-first-vevent-wire-adapter.md) compares entire normalized offset functions through NamedZoneResolver.calendarProfileSnapshot over fixed UTC [1969-12-31, 2100-01-02). This is calculation-only edge padding; ordinary event dates stay [1970-01-01, 2100-01-01), with the existing explicit endpoint exception. Validation-only earlier seeds do not widen storage. Unknown rules still fail, and a correct modern/event-date-limited definition may reject because full-history agreement is required. Metadata labels do not determine offsets; imported rules never update the database automatically.
 
