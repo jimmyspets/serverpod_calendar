@@ -223,6 +223,7 @@ extension CalendarEventOccurrenceQueries on CalendarService {
               window,
               dateZone: parent.data.availabilityZoneId,
               groups: disclosed,
+              futureRules: event.data.futureContentRules,
               work: work,
               includeCancelled: query.includeCancelled,
             );

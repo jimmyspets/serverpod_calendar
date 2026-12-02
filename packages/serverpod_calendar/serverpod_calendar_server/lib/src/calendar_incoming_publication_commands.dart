@@ -1069,6 +1069,7 @@ extension CalendarIncomingPublicationCommands on CalendarService {
       proposed: member,
       writing: true,
     );
+    _requireRepresentableEventDraft(e);
     e.data.content = member.content;
     e.data.timingOverrides = member.timingOverrides;
     e.data.protocolState = member.protocolState;

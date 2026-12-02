@@ -10,6 +10,7 @@ fields:
   protocolState: CalendarEventProtocolState?
   importBaseline: CalendarEventImportBaseline?
   timingOverrides: CalendarEventTimingOverrides?
+  futureContentRules: List<CalendarEventFutureContentRule>?
   content: CalendarEventContent
   createdAt: DateTime
   updatedAt: DateTime

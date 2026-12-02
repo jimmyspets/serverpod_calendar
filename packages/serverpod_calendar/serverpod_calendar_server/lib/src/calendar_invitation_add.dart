@@ -931,6 +931,7 @@ extension CalendarInvitationAddOperations on CalendarService {
       CalendarAuthorizationPhase.preliminaryWrite,
     );
     notice.resolvedAt = now;
+    _requireRepresentableEventDraft(event);
     event.data.content = content;
     event.data.updatedAt = now;
     event.identity.revision = nextRevision;

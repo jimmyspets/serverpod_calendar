@@ -109,6 +109,32 @@ Future<void> runNativeFutureJourney(WidgetTester tester, Client client) async {
     expect(current.timingOverrides!.cancelledFrom, isNull);
     expect(current.timingOverrides!.singles.single.cancelled, isTrue);
     expect(current.revision, 4);
+    await tap('event-future-content-2026-01-02T09:00:00');
+    expect(find.textContaining('From original 2026-01-02'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('event-content-action-summary')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set own value').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('event-content-value-summary')),
+      'Future event title',
+    );
+    await tap('event-content-save');
+    final preview = await api.calendarEvent.preview(
+      cal.CalendarEventOccurrenceQuery(
+        eventId: event.eventId,
+        expectedRevision: 5,
+        fromUtc: DateTime.utc(2026),
+        untilUtc: DateTime.utc(2026, 1, 7),
+        fieldGroups: [cal.CalendarEventFieldGroup.summary],
+      ),
+    );
+    expect(preview.occurrences.first.content?.summary, 'Native cutoff journey');
+    expect(preview.occurrences.last.content?.summary, 'Future event title');
+    expect(
+      preview.occurrences.last.futureContentAnchors?.single.originalStart,
+      anchor(2),
+    );
     navigator.pop();
     await tester.pumpAndSettle();
   } finally {

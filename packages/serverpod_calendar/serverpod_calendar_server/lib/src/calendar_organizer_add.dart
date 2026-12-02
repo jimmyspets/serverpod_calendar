@@ -359,6 +359,7 @@ extension CalendarOrganizerAddOperations on CalendarService {
           tx,
         );
       }
+      _requireRepresentableEventDraft(event);
       final content = _organizerAddContent(basis, original, work);
       final authority = await _organizerAddRoutes(meeting, publication, tx);
       Future<void> verifyRoute() async {

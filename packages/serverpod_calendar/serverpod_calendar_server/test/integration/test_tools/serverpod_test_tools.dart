@@ -92,6 +92,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_event_export_re
     as _i6dxskz2;
 import 'package:serverpod_calendar_server/src/generated/calendar_event_field_group.dart'
     as _il5gdr09;
+import 'package:serverpod_calendar_server/src/generated/calendar_event_future_content_request.dart'
+    as _iq9kxxbr;
 import 'package:serverpod_calendar_server/src/generated/calendar_event_import_request.dart'
     as _iqjmvy9m;
 import 'package:serverpod_calendar_server/src/generated/calendar_event_import_result.dart'
@@ -2854,6 +2856,35 @@ class _CalendarEventEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'calendarEvent',
           methodName: 'changeOccurrenceContent',
+          parameters: _ist.testObjectToJson({'request': request}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_irjxy316.CalendarEventReceipt?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_irjxy316.CalendarEventReceipt?> changeFutureContent(
+    _ist.TestSessionBuilder sessionBuilder,
+    _iq9kxxbr.CalendarEventFutureContentRequest request,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarEvent',
+            method: 'changeFutureContent',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarEvent',
+          methodName: 'changeFutureContent',
           parameters: _ist.testObjectToJson({'request': request}),
           serializationManager: _serializationManager,
         );

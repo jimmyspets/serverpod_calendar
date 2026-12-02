@@ -80,7 +80,7 @@ try {
   try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/invitation_responses_test.dart', 'test/integration/invitation_suffix_responses_test.dart', 'test/integration/event_refresh_test.dart', 'test/integration/attendee_event_refresh_test.dart', 'test/integration/known_series_event_add_test.dart', 'test/integration/event_counter_test.dart', 'test/integration/attendee_event_counter_test.dart', 'test/integration/organizer_event_add_test.dart') }
   finally { Pop-Location }
   Push-Location $ExampleServer
-  try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/occurrence_queries_test.dart', 'test/integration/event_future_cancellation_test.dart') }
+  try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/occurrence_queries_test.dart', 'test/integration/event_future_cancellation_test.dart', 'test/integration/event_future_content_test.dart') }
   finally { Pop-Location }
   Push-Location $ExampleServer
   try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/recurring_invitations_test.dart', 'test/integration/instance_invitations_test.dart', 'test/integration/instance_invitation_application_test.dart', 'test/integration/instance_invitation_responses_test.dart', 'test/integration/range_invitations_test.dart', 'test/integration/range_invitation_application_test.dart', 'test/integration/range_cancellation_application_test.dart', 'test/integration/range_cancellation_composition_test.dart', 'test/integration/range_cancellation_lifecycle_test.dart', 'test/integration/range_restoration_application_test.dart', 'test/integration/restoration_master_composition_test.dart', 'test/integration/restoration_master_lifecycle_test.dart', 'test/integration/restoration_single_application_test.dart', 'test/integration/restoration_range_application_test.dart') }
@@ -88,6 +88,7 @@ try {
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--incoming-fresh-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--task-cutoff-upgrade-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--task-future-content-upgrade-only')
+  Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--event-future-content-upgrade-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--refresh-upgrade-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--attendee-refresh-upgrade-only')
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py', '--known-add-upgrade-only')
@@ -137,6 +138,7 @@ try {
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--instance-responses')
   Invoke-Checked dart @('run', 'tool/alarm_work_smoke.dart')
   Invoke-Checked dart @('run', 'tool/alarm_work_smoke.dart', '--task-cutoff')
+  Invoke-Checked dart @('run', 'tool/alarm_work_smoke.dart', '--event-future-content')
   Invoke-Checked dart @('run', 'tool/notification_work_smoke.dart')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart')
   Invoke-Checked dart @('run', 'tool/scheduling_work_smoke.dart', '--exceptional-range')

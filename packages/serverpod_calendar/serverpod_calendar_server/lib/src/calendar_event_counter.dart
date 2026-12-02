@@ -835,6 +835,7 @@ extension CalendarEventCounterOperations on CalendarService {
         }
         return receipt;
       }
+      if (command.accept) _requireRepresentableEventDraft(event);
       if (command.publicationId != row.publicationId ||
           command.generation != row.generation ||
           command.sourceDigest != row.sourceDigest ||

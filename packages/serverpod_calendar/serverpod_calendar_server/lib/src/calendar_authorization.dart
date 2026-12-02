@@ -83,6 +83,7 @@ enum CalendarPermission {
   readEvent,
   createEvent,
   updateEvent,
+  updateEventFutureContent,
   updateEventDescriptiveMetadata,
   updateEventTextMetadata,
   updateTaskTextMetadata,
@@ -268,6 +269,8 @@ final class CalendarAuthorizationRequest {
     this.availabilityReplacement,
     this.occurrenceChange,
     this.eventOccurrenceContentChange,
+    this.eventFutureContentChange,
+    this.eventFutureContent,
     this.proposedTimingOverrides,
     Iterable<CalendarTaskFieldGroup> taskGroups = const [],
     Iterable<CalendarEventFieldGroup> eventGroups = const [],
@@ -349,6 +352,8 @@ final class CalendarAuthorizationRequest {
   final CalendarAvailabilityReplacementIntent? availabilityReplacement;
   final CalendarEventOccurrenceChange? occurrenceChange;
   final CalendarEventOccurrenceContentRequest? eventOccurrenceContentChange;
+  final CalendarEventFutureContentRequest? eventFutureContentChange;
+  final CalendarEventFutureContentIntent? eventFutureContent;
   final CalendarEventTimingOverrides? proposedTimingOverrides;
   final Set<CalendarEventFieldGroup> eventGroups;
   final CalendarCategoryQuery? categoryFilter;
@@ -699,6 +704,17 @@ final class CalendarEventCandidatePlan {
   final Set<UuidValue>? eventIds;
 }
 
+final class CalendarEventFutureContentIntent {
+  const CalendarEventFutureContentIntent({
+    required this.proposedRules,
+    required this.current,
+    required this.proposed,
+  });
+
+  final List<CalendarEventFutureContentRule>? proposedRules;
+  final CalendarEventOccurrenceContent? current, proposed;
+}
+
 final class CalendarEventPolicySnapshot {
   const CalendarEventPolicySnapshot(
     this.eventId,
@@ -708,12 +724,14 @@ final class CalendarEventPolicySnapshot {
     this.protocolUid,
     this.updatedAt, {
     this.origin = CalendarEventOrigin.unknown,
+    this.futureContentRules,
     this.timingOverrides,
     this.protocolState,
   });
   final CalendarEventTimingOverrides? timingOverrides;
   final CalendarEventProtocolState? protocolState;
   final CalendarEventOrigin origin;
+  final List<CalendarEventFutureContentRule>? futureContentRules;
   final UuidValue eventId, calendarId;
   final int revision;
   final CalendarEventContent content;

@@ -36,6 +36,11 @@ extension CalendarEventOccurrenceContentOperations on CalendarService {
           e.data.timingOverrides,
           input,
         );
+        validateEventFutureContent(
+          e.data.content,
+          proposed,
+          e.data.futureContentRules,
+        );
       } on RecurrenceLimitException {
         throw _failure(CalendarFailureCode.limitExceeded);
       } on ArgumentError {

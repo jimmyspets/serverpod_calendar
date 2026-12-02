@@ -115,6 +115,10 @@ import 'calendar_event_export_request.dart' as _ifgpnp3a;
 import 'calendar_event_export_selection.dart' as _ijug927r;
 import 'calendar_event_field_group.dart' as _iftiwkuj;
 import 'calendar_event_frequency.dart' as _i2q54gr5;
+import 'calendar_event_future_content_action.dart' as _i6xceo5e;
+import 'calendar_event_future_content_anchor.dart' as _iz0iq46x;
+import 'calendar_event_future_content_change.dart' as _iyqlyy5g;
+import 'calendar_event_future_content_request.dart' as _i4qtofm1;
 import 'calendar_event_future_override.dart' as _imbjv41e;
 import 'calendar_event_geographic_position.dart' as _iloy79hd;
 import 'calendar_event_import_request.dart' as _ixo47kyf;
@@ -393,6 +397,10 @@ export 'calendar_event_export_request.dart';
 export 'calendar_event_export_selection.dart';
 export 'calendar_event_field_group.dart';
 export 'calendar_event_frequency.dart';
+export 'calendar_event_future_content_action.dart';
+export 'calendar_event_future_content_anchor.dart';
+export 'calendar_event_future_content_change.dart';
+export 'calendar_event_future_content_request.dart';
 export 'calendar_event_future_override.dart';
 export 'calendar_event_geographic_position.dart';
 export 'calendar_event_import_request.dart';
@@ -685,6 +693,10 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_ijug927r.CalendarEventExportSelection>,
       _isc.getType<_iftiwkuj.CalendarEventFieldGroup>,
       _isc.getType<_i2q54gr5.CalendarEventFrequency>,
+      _isc.getType<_i6xceo5e.CalendarEventFutureContentAction>,
+      _isc.getType<_iz0iq46x.CalendarEventFutureContentAnchor>,
+      _isc.getType<_iyqlyy5g.CalendarEventFutureContentChange>,
+      _isc.getType<_i4qtofm1.CalendarEventFutureContentRequest>,
       _isc.getType<_imbjv41e.CalendarEventFutureOverride>,
       _isc.getType<_iloy79hd.CalendarEventGeographicPosition>,
       _isc.getType<_ixo47kyf.CalendarEventImportRequest>,
@@ -962,6 +974,10 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_ijug927r.CalendarEventExportSelection?>,
       _isc.getType<_iftiwkuj.CalendarEventFieldGroup?>,
       _isc.getType<_i2q54gr5.CalendarEventFrequency?>,
+      _isc.getType<_i6xceo5e.CalendarEventFutureContentAction?>,
+      _isc.getType<_iz0iq46x.CalendarEventFutureContentAnchor?>,
+      _isc.getType<_iyqlyy5g.CalendarEventFutureContentChange?>,
+      _isc.getType<_i4qtofm1.CalendarEventFutureContentRequest?>,
       _isc.getType<_imbjv41e.CalendarEventFutureOverride?>,
       _isc.getType<_iloy79hd.CalendarEventGeographicPosition?>,
       _isc.getType<_ixo47kyf.CalendarEventImportRequest?>,
@@ -1198,7 +1214,10 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<List<_id5ke9r5.CalendarAvailabilityOpeningEdits>?>,
       _isc.getType<List<_iiajf89w.CalendarEventResourceGroup>>,
       _isc.getType<List<_ijug927r.CalendarEventExportSelection>>,
+      _isc.getType<List<_iyqlyy5g.CalendarEventFutureContentChange>>,
       _isc.getType<List<_i500bvo7.CalendarEventReceipt>>,
+      _isc.getType<List<_iz0iq46x.CalendarEventFutureContentAnchor>>,
+      _isc.getType<List<_iz0iq46x.CalendarEventFutureContentAnchor>?>,
       _isc.getType<List<_iikl1ga8.CalendarEventOccurrenceContentChange>>,
       _isc.getType<List<_iftiwkuj.CalendarEventFieldGroup>>,
       _isc.getType<List<_i6x6hm0f.CalendarEventOccurrenceListItem>>,
@@ -1344,6 +1363,10 @@ class Protocol extends _isc.SerializationManager
       'CalendarEventExportSelection',
       'CalendarEventFieldGroup',
       'CalendarEventFrequency',
+      'CalendarEventFutureContentAction',
+      'CalendarEventFutureContentAnchor',
+      'CalendarEventFutureContentChange',
+      'CalendarEventFutureContentRequest',
       'CalendarEventFutureOverride',
       'CalendarEventGeographicPosition',
       'CalendarEventImportRequest',
@@ -1814,6 +1837,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i2q54gr5.CalendarEventFrequency) {
       return _i2q54gr5.CalendarEventFrequency.fromJson(data) as T;
+    }
+    if (t == _i6xceo5e.CalendarEventFutureContentAction) {
+      return _i6xceo5e.CalendarEventFutureContentAction.fromJson(data) as T;
+    }
+    if (t == _iz0iq46x.CalendarEventFutureContentAnchor) {
+      return _iz0iq46x.CalendarEventFutureContentAnchor.fromJson(data) as T;
+    }
+    if (t == _iyqlyy5g.CalendarEventFutureContentChange) {
+      return _iyqlyy5g.CalendarEventFutureContentChange.fromJson(data) as T;
+    }
+    if (t == _i4qtofm1.CalendarEventFutureContentRequest) {
+      return _i4qtofm1.CalendarEventFutureContentRequest.fromJson(data) as T;
     }
     if (t == _imbjv41e.CalendarEventFutureOverride) {
       return _imbjv41e.CalendarEventFutureOverride.fromJson(data) as T;
@@ -2906,6 +2941,30 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i2q54gr5.CalendarEventFrequency?>()) {
       return (data != null
               ? _i2q54gr5.CalendarEventFrequency.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_i6xceo5e.CalendarEventFutureContentAction?>()) {
+      return (data != null
+              ? _i6xceo5e.CalendarEventFutureContentAction.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_iz0iq46x.CalendarEventFutureContentAnchor?>()) {
+      return (data != null
+              ? _iz0iq46x.CalendarEventFutureContentAnchor.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_iyqlyy5g.CalendarEventFutureContentChange?>()) {
+      return (data != null
+              ? _iyqlyy5g.CalendarEventFutureContentChange.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_i4qtofm1.CalendarEventFutureContentRequest?>()) {
+      return (data != null
+              ? _i4qtofm1.CalendarEventFutureContentRequest.fromJson(data)
               : null)
           as T;
     }
@@ -4419,10 +4478,42 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_iyqlyy5g.CalendarEventFutureContentChange>) {
+      return (data as List)
+              .map(
+                (e) =>
+                    deserialize<_iyqlyy5g.CalendarEventFutureContentChange>(e),
+              )
+              .toList()
+          as T;
+    }
     if (t == List<_i500bvo7.CalendarEventReceipt>) {
       return (data as List)
               .map((e) => deserialize<_i500bvo7.CalendarEventReceipt>(e))
               .toList()
+          as T;
+    }
+    if (t == List<_iz0iq46x.CalendarEventFutureContentAnchor>) {
+      return (data as List)
+              .map(
+                (e) =>
+                    deserialize<_iz0iq46x.CalendarEventFutureContentAnchor>(e),
+              )
+              .toList()
+          as T;
+    }
+    if (t ==
+        _isc.getType<List<_iz0iq46x.CalendarEventFutureContentAnchor>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map(
+                      (e) =>
+                          deserialize<
+                            _iz0iq46x.CalendarEventFutureContentAnchor
+                          >(e),
+                    )
+                    .toList()
+              : null)
           as T;
     }
     if (t == List<_iikl1ga8.CalendarEventOccurrenceContentChange>) {
@@ -5055,6 +5146,14 @@ class Protocol extends _isc.SerializationManager
       _ijug927r.CalendarEventExportSelection => 'CalendarEventExportSelection',
       _iftiwkuj.CalendarEventFieldGroup => 'CalendarEventFieldGroup',
       _i2q54gr5.CalendarEventFrequency => 'CalendarEventFrequency',
+      _i6xceo5e.CalendarEventFutureContentAction =>
+        'CalendarEventFutureContentAction',
+      _iz0iq46x.CalendarEventFutureContentAnchor =>
+        'CalendarEventFutureContentAnchor',
+      _iyqlyy5g.CalendarEventFutureContentChange =>
+        'CalendarEventFutureContentChange',
+      _i4qtofm1.CalendarEventFutureContentRequest =>
+        'CalendarEventFutureContentRequest',
       _imbjv41e.CalendarEventFutureOverride => 'CalendarEventFutureOverride',
       _iloy79hd.CalendarEventGeographicPosition =>
         'CalendarEventGeographicPosition',
@@ -5518,6 +5617,14 @@ class Protocol extends _isc.SerializationManager
         return 'CalendarEventFieldGroup';
       case _i2q54gr5.CalendarEventFrequency():
         return 'CalendarEventFrequency';
+      case _i6xceo5e.CalendarEventFutureContentAction():
+        return 'CalendarEventFutureContentAction';
+      case _iz0iq46x.CalendarEventFutureContentAnchor():
+        return 'CalendarEventFutureContentAnchor';
+      case _iyqlyy5g.CalendarEventFutureContentChange():
+        return 'CalendarEventFutureContentChange';
+      case _i4qtofm1.CalendarEventFutureContentRequest():
+        return 'CalendarEventFutureContentRequest';
       case _imbjv41e.CalendarEventFutureOverride():
         return 'CalendarEventFutureOverride';
       case _iloy79hd.CalendarEventGeographicPosition():
@@ -6207,6 +6314,26 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CalendarEventFrequency') {
       return deserialize<_i2q54gr5.CalendarEventFrequency>(data['data']);
+    }
+    if (dataClassName == 'CalendarEventFutureContentAction') {
+      return deserialize<_i6xceo5e.CalendarEventFutureContentAction>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarEventFutureContentAnchor') {
+      return deserialize<_iz0iq46x.CalendarEventFutureContentAnchor>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarEventFutureContentChange') {
+      return deserialize<_iyqlyy5g.CalendarEventFutureContentChange>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarEventFutureContentRequest') {
+      return deserialize<_i4qtofm1.CalendarEventFutureContentRequest>(
+        data['data'],
+      );
     }
     if (dataClassName == 'CalendarEventFutureOverride') {
       return deserialize<_imbjv41e.CalendarEventFutureOverride>(data['data']);

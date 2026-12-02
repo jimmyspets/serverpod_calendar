@@ -433,6 +433,7 @@ extension CalendarSchedulingOperations on CalendarService {
               retry.meetingId != meeting?.id)) {
         throw _failure(CalendarFailureCode.validation);
       }
+      if (retry == null && !cancellation) _requireRepresentableEventDraft(e);
       final addition = retry == null
           ? await _activeOrganizerAdd(meeting, tx)
           : null;

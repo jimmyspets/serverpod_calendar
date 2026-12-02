@@ -427,6 +427,8 @@ extension CalendarInformationPublicationOperations on CalendarService {
       }
       if (retry != null) {
         _informationBinding(readPublication(retry), meeting!, e);
+      } else if (requested != null) {
+        _requireRepresentableEventDraft(e);
       }
       final proposals =
           addresses ??

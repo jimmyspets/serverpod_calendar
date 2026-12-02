@@ -21,6 +21,11 @@ Uint8List eventExportBytes(
   var count = 0;
   final uids = <String>{};
   for (final source in selection) {
+    if (source.futureContentRules?.isNotEmpty ?? false) {
+      throw ArgumentError(
+        'Native future event content is not wire representable',
+      );
+    }
     validateEventUid(source.protocolUid);
     if (!uids.add(source.protocolUid)) {
       throw ArgumentError('Duplicate source UID');

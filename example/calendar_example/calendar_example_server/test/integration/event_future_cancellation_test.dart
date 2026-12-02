@@ -576,6 +576,27 @@ void main() {
         await CalendarModule.checkAlarmDelivery(session, intent),
         CalendarAlarmDeliveryCheck.eligible,
       );
+      await service.changeEventFutureContent(
+        CalendarEventFutureContentRequest(
+          eventId: id,
+          expectedRevision: await revision(id),
+          originalStart: anchor,
+          changes: [
+            CalendarEventFutureContentChange(
+              field: CalendarEventContentField.summary,
+              action: CalendarEventFutureContentAction.setValue,
+              text: 'Updated reminder summary',
+            ),
+          ],
+        ),
+      );
+      await CalendarModule.runAlarmMaintenance(session);
+      final presentation = await CalendarModule.projectAlarmNotification(
+        session,
+        intent,
+      );
+      expect(presentation?.firingId, intent.firingId);
+      expect(presentation?.summary, 'Updated reminder summary');
       await service.actOnPersonalAlarm(
         CalendarAlarmActionRequest(
           parent: parent,

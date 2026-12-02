@@ -116,6 +116,7 @@ part 'calendar_attendee_counter.dart';
 part 'calendar_attendee_counter_decline.dart';
 part 'calendar_attendee_counter_worker.dart';
 part 'calendar_event_occurrence_content.dart';
+part 'calendar_event_future_content.dart';
 part 'calendar_tasks.dart';
 part 'calendar_task_occurrences.dart';
 part 'calendar_task_cutoff.dart';

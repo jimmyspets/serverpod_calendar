@@ -233,6 +233,7 @@ extension CalendarEventReplacementOperations on CalendarService {
         CalendarAuthorizationPhase.preliminaryWrite,
       );
       for (final event in events) {
+        _requireRepresentableEventDraft(event);
         final baseline = event.data.importBaseline;
         if (baseline == null) {
           throw _failure(CalendarFailureCode.dependencyConflict);

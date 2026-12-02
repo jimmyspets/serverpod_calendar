@@ -7,3 +7,4 @@ fields:
   endUtc: DateTime?
   content: CalendarEventOccurrenceContent?
   contentOverrides: CalendarEventOccurrenceContent?
+  futureContentAnchors: List<CalendarEventFutureContentAnchor>?

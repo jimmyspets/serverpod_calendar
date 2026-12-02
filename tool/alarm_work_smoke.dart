@@ -44,6 +44,8 @@ final class _Probe {
 /// Two real independent Serverpod worker processes share only synthetic storage.
 Future<void> main(List<String> args) async {
   final taskCutoff = args.contains('--task-cutoff');
+  final eventFuture = args.contains('--event-future-content');
+  final managedProbe = taskCutoff || eventFuture;
   final root = Directory.current.absolute.path;
   final probes = <_Probe>[];
   Map<String, dynamic>? fixture;
@@ -58,17 +60,18 @@ Future<void> main(List<String> args) async {
         '$root/.local/alarm-worker-$name.command.json',
         name,
         if (taskCutoff) '--task-cutoff',
+        if (eventFuture) '--event-future-content',
       ],
       workingDirectory:
           '$root/example/calendar_example/calendar_example_server',
       environment: {
-        'SERVERPOD_API_SERVER_PORT': taskCutoff
+        'SERVERPOD_API_SERVER_PORT': managedProbe
             ? (name == 'a' ? '20380' : '20480')
             : (name == 'a' ? '18380' : '18480'),
-        'SERVERPOD_INSIGHTS_SERVER_PORT': taskCutoff
+        'SERVERPOD_INSIGHTS_SERVER_PORT': managedProbe
             ? (name == 'a' ? '20381' : '20481')
             : (name == 'a' ? '18381' : '18481'),
-        'SERVERPOD_WEB_SERVER_PORT': taskCutoff
+        'SERVERPOD_WEB_SERVER_PORT': managedProbe
             ? (name == 'a' ? '20382' : '20482')
             : (name == 'a' ? '18382' : '18482'),
       },
@@ -118,9 +121,9 @@ Future<void> main(List<String> args) async {
       throw StateError('Committed ownership was not visible across processes');
     }
     await both[winner].stop(); // Actual process loss, not a rewritten lease.
-    if (taskCutoff) {
+    if (managedProbe) {
       final edited = (await both[survivor].command({
-        'command': 'task-future-content',
+        'command': eventFuture ? 'event-future-content' : 'task-future-content',
         'fixture': fixture,
       })) as Map;
       final refreshed =
@@ -136,6 +139,17 @@ Future<void> main(List<String> args) async {
         throw StateError(
           'Future content failed to refresh the lost plan without withdrawing its firing',
         );
+      }
+      if (eventFuture) {
+        await both[survivor].command({
+          'command': 'cleanup',
+          'fixture': fixture,
+        });
+        fixture = null;
+        stdout.writeln(
+          'PASS: event future content refreshed the lost owner’s alarm plan without replacing its pending firing.',
+        );
+        return;
       }
       final masked = (await both[survivor].command({
         'command': 'task-cutoff',

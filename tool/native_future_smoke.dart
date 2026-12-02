@@ -163,6 +163,85 @@ Future<void> nativeFutureSmoke(List<Client> clients) async {
           (await rows(false)).occurrences.length == 5,
       'Restored feed/page state disagrees',
     );
+    final futureContent = cal.CalendarEventFutureContentRequest(
+      eventId: event.eventId,
+      expectedRevision: 3,
+      originalStart: anchor(2),
+      changes: [
+        cal.CalendarEventFutureContentChange(
+          field: cal.CalendarEventContentField.summary,
+          action: cal.CalendarEventFutureContentAction.setValue,
+          text: 'Future title',
+        ),
+      ],
+    );
+    final contentRace = await Future.wait(
+      clients.map((client) async {
+        try {
+          await client.modules.serverpod_calendar.calendarEvent
+              .changeFutureContent(futureContent);
+          return true;
+        } on cal.CalendarException catch (error) {
+          if (error.code != cal.CalendarFailureCode.staleRevision) rethrow;
+          return false;
+        }
+      }),
+    );
+    require(
+      contentRace.where((won) => won).length == 1,
+      'Future-content race had multiple winners',
+    );
+    final effective = await b.calendarEvent.listOccurrences(
+      cal.CalendarEventOccurrenceListQuery(
+        calendarId: calendar,
+        fromUtc: DateTime.utc(2026),
+        untilUtc: DateTime.utc(2026, 1, 10),
+        pageSize: 20,
+        includeCancelled: false,
+        fieldGroups: [cal.CalendarEventFieldGroup.summary],
+      ),
+    );
+    require(
+      effective.occurrences.first.occurrence.content?.summary ==
+              'Synthetic native cutoff' &&
+          effective.occurrences
+              .skip(1)
+              .every(
+                (item) =>
+                    item.occurrence.content?.summary == 'Future title' &&
+                    item
+                            .occurrence
+                            .futureContentAnchors
+                            ?.single
+                            .originalStart ==
+                        anchor(2),
+              ),
+      'Other host lost effective content or its original anchor',
+    );
+    final unavailable = await fetch(url, restored.$2);
+    require(
+      unavailable.$1 != 200 && unavailable.$1 != 304,
+      'Unrepresentable content returned a feed or a stale 304',
+    );
+    await b.calendarEvent.changeFutureContent(
+      futureContent.copyWith(
+        expectedRevision: 4,
+        changes: [
+          cal.CalendarEventFutureContentChange(
+            field: cal.CalendarEventContentField.summary,
+            action: cal.CalendarEventFutureContentAction.removeRule,
+          ),
+        ],
+      ),
+    );
+    final afterContent = await fetch(url, restored.$2);
+    require(
+      afterContent.$1 == 200 && afterContent.$2 != restored.$2,
+      'Removing the rule did not recover publication',
+    );
+    stdout.writeln(
+      'PASS: native event future-content generated-client race, effective remote projection and warm-feed rejection/recovery.',
+    );
     stdout.writeln(
       'PASS: native cancellation/restoration generated clients, actual two-host write race, cancelled pages and HTTP feed rejection/no stale 304/restored ETags.',
     );

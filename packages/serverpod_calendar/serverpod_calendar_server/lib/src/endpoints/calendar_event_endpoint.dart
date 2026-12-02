@@ -196,6 +196,11 @@ class CalendarEventEndpoint extends Endpoint {
     Session session,
     CalendarEventOccurrenceContentRequest request,
   ) => CalendarModule.service(session).changeOccurrenceContent(request);
+
+  Future<CalendarEventReceipt?> changeFutureContent(
+    Session session,
+    CalendarEventFutureContentRequest request,
+  ) => CalendarModule.service(session).changeEventFutureContent(request);
   Future<CalendarEventReceipt?> deleteEvent(
     Session session,
     UuidValue eventId,

@@ -71,6 +71,12 @@ final class _Event {
         data.timingOverrides,
         sharedWorkBudget: sharedWorkBudget,
       );
+      data.futureContentRules = validateEventFutureContent(
+        data.content,
+        data.timingOverrides,
+        data.futureContentRules,
+        sharedWorkBudget: sharedWorkBudget,
+      );
       data.protocolState = validateEventProtocolState(
         data.protocolState ??
             eventProtocolBaseline(
@@ -104,6 +110,7 @@ final class _Event {
     data.protocolUid.toString(),
     data.updatedAt,
     origin: data.origin,
+    futureContentRules: data.futureContentRules,
     timingOverrides: data.timingOverrides,
     protocolState: data.protocolState,
   );
@@ -132,6 +139,8 @@ extension CalendarEventOperations on CalendarService {
     CalendarAvailabilityTarget? target,
     CalendarEventOccurrenceChange? change,
     CalendarEventOccurrenceContentRequest? contentChange,
+    CalendarEventFutureContentRequest? futureContentChange,
+    CalendarEventFutureContentIntent? futureContent,
     CalendarEventTimingOverrides? proposedOverrides,
     Set<CalendarEventFieldGroup> groups = const {},
   }) => CalendarAuthorizationRequest(
@@ -152,6 +161,8 @@ extension CalendarEventOperations on CalendarService {
     availabilityTarget: target,
     occurrenceChange: change,
     eventOccurrenceContentChange: contentChange,
+    eventFutureContentChange: futureContentChange,
+    eventFutureContent: futureContent,
     proposedTimingOverrides: proposedOverrides,
     eventGroups: groups,
   );
@@ -655,6 +666,13 @@ extension CalendarEventOperations on CalendarService {
       _eventRevision(e, expected);
       await _requireSchedulingMode(e.identity.id!, value, tx);
       final overrides = _validatedOverrides(value, e.data.timingOverrides);
+      _eventProtocolValue(
+        () => validateEventFutureContent(
+          value,
+          overrides,
+          e.data.futureContentRules,
+        ),
+      );
       final now = await _revisionTime(tx, previous: e.data.updatedAt);
       final state = _eventProtocolValue(
         () => advanceEventProtocol(
@@ -741,6 +759,11 @@ extension CalendarEventOperations on CalendarService {
           e.data.content,
           e.data.timingOverrides,
           input,
+        );
+        validateEventFutureContent(
+          e.data.content,
+          proposed,
+          e.data.futureContentRules,
         );
       } on RecurrenceLimitException {
         throw _failure(CalendarFailureCode.limitExceeded);
@@ -892,6 +915,7 @@ extension CalendarEventOperations on CalendarService {
           e.data.content,
           query,
           overrides: e.data.timingOverrides,
+          futureRules: e.data.futureContentRules,
         );
       } on RecurrenceLimitException {
         throw _failure(CalendarFailureCode.limitExceeded);
