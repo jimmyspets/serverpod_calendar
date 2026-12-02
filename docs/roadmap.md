@@ -417,9 +417,19 @@ budget now allows 25 minutes for the driver plus startup and teardown.
 The invitation-only and other focused budgets remain eight and four
 minutes respectively.
 
+The repeat with the 25-minute limit passed in about 16 minutes on
+2026-12-02. It used the browser and harness source at `ae2220e` and
+two independent hosts on fresh synthetic storage. The host bundle was
+built at `4436702`. The two commits have identical server and package
+sources and dependency pins. The browser-only command skipped the
+separate generated-client and process-loss checks. Full clean-checkout
+acceptance on a single revision still requires the complete suite.
+[Timeout correction](https://github.com/jimmyspets/serverpod_calendar/pull/263)
+
 Local runtime evidence exists for the implemented native slices under [scaffold validation](scaffold-validation.md) and [temporal validation](temporal-core.md). The full release gates below remain open; no full ICS/external-client compatibility or production worker-recovery claim is made.
 
 - [x] Record local SDK pins, executable setup/check instructions and passing scoped unit/database/two-host/Flutter evidence through ADR 0056. This is the current baseline, not complete FR/NFR acceptance.
+- [x] Verify the connected Flutter browser target against independently started hosts and fresh synthetic storage with the corrected timeout. The browser-only check covers the connected invitation and live-reminder journeys.
 - [ ] A clean checkout starts the pinned Serverpod/Flutter host with fresh migrations, synthetic host identities/resources and verified setup. Demonstrate calendars, recurring tasks/events, scheduling, rules/search, secret feeds and connected Flutter notifications through generated clients.
 - [ ] Gather evidence for FR-01 through FR-31 and NFR-01 through NFR-15, including authorization, stale revisions, restart/rollback, protocol/negative fixtures, cache isolation and alarm/mail crash recovery. Automated real-host/Flutter journeys and multiple-active-instance failure/recovery checks are required; feed-subset compatibility and connected notification example evidence remain independent release checks.
 - [x] Prepare package-level licenses, descriptions, READMEs and changelogs for the eight reusable packages at 0.1.0. See the [package release record](first-version-packaging.md).
