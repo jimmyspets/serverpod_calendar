@@ -19,6 +19,9 @@ Future<void> main(List<String> args) async {
   if (browserOnly && !args.contains('--flutter')) {
     throw ArgumentError('--browser-only requires --flutter');
   }
+  if (args.contains('--timezone-activation') && !args.contains('--feeds-only')) {
+    throw ArgumentError('--timezone-activation requires --feeds-only');
+  }
   final requestedPort = Platform.environment['CALENDAR_TEST_BROWSER_API_PORT'];
   final apiPort = int.tryParse(requestedPort ?? '18180');
   if (apiPort == null ||
@@ -123,6 +126,7 @@ Future<void> main(List<String> args) async {
         if (args.contains('--subject-freebusy-only')) '--subject-freebusy-only',
         if (args.contains('--feeds')) '--feeds',
         if (args.contains('--feeds-only')) '--feeds-only',
+        if (args.contains('--timezone-activation')) '--timezone-activation',
         if (args.contains('--replies-only')) '--replies-only',
         if (args.contains('--invitations-only')) '--invitations-only',
         if (args.contains('--occurrences-only')) '--occurrences-only',

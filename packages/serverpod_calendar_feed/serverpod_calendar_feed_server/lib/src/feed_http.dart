@@ -8,10 +8,12 @@ final class CalendarFeedRepresentation {
   final String etag;
 }
 
-Future<CalendarFeedRepresentation?> _feedRepresentation(
+Future<({CalendarFeedRepresentation representation, int status})?>
+_feedResponse(
   Session session,
   _Runtime runtime,
   String token,
+  Request request,
 ) async {
   if (token.length != 43 || !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(token)) {
     return null;
@@ -131,7 +133,22 @@ Future<CalendarFeedRepresentation?> _feedRepresentation(
             ]),
           ]),
         );
-        return CalendarFeedRepresentation(bytes);
+        final representation = CalendarFeedRepresentation(bytes);
+        var status = 405;
+        if (request.method == Method.get || request.method == Method.head) {
+          try {
+            status = calendarFeedConditionalStatus(
+              representation.etag,
+              ifMatch: request.headers['if-match'],
+              ifNoneMatch: request.headers['if-none-match'],
+            );
+          } on FormatException {
+            // Return through the transaction's final publication authority
+            // check before exposing any conditional-header error.
+            status = 400;
+          }
+        }
+        return (representation: representation, status: status);
       },
     );
   } on CalendarException catch (e) {
@@ -282,17 +299,10 @@ class CalendarFeedRoute extends Route {
       final runtime = CalendarFeedModule._installed[pod];
       if (runtime == null) return _error(503);
       session = await pod.createSession(enableLogging: false);
-      final representation = await _feedRepresentation(session, runtime, token);
-      if (representation == null) return _error(404);
-      if (req.method != Method.get && req.method != Method.head) {
-        return _error(405, method: true);
-      }
-      final status = calendarFeedConditionalStatus(
-        representation.etag,
-        ifMatch: req.headers['if-match'],
-        ifNoneMatch: req.headers['if-none-match'],
-      );
-      if (status == 412) return _error(412);
+      final response = await _feedResponse(session, runtime, token, req);
+      if (response == null) return _error(404);
+      final (:representation, :status) = response;
+      if (status >= 400) return _error(status, method: status == 405);
       final headers = Headers.fromMap({
         'etag': [representation.etag],
         'cache-control': [

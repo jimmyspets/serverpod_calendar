@@ -20,7 +20,11 @@ final class _AlarmWorker {
   final CalendarService service;
   Session get session => service._session;
   CalendarAlarmRuntime get runtime => service._runtime.alarms!;
-  AlarmWorkStore get store => AlarmWorkStore(session, runtime.options);
+  AlarmWorkStore get store => AlarmWorkStore(
+    session,
+    runtime.options,
+    checkTimezoneActivation: service._checkTimezoneActivation,
+  );
 
   // Scope-only lookup carrier. It is never used as a request actor/policy proof.
   CalendarHostContext _lookup(String scope) => CalendarHostContext(
@@ -562,6 +566,7 @@ final class _AlarmWorker {
 
   Future<void> _dispatch() async {
     final claims = await session.db.transaction((tx) async {
+      await service._checkTimezoneActivation(tx);
       final now = await store.databaseTime(tx);
       // Inactive/dirty plans cannot monopolize the bounded due scan. Claim only
       // ready current generations; unknown policy retains pending work for retry.

@@ -52,6 +52,7 @@ void _require(bool value, String message) {
 Future<void> feedSmoke(
   List<Client> clients, {
   Future<void> Function(bool)? setPublisherBlocked,
+  Future<void> Function(bool)? setTimezoneMaintenance,
 }) async {
   if (clients.length != 2) {
     throw ArgumentError('The feed probe requires two hosts');
@@ -194,6 +195,46 @@ Future<void> feedSmoke(
           unchanged.etag == get.etag,
       'Weak conditional subscription failed',
     );
+    if (setTimezoneMaintenance != null) {
+      try {
+        await setTimezoneMaintenance(true);
+        for (final (api, feedUrl) in [(a, url), (b, survivorUrl)]) {
+          try {
+            await api.calendar.list(pageSize: 1, fieldGroups: []);
+            throw StateError('Calendar list passed the closed timezone gate');
+          } on cal.CalendarException catch (error) {
+            _require(
+              error.code == cal.CalendarFailureCode.unavailable,
+              'Closed timezone gate returned an unexpected calendar error',
+            );
+          }
+          for (final method in ['GET', 'HEAD']) {
+            final blocked = await _fetch(
+              feedUrl,
+              method: method,
+              headers: {'If-None-Match': get.etag!},
+            );
+            _require(
+              blocked.code == 503 &&
+                  blocked.bytes.isEmpty &&
+                  blocked.etag == null &&
+                  blocked.headers['cache-control'] == 'no-store',
+              'Closed timezone gate allowed a conditional feed response',
+            );
+          }
+        }
+      } finally {
+        await setTimezoneMaintenance(false);
+      }
+      final reopened = await _fetch(url, headers: {'If-None-Match': get.etag!});
+      _require(
+        reopened.code == 304,
+        'Reopened timezone gate did not serve 304',
+      );
+      stdout.writeln(
+        'PASS: closed timezone gate rejected both hosts and conditional GET/HEAD.',
+      );
+    }
     final contentLength = unchanged.headers['content-length'];
     var knownRelicZeroLength = false;
     if (contentLength == '0' && get.bytes.isNotEmpty) {

@@ -3,9 +3,11 @@
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from time import monotonic, sleep
 from uuid import uuid4
 
@@ -140,4 +142,17 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 1:
+        main()
+    else:
+        if sys.argv[1:] not in (["active"], ["maintenance"]):
+            raise ValueError("Expected active or maintenance")
+        database = os.environ.get("SERVERPOD_DATABASE_NAME", "")
+        if not re.fullmatch(r"calendar_example_test_tz_gate_[a-z0-9_]{1,24}", database):
+            raise ValueError("Expected a dedicated timezone gate test database")
+        mode = sys.argv[1]
+        result = sql(database, f"""
+            UPDATE {TABLE} SET mode = '{mode}' WHERE id = 1 RETURNING mode;
+        """)
+        if result.splitlines()[:1] != [mode]:
+            raise RuntimeError("The activation row was not found.")

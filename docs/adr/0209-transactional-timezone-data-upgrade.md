@@ -151,7 +151,11 @@ hosts are stopped and verified to use 2026e, profile 2. Run it once per
 database with PostgreSQL error stopping enabled. Its transaction rejects a
 repeat without changing the existing row. Host applications do not seed
 the table or repair a missing row. Installing the baseline alone leaves
-admission enforcement pending.
+admission disabled. To exercise the baseline with the example, configure
+`CALENDAR_EXAMPLE_TIMEZONE_ACTIVATION_GENERATION=1` on each test host.
+Reusable hosts supply the generation to `CalendarModule.install`.
+Use an explicit deployment value from the reviewed baseline. The process
+does not learn its generation from the database.
 
 The migration pins row `1` to the unchanged artifact and starts it in
 active mode at generation `1`. Run
@@ -168,6 +172,10 @@ insert or lock. Require a matching compiled identity and admitted generation
 in active mode. Reject missing, malformed, mismatched and maintenance states
 before scope creation, expiry cleanup or cursor work. Invalidate admission on
 mismatch and require explicit readmission after a generation change.
+The module hashes the decoded bundled bytes once and checks the exact
+release, digest and calculation profile against the locked row. The same
+check covers direct alarm plan and firing claims, alarm pruning and the
+free/busy worker's final check before transport.
 
 | Existing entry point | Coverage needed in the baseline |
 | --- | --- |
@@ -194,6 +202,15 @@ transaction while it holds the shared lock and demonstrate that maintenance
 waits before taking the exclusive gate. Verify that a stale process and lease
 are rejected after the generation changes. Reopen on the unchanged artifact
 and confirm that explicitly readmitted processes resume service.
+
+Scoped local validation covered missing table and row, artifact mismatch,
+maintenance, stale generation and refusal to start alarm maintenance.
+The example's `dart run tool/host_smoke.dart --feeds-only --timezone-activation`
+ran two independent hosts at the seeded generation on fresh synthetic
+storage. It verified that both hosts denied calendar list and conditional
+GET/HEAD while closed, and that reopening with the same artifact restored
+304. Durable worker lease reconciliation during a generation change and
+the full repository run remain pending.
 
 ## Alternatives and rollback
 

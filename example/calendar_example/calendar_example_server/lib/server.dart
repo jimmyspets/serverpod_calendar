@@ -70,8 +70,13 @@ Future<void> run(List<String> args) async {
     publication: DemoNotificationPublication(),
   );
   const feedDependencies = feed.CalendarFeedDependencies();
+  final activationGeneration =
+      Platform.environment['CALENDAR_EXAMPLE_TIMEZONE_ACTIVATION_GENERATION'];
   CalendarModule.install(
     pod,
+    timezoneActivationGeneration: activationGeneration == null
+        ? null
+        : int.parse(activationGeneration),
     dependencies: [feedDependencies],
     publicationPolicy: DemoCalendarPublicationPolicy(),
     policy: DemoCalendarPolicy(),
