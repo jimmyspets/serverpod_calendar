@@ -248,3 +248,6 @@ Use the next consecutive number for a new ADR covering a material decision. Incl
 - [ADR 0208](0208-subject-and-common-freebusy-mail.md) proposes subject
   and common-free VFREEBUSY mail. The first review covers single-subject
   publication, with separate group and correlated request/reply batches.
+
+- [ADR 0209](0209-transactional-timezone-data-upgrade.md) proposes an
+  offline transactional timezone upgrade with a shared activation gate.

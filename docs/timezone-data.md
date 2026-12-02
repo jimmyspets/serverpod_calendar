@@ -46,6 +46,11 @@ Source archives are available from [IANA releases](https://data.iana.org/time-zo
 
 ## Imported definition comparison
 
+[Proposed ADR 0209](adr/0209-transactional-timezone-data-upgrade.md)
+defines the application-layer gate and staged recalculation needed to
+activate a new artifact. It keeps generated-data maintenance and durable
+database activation separate.
+
 The first [VEVENT/VTIMEZONE adapter](icalendar-event-adapter.md) under [ADR 0065](adr/0065-first-vevent-wire-adapter.md) compares entire normalized offset functions through NamedZoneResolver.calendarProfileSnapshot over fixed UTC [1969-12-31, 2100-01-02). This is calculation-only edge padding; ordinary event dates stay [1970-01-01, 2100-01-01), with the existing explicit endpoint exception. Validation-only earlier seeds do not widen storage. Unknown rules still fail, and a correct modern/event-date-limited definition may reject because full-history agreement is required. Metadata labels do not determine offsets; imported rules never update the database automatically.
 
 After a pinned-data update, revalidate accepted source definitions and recalculate derived projections before trusting their old version evidence. The update/generation procedure above is unchanged; do not hand-edit the generated payload. Database persistence/import upgrade coordination remains a later layer.

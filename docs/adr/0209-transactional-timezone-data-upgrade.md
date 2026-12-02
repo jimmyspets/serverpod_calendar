@@ -1,0 +1,142 @@
+# ADR 0209: Transactional timezone-data upgrade
+
+Status: **Proposed**. Date: 2026-12-02.
+
+## Context
+
+The [pinned resolver](../timezone-data.md) calculates named-zone timing
+from an immutable IANA artifact. The IANA rules can change. TZif describes
+the data format, while the repository separately selects its data and
+calculation horizon. [IANA timezone data](https://data.iana.org/time-zones/tz-link.html)
+· [RFC 9636](https://www.rfc-editor.org/rfc/rfc9636.html)
+
+Occurrence and exchange cursors already bind timezone identity. Event,
+task and availability import baselines pin a data profile. Free/busy
+delivery also pins its source and timezone identity. An artifact change
+alone cannot coordinate workers, rebuild projections or validate evidence
+retained under the previous artifact.
+
+## Proposed first implementation
+
+Use an offline, resumable upgrade for one database shared by independently
+started hosts. The active identity contains the IANA release, exact
+artifact digest and calculation profile. A new database starts under the
+identity declared by its pinned deployment. For a populated database,
+initialize the first identity through an explicitly reviewed baseline
+migration on the existing artifact. An absent identity must never be
+inferred from whichever process starts first.
+
+Introduce one private database activation record with the active identity,
+monotonic generation, mode and pending upgrade ID. Add private bounded
+per-scope preparation records keyed by upgrade and scope. They record
+the old and candidate identities, captured scope revision, scan
+continuation and completion or blocker counts. Record affected derived
+work references separately when needed for bounded activation. Confirm
+the physical layout, indexes and retention before generating migrations.
+
+Every participating deployment must first run a build that enforces the
+database gate. Require a matching compiled identity and generation for
+reads and writes that depend on timezone data, including feed validation
+and workers. Use a single lock order that checks the activation record
+before scope locks and treats its generation as a fence across
+transactions and worker submissions. Do not rely on process-local cache
+eviction or deployment timing. Before activating maintenance mode, close
+admission, drain in-flight claims and stop old application and worker
+processes. Resolve or quarantine uncertain transport attempts before
+restarting delivery. Publish no availability, feed content or conditional
+304 while the gate is closed.
+
+### Prepare and activate
+
+1. Retain the old and candidate artifacts with verified hashes. A bounded,
+   host-authorized maintenance command compares the old and candidate
+   exact zone keys and transition functions over the supported horizon.
+   Consider observance metadata independently where export uses it.
+2. Freeze admission and capture every scope revision. Scan the persisted
+   items and their retained source and occurrence references in bounded,
+   resumable pages, using the existing limits for each proof. Include
+   calendar availability zones and DATE bookings, which can change UTC
+   coverage even when they have no named-zone field of their own.
+3. Keep explicit local fields, exact timezone keys, native IDs, source
+   bytes, and typed original occurrence identities. Recompute affected
+   UTC projections from those fields. Preserve explicitly UTC instants.
+   Compare supported window and recurrence geometry, including changed
+   gaps, folds and COUNT. If a candidate key is missing or unknown, an
+   original no longer belongs, or supported proof runs out, record a
+   blocker. Do not retarget, clip or silently drop retained occurrences.
+4. Compare affected booking and availability coverage and surface changes
+   for host review. Review overlapping resource bookings under the
+   existing policy of that host. This check grants no exclusive booking
+   authority. Require positive review of unresolved cases before switch.
+5. After complete preparation and review, apply the staged mutations in
+   one bounded activation transaction under the closed gate. Acquire
+   scope locks in a stable order, recheck prepared revisions and update
+   affected baseline and pending-work state, scope generations and the
+   active identity together. An operation that exceeds the approved
+   activation write budget leaves the old state intact. Reopen admission
+   only for the matching build after verified runtime checks. Interrupted
+   preparation resumes or aborts under the closed gate.
+
+No phase exposes a mix of old and candidate projections to clients.
+Preparatory commits write private proof and staged mutations only.
+Fresh cursors use the new identity. Affected old continuation tokens
+fail stale without being relabeled. Rebuild feed representations with
+fresh complete source authority and retain byte-based validation.
+An old conditional request may return 304 only after computing the
+same authorized representation under the active identity.
+
+### Retained evidence and pending delivery
+
+Retain already accepted publications and historical wire versions.
+An import baseline can be advanced only when the old profile validates,
+the canonical state is unchanged and the relevant source zone proof is
+equivalent over its complete supported horizon. Never rewrite pinned
+version labels to imply successful revalidation. Changed-zone evidence
+requiring unavailable original source, a new fixture or a host decision
+blocks the initial upgrade until resolved through an explicitly reviewed
+workflow. This batch does not invent historical source proof.
+
+Relative reminders tied to affected originals are reconciled on the
+candidate timing. Preserve personal actions, already accepted firings
+and fixed UTC alarm and snooze instants. Fence superseded pending plans
+and firings before reopening. An equivalent still-eligible pending
+delivery can keep its identity. A changed intended UTC firing or
+payload must use a replacement delivery identity and may not bypass
+accepted or uncertain history.
+
+An immutable scheduling or free/busy command with a changed or
+unprovable source projection cannot submit or retry under the old
+identity. Withdraw it with an auditable reason and require a new explicit
+publication or share action. Preserve previously accepted receipts and
+wire payloads subject to existing retention and deletion policies.
+Previously accepted external delivery and downloaded files cannot be
+recalled by changing the active timezone data.
+
+## Alternatives and rollback
+
+Changing the pinned artifact in a rolling deployment can expose mixed
+projections without a database fence. A process-local check cannot stop
+an older worker or a conditional request on another host. Rewriting
+canonical user timing to freeze old UTC projections would change the
+meaning of named-zone data.
+
+Before activation, discard staged preparation and resume the old build
+only after checking its state and resolving any fenced pending work.
+After activation, rollback is another offline upgrade with a fresh
+comparison and generation. Do not restore an old snapshot over newer
+writes or replay transport work from an old lease.
+
+## Acceptance conditions
+
+Approve concrete model and deployment mechanics before implementation.
+Use two pinned synthetic artifacts that differ in a named zone and an
+alias while preserving the application horizon. Verify shared gate
+enforcement with old and candidate hosts, interrupted preparation,
+source and revision races, missing/unknown keys and budget exhaustion,
+changed COUNT or orphaned original, legacy profile incompatibility,
+DATE and explicit UTC behavior, booking conflict reporting, affected
+feed revalidation and cursor fencing. Verify real process loss at
+preparation and activation boundaries and around synthetic transport
+acceptance. Prove successful and refused rollback paths. Run populated
+and fresh migrations, worker, feed and connected client checks before
+claiming a deployment-ready upgrade.
