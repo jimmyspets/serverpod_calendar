@@ -138,6 +138,50 @@ prove that old, matching and maintenance-mode hosts fail or proceed
 as expected on the unchanged artifact before any migration can
 promote a candidate.
 
+### Baseline gate review proposal
+
+The first database batch would create only the activation record. Its
+migration would insert row `1` with the exact identity of the unchanged
+artifact, generation `1` and active mode. Pin the identity in the migration.
+Verify that a populated deployment is running that artifact before applying
+the baseline. Verify the singleton constraint on both fresh and populated
+schemas. If the generator cannot express the constraint, resolve that in
+schema review before generation. Scope preparation and staged mutations
+would follow in a later batch.
+
+Use the common scope transaction, including for DATE-only and metadata calls
+that share it. Acquire a shared activation row lock before the first scope
+insert or lock. Require a matching compiled identity and admitted generation
+in active mode. Reject missing, malformed, mismatched and maintenance states
+before scope creation, expiry cleanup or cursor work. Invalidate admission on
+mismatch and require explicit readmission after a generation change.
+
+| Existing entry point | Coverage needed in the baseline |
+| --- | --- |
+| [Calendar scope transaction](../../packages/serverpod_calendar/serverpod_calendar_server/lib/src/calendar_module.dart) | Native event/task and availability reads, writes and occurrence pages, import/replace/export, busy/search, and scheduling preparation/application. Pure parsing may run before a transaction. Publishing results or saving parsed state requires the gate. |
+| [Host invitation ingress and recipient service](../../packages/serverpod_calendar/serverpod_calendar_server/lib/src/calendar_invitations.dart) | Cover host entry points as well as native RPCs, including retained receipts and exact retries. |
+| [Optional feed HTTP adapter](../../packages/serverpod_calendar_feed/serverpod_calendar_feed_server/lib/src/feed_http.dart) | Credential lookup may locate the scope. Rendering and final GET/HEAD status selection require gated publication authority. With a valid credential and a closed gate, return the existing unavailable response without an ETag or 304. |
+| [Alarm plan claims](../../packages/serverpod_calendar/serverpod_calendar_server/lib/src/alarm_work_store.dart) and [firing claims](../../packages/serverpod_calendar/serverpod_calendar_server/lib/src/calendar_alarm_worker.dart) | Gate direct database claim transactions through each lease change. Recheck before handoff and cover calendar callbacks for notification dispatch and recipient projection. Cover direct pruning so it cannot change rows during offline preparation. |
+| [Organizer scheduling](../../packages/serverpod_calendar/serverpod_calendar_server/lib/src/calendar_scheduling_worker.dart), [attendee responses](../../packages/serverpod_calendar/serverpod_calendar_server/lib/src/calendar_invitation_response_worker.dart) and [free/busy exchange delivery](../../packages/serverpod_calendar/serverpod_calendar_server/lib/src/calendar_free_busy_exchange_worker.dart) | Include organizer and attendee REFRESH/COUNTER, ADD and suffix delivery workers. Candidate scans may discover IDs before taking a scope lock. Claims and final authorization use the active generation. A different-generation lease cannot authorize submission or a terminal write. |
+
+Review both module maintenance and the [example's notification and feed
+maintenance entry point](../../example/calendar_example/calendar_example_server/lib/src/future_calls/calendar_alarm_maintenance_future_call.dart)
+before enabling the gate. The final database check and an external handoff
+still have a race. Close host admission and stop every relevant worker.
+Drain already-started submissions or resolve their uncertainty before
+changing generation. The gate cannot fence an older binary that does not
+read it. Stop those deployments before the baseline migration and prove
+they cannot reenter service before reopening.
+
+Test the baseline with the unchanged artifact on a fresh and a populated
+database. Start two independent gate-capable hosts. Verify matching reads,
+writes and claims. Verify that a mismatched build and maintenance mode reject
+native work, known-ETag feed requests and worker submissions. Pause a gated
+transaction while it holds the shared lock and demonstrate that maintenance
+waits before taking the exclusive gate. Verify that a stale process and lease
+are rejected after the generation changes. Reopen on the unchanged artifact
+and confirm that explicitly readmitted processes resume service.
+
 ## Alternatives and rollback
 
 Changing the pinned artifact in a rolling deployment can expose mixed
