@@ -270,6 +270,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_scheduling_view
     as _ia2bd5e3;
 import 'package:serverpod_calendar_server/src/generated/calendar_settings_update_request.dart'
     as _i3f5mgyk;
+import 'package:serverpod_calendar_server/src/generated/calendar_source_adoption_request.dart'
+    as _ihtgmve1;
 import 'package:serverpod_calendar_server/src/generated/calendar_subject_change_request.dart'
     as _ib1wmljm;
 import 'package:serverpod_calendar_server/src/generated/calendar_subject_free_busy_export_request.dart'
@@ -848,6 +850,35 @@ class _CalendarAvailabilityEndpoint {
   final _is.EndpointDispatch _endpointDispatch;
 
   final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_i6vowhmw.CalendarAvailabilityReceipt?> adoptSource(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ihtgmve1.CalendarSourceAdoptionRequest request,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarAvailability',
+            method: 'adoptSource',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarAvailability',
+          methodName: 'adoptSource',
+          parameters: _ist.testObjectToJson({'request': request}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_i6vowhmw.CalendarAvailabilityReceipt?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
 
   _ida.Future<_ibom5eka.CalendarAvailabilityReplaceResult> replaceFromImport(
     _ist.TestSessionBuilder sessionBuilder,
@@ -5076,6 +5107,35 @@ class _CalendarTaskEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'calendarTask',
           methodName: 'updateTextMetadata',
+          parameters: _ist.testObjectToJson({'request': request}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_ix5y5076.CalendarTaskReceipt?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ix5y5076.CalendarTaskReceipt?> adoptSource(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ihtgmve1.CalendarSourceAdoptionRequest request,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarTask',
+            method: 'adoptSource',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarTask',
+          methodName: 'adoptSource',
           parameters: _ist.testObjectToJson({'request': request}),
           serializationManager: _serializationManager,
         );

@@ -15,6 +15,7 @@ import 'notification_smoke.dart';
 Future<void> main(List<String> args) async {
   final browserOnly = args.contains('--browser-only');
   final taskFutureOnly = args.contains('--task-future-only');
+  final sourceAdoptionOnly = args.contains('--source-adoption-only');
   if (browserOnly && !args.contains('--flutter')) {
     throw ArgumentError('--browser-only requires --flutter');
   }
@@ -26,9 +27,10 @@ Future<void> main(List<String> args) async {
       requestedPort != null &&
           !browserOnly &&
           !taskFutureOnly &&
+          !sourceAdoptionOnly &&
           !args.contains('--replies-only')) {
     throw ArgumentError(
-      'A custom API port requires focused browser, REPLY or task mode.',
+      'A custom API port requires a focused browser, REPLY, task or adoption mode.',
     );
   }
   final root = Directory.current.absolute.path;
@@ -126,6 +128,7 @@ Future<void> main(List<String> args) async {
         if (args.contains('--occurrences-only')) '--occurrences-only',
         if (args.contains('--native-future-only')) '--native-future-only',
         if (taskFutureOnly) '--task-future-only',
+        if (sourceAdoptionOnly) '--source-adoption-only',
         if (args.contains('--scheduling-only')) '--scheduling-only',
         'http://localhost:$apiPort/',
         'http://localhost:${apiPort + 100}/',
@@ -146,6 +149,7 @@ Future<void> main(List<String> args) async {
                   args.contains('--freebusy-only') ||
                   args.contains('--occurrences-only') ||
                   args.contains('--native-future-only') ||
+                  sourceAdoptionOnly ||
                   args.contains('--replies-only') ||
                   args.contains('--invitations-only') ||
                   args.contains('--scheduling-only')
@@ -160,6 +164,7 @@ Future<void> main(List<String> args) async {
       await out.cancel();
       await err.cancel();
       if (code != 0) throw StateError('Real-client smoke failed ($code).');
+      if (sourceAdoptionOnly) return;
       if ((args.contains('--feeds') ||
               args.contains('--feeds-only') ||
               taskFutureOnly) &&

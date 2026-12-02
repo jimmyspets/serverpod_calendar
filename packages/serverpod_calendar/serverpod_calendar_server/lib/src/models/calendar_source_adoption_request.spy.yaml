@@ -1,0 +1,8 @@
+class: CalendarSourceAdoptionRequest
+immutable: true
+fields:
+  calendarId: UuidValue
+  expectedCalendarRevision: int
+  itemId: UuidValue
+  expectedItemRevision: int
+  bytes: ByteData

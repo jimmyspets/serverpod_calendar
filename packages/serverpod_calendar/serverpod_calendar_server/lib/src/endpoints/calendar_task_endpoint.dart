@@ -23,6 +23,11 @@ class CalendarTaskEndpoint extends Endpoint {
 
   @override
   bool get requireLogin => true;
+  Future<CalendarTaskReceipt?> adoptSource(
+    Session session,
+    CalendarSourceAdoptionRequest request,
+  ) => CalendarModule.service(session).adoptTaskSource(request);
+
   Future<CalendarTaskReplaceResult> replaceFromImport(
     Session session,
     CalendarTaskReplaceRequest request,

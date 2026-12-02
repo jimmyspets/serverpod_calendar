@@ -133,6 +133,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_scheduling_save
     as _igziosqt;
 import 'package:serverpod_calendar_server/src/generated/calendar_settings_update_request.dart'
     as _i3f5mgyk;
+import 'package:serverpod_calendar_server/src/generated/calendar_source_adoption_request.dart'
+    as _ihtgmve1;
 import 'package:serverpod_calendar_server/src/generated/calendar_subject_change_request.dart'
     as _ib1wmljm;
 import 'package:serverpod_calendar_server/src/generated/calendar_subject_free_busy_export_request.dart'
@@ -534,6 +536,27 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'calendarAvailability',
       endpoint: endpoints['calendarAvailability']!,
       methodConnectors: {
+        'adoptSource': _is.MethodConnector(
+          name: 'adoptSource',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is.getType<_ihtgmve1.CalendarSourceAdoptionRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarAvailability']
+                          as _imcvujmp.CalendarAvailabilityEndpoint)
+                      .adoptSource(
+                        session,
+                        params['request'],
+                      ),
+        ),
         'replaceFromImport': _is.MethodConnector(
           name: 'replaceFromImport',
           params: {
@@ -3668,6 +3691,26 @@ class Endpoints extends _is.EndpointDispatch {
               ) async =>
                   (endpoints['calendarTask'] as _i4tukef9.CalendarTaskEndpoint)
                       .updateTextMetadata(
+                        session,
+                        params['request'],
+                      ),
+        ),
+        'adoptSource': _is.MethodConnector(
+          name: 'adoptSource',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is.getType<_ihtgmve1.CalendarSourceAdoptionRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarTask'] as _i4tukef9.CalendarTaskEndpoint)
+                      .adoptSource(
                         session,
                         params['request'],
                       ),

@@ -1,6 +1,6 @@
 # ADR 0207: Explicit task and availability source reconciliation
 
-Status: **Proposed**. Date: 2026-12-02.
+Status: **Initial equivalent-source adoption accepted by explicit maintainer agreement**. Date: 2026-12-02. Overwrite, mixed import and upstream synchronization remain proposed.
 
 ## Context
 
@@ -18,6 +18,12 @@ UID, an identical file, and a high SEQUENCE grant no authority.
 ## Proposal
 
 ### Adopt an equivalent source
+
+The [implementation](../equivalent-source-adoption.md) stores the baseline
+without changing task provenance. Ordinary replacement derives the current
+master projection for an adopted native task until a changed replacement
+actually applies source state. The adoption command uses the existing
+active rows and scope transaction.
 
 Select one active native task series or availability definition by its UUID,
 actual calendar and expected revisions, and submit one complete standalone
@@ -123,12 +129,11 @@ decision on safe automatic reconciliation.
 
 ## Consequences and acceptance
 
-The recommended first implementation is exact adoption for supported task
-masters and availability definitions. Authorize the concrete endpoint,
-permission, and representation changes before implementation. Review the
-overwrite preview and any new proof storage separately before implementing
-that operation. Mixed import and upstream synchronization each require
-their own approval and validation.
+The approved first implementation is exact adoption for supported task
+masters and availability definitions. Review the overwrite preview and any
+new proof storage separately before implementing that operation. Mixed
+import and upstream synchronization each require their own approval and
+validation.
 
 Verify equivalent native masters and availability definitions, exact UID
 and source presence/version matching, baseline absence versus corruption,

@@ -58,6 +58,7 @@ extension CalendarTaskReplacementOperations on CalendarService {
         tasks.add(task);
       }
       CalendarTaskReplacementIntent? batch;
+      final currentSources = <UuidValue, CalendarTaskSourceState>{};
       CalendarAuthorizationRequest request(
         CalendarPermission op, [
         _Task? task,
@@ -80,7 +81,7 @@ extension CalendarTaskReplacementOperations on CalendarService {
                   task != null &&
                   proposed != null
               ? itemTextChanges(
-                  taskTextState(task.data.sourceState!),
+                  taskTextState(currentSources[task.identity.id]!),
                   taskTextState(proposed.state),
                 )
               : null,
@@ -176,17 +177,27 @@ extension CalendarTaskReplacementOperations on CalendarService {
       );
       for (var i = 0; i < tasks.length; i++) {
         final task = tasks[i], proposal = proposals[task.data.protocolUid]!;
-        final baseline = task.data.importBaseline,
-            source = task.data.sourceState;
-        if (baseline == null ||
-            source == null ||
-            task.data.cancelledFrom != null ||
-            (await _taskRecords(
-              task,
-              tx,
-            )).any((r) => r.futureContentRules != null)) {
+        final baseline = task.data.importBaseline;
+        if (baseline == null || task.data.cancelledFrom != null) {
           throw _failure(CalendarFailureCode.dependencyConflict);
         }
+        final storedSource = task.data.sourceState;
+        final recorded = await _taskRecords(task, tx);
+        final native =
+            storedSource == null || storedSource.nativeMetadataOnly == true;
+        if (native && recorded.isNotEmpty ||
+            recorded.any((r) => r.futureContentRules != null)) {
+          throw _failure(CalendarFailureCode.dependencyConflict);
+        }
+        final source = native
+            ? _taskValue(
+                () => validateTaskSourceState(
+                  task.data.protocolUid,
+                  _taskExportSource(task, recorded),
+                ),
+              )
+            : storedSource;
+        currentSources[task.identity.id!] = source;
         // _task validates the private baseline and source projection fail-closed.
         final current = _taskValue(
           () => taskImportBaseline(task.data.protocolUid, source),
@@ -203,7 +214,7 @@ extension CalendarTaskReplacementOperations on CalendarService {
             task.identity.revision == CalendarService._maxRevision) {
           throw _failure(CalendarFailureCode.limitExceeded);
         }
-        rows.add(await _taskRecords(task, tx));
+        rows.add(recorded);
         if (isChanged) {
           final history = await CalendarTaskHistoryRecord.db.count(
             _session,
@@ -225,7 +236,7 @@ extension CalendarTaskReplacementOperations on CalendarService {
           if (changed[i]) ...[
             request(CalendarPermission.updateTask, tasks[i]),
             if (itemTextChanges(
-                  taskTextState(tasks[i].data.sourceState!),
+                  taskTextState(currentSources[tasks[i].identity.id]!),
                   taskTextState(proposals[tasks[i].data.protocolUid]!.state),
                 ) !=
                 null)
@@ -234,7 +245,7 @@ extension CalendarTaskReplacementOperations on CalendarService {
                 CalendarTaskImportMember(
                   taskId: tasks[i].identity.id!,
                   protocolUid: tasks[i].data.protocolUid,
-                  sourceState: tasks[i].data.sourceState!,
+                  sourceState: currentSources[tasks[i].identity.id]!,
                 ).requiresProgress)
               request(CalendarPermission.changeTaskProgress, tasks[i]),
           ],
