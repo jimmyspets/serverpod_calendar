@@ -22,6 +22,7 @@ import 'attendee_reply_journey.dart';
 import 'package:calendar_example_flutter/personal_alarm_screen.dart';
 import 'package:calendar_example_client/calendar_example_client.dart';
 import 'package:calendar_example_flutter/main.dart';
+import 'package:flutter/foundation.dart' show debugPrintSynchronously;
 import 'package:material_ui/material_ui.dart';
 import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
     as cal;
@@ -34,6 +35,12 @@ void main() {
   testWidgets('real host sign-in, generated module calls and sign-out', (
     tester,
   ) async {
+    final elapsed = Stopwatch()..start();
+    void begin(String phase) => debugPrintSynchronously(
+      'Connected browser [${elapsed.elapsed.inSeconds}s] $phase',
+    );
+
+    begin('Sign in and verify the host');
     final label = 'Flutter ${DateTime.now().microsecondsSinceEpoch}';
     final renamedLabel = '$label renamed';
     const password = String.fromEnvironment('DEMO_PASSWORD');
@@ -63,6 +70,7 @@ void main() {
       find.textContaining('Connected: host, calendar and notifications'),
       findsOneWidget,
     );
+    begin('Calendar editing and pagination');
     await _tap(tester, 'open-calendars');
     await _tap(tester, 'calendar-create');
     await tester.enterText(
@@ -268,6 +276,7 @@ void main() {
     await tester.tap(find.text(renamedLabel));
     await _idle(tester);
     await _tap(tester, 'calendar-events');
+    begin('Event editing and recurrence');
     await _tap(tester, 'event-create');
     await _tap(tester, 'event-end-form-omitted');
     await tester.tap(find.text('duration').last);
@@ -561,6 +570,7 @@ void main() {
     await _idle(tester);
     await events.deleteEvent(busyExample.eventId, 1);
     await _tap(tester, 'calendar-tasks');
+    begin('Task editing, occurrence progress and alarms');
     await _tap(tester, 'task-create');
     await _tap(tester, 'task-save');
     await _waitFor(tester, find.text('Untitled task'));
@@ -807,6 +817,7 @@ void main() {
       isEmpty,
     );
 
+    begin('Task source import, export and replacement');
     await _tap(tester, 'task-import');
     await _tap(tester, 'task-import-example');
     await _tap(tester, 'task-import-submit');
@@ -897,6 +908,7 @@ void main() {
     await _idle(tester);
 
     await _tap(tester, 'calendar-availability');
+    begin('Availability editing, calculation and interchange');
     await _tap(tester, 'availability-create');
     await tester.enterText(
       find.byKey(const Key('availability-summary')),
@@ -1158,6 +1170,7 @@ void main() {
     await _tap(tester, 'event-delete');
     await _tap(tester, 'event-confirm-delete');
     expect(find.text(eventLabel), findsNothing);
+    begin('Event source import, export and replacement');
     await _tap(tester, 'event-import');
     await _tap(tester, 'event-import-example');
     await _tap(tester, 'event-import-submit');
@@ -1263,6 +1276,7 @@ void main() {
     await events.deleteEvent(imported.id, replacedEvent.revision);
     await tester.pageBack();
     await _idle(tester);
+    begin('Subject search and calendar deletion');
     await _tap(tester, 'calendar-attach-self');
     await _tap(tester, 'calendar-subject-search');
     await _enabledField(tester, find.byKey(const Key('search-from')));
@@ -1307,14 +1321,21 @@ void main() {
     expect(find.text(renamedLabel), findsNothing);
     await tester.pageBack();
     await _idle(tester);
+    begin('Imported alarm adoption');
     await _alarmAdoptionJourney(tester, client);
+    begin('Subscription feed');
     await runFeedJourney(tester, client);
+    begin('Organizer scheduling');
     await runSchedulingJourney(tester, client);
+    begin('Organizer review of attendee replies');
     await runAttendeeReplyJourney(tester, client);
+    begin('Event and task metadata and category search');
     await runEventDescriptiveJourney(tester, client);
     await runItemTextMetadataJourney(tester, client);
     await runItemCategorySearchJourney(tester, client);
+    begin('Attendee invitation review');
     await runInvitationJourney(tester, client);
+    begin('Counterproposals and invitation refresh');
     if (const String.fromEnvironment('ATTENDEE_COUNTER_REVIEW_ID').isNotEmpty) {
       await runAttendeeCounterJourney(tester, client);
     }
@@ -1334,14 +1355,19 @@ void main() {
         .isNotEmpty) {
       await runInstanceCounterJourney(tester, client, accept: true);
     }
+    begin('Free/busy exchange and subject export');
     await runFreeBusyExchangeJourney(tester, client);
     await runSubjectFreeBusyExportJourney(tester, client);
+    begin('Outgoing and incoming information publications');
     await runInformationPublicationJourney(tester, client);
     await runIncomingPublicationJourney(tester, client);
     await runIncomingPublicationJourney(tester, client, bundled: true);
+    begin('Occurrence queries and future changes');
     await runOccurrenceQueryJourney(tester, client);
     await runNativeFutureJourney(tester, client);
+    begin('Live reminder recovery');
     await _liveReminderJourney(tester, client);
+    begin('Sign out');
     await tester.tap(find.byKey(const Key('sign-out')));
     await _waitFor(tester, find.byKey(const Key('sign-in')));
     expect(find.byKey(const Key('result')), findsNothing);
