@@ -407,6 +407,15 @@ the hidden progress indicator with the inbox scrolled. The inbox now keeps
 progress and errors visible above the list, and the test verifies that
 refresh clears the stale-dismiss error and shows the updated invitation.
 
+On 2026-12-02, the connected browser run with phase markers reached the
+invitation journey 8 minutes 33 seconds after the test started. Flutter
+also spent about 85 seconds starting the web target. The outer harness
+stopped at 15 minutes without a browser assertion result. The application
+driver allows 20 minutes for the browser result. The outer connected
+budget now allows 25 minutes for the driver plus startup and teardown.
+The invitation-only and other focused budgets remain eight and four
+minutes respectively.
+
 Local runtime evidence exists for the implemented native slices under [scaffold validation](scaffold-validation.md) and [temporal validation](temporal-core.md). The full release gates below remain open; no full ICS/external-client compatibility or production worker-recovery claim is made.
 
 - [x] Record local SDK pins, executable setup/check instructions and passing scoped unit/database/two-host/Flutter evidence through ADR 0056. This is the current baseline, not complete FR/NFR acceptance.
