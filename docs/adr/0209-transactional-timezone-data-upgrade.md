@@ -1,8 +1,8 @@
 # ADR 0209: Transactional timezone-data upgrade
 
-Status: **Offline upgrade design approved by explicit maintainer agreement**.
-Date: 2026-12-02. Physical records and database rollout mechanics remain
-under review.
+Status: **Offline upgrade design and unchanged-artifact baseline gate
+approved by explicit maintainer agreement**. Date: 2026-12-02.
+Preparation and candidate activation mechanics remain under review.
 
 ## Context
 
@@ -138,16 +138,29 @@ prove that old, matching and maintenance-mode hosts fail or proceed
 as expected on the unchanged artifact before any migration can
 promote a candidate.
 
-### Baseline gate review proposal
+### Baseline gate rollout
 
-The first database batch would create only the activation record. Its
-migration would insert row `1` with the exact identity of the unchanged
-artifact, generation `1` and active mode. Pin the identity in the migration.
-Verify that a populated deployment is running that artifact before applying
-the baseline. Verify the singleton constraint on both fresh and populated
-schemas. If the generator cannot express the constraint, resolve that in
-schema review before generation. Scope preparation and staged mutations
-would follow in a later batch.
+The [owner migration](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_activation_baseline_2026e.sql)
+creates the singleton and seeds the current artifact. PostgreSQL enforces
+the fixed identity and consistent mode, pending identity and generation
+fields. The pinned Serverpod tool cannot generate the table-level checks.
+The [server-only model](../../packages/serverpod_calendar/serverpod_calendar_server/lib/src/models/calendar_timezone_activation_record.spy.yaml)
+declares the table with `managedMigration: false`. Use the separate
+schema-owner migration after the ordinary migrations while all relevant
+hosts are stopped and verified to use 2026e, profile 2. Run it once per
+database with PostgreSQL error stopping enabled. Its transaction rejects a
+repeat without changing the existing row. Host applications do not seed
+the table or repair a missing row. Installing the baseline alone leaves
+admission enforcement pending.
+
+The migration pins row `1` to the unchanged artifact and starts it in
+active mode at generation `1`. Run
+`python tool/timezone_activation_smoke.py` against the disposable Compose
+test service to verify the compiled artifact digest, the singleton and
+identity constraints, and preservation of an existing calendar scope.
+The probe also verifies that a shared lock in one PostgreSQL session
+blocks an exclusive lock in another until the reader releases it.
+Scope preparation and staged mutations follow in a later batch.
 
 Use the common scope transaction, including for DATE-only and metadata calls
 that share it. Acquire a shared activation row lock before the first scope
