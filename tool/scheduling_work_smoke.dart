@@ -83,7 +83,7 @@ Future<void> main(List<String> args) async {
       );
     }
   }
-  Future<_Probe> start(String name, int port) async {
+  Future<_Probe> start(String name) async {
     final p = await Process.start(
       compiled ? compiledProbe : Platform.resolvedExecutable,
       compiled
@@ -92,9 +92,11 @@ Future<void> main(List<String> args) async {
       workingDirectory:
           '$root/example/calendar_example/calendar_example_server',
       environment: {
-        'SERVERPOD_API_SERVER_PORT': '$port',
-        'SERVERPOD_INSIGHTS_SERVER_PORT': '${port + 1}',
-        'SERVERPOD_WEB_SERVER_PORT': '${port + 2}',
+        // The probe uses stdin and stdout. Let the OS bind every listener
+        // directly, including on replacement workers after process loss.
+        'SERVERPOD_API_SERVER_PORT': '0',
+        'SERVERPOD_INSIGHTS_SERVER_PORT': '0',
+        'SERVERPOD_WEB_SERVER_PORT': '0',
         if (counter ||
             organizerAdd ||
             recurringRefresh ||
@@ -114,7 +116,10 @@ Future<void> main(List<String> args) async {
       log.writeln(lines.current);
       if (lines.current == 'SCHEDULING_READY') return probe;
     }
-    throw StateError('Owned scheduling probe failed to start');
+    throw StateError(
+      'Owned scheduling probe $name failed to start. '
+      'See .local/scheduling-worker-$name.log.',
+    );
   }
 
   Future<void> drainPublication(
@@ -140,24 +145,8 @@ Future<void> main(List<String> args) async {
   }
 
   try {
-    final firstPort = replyBatch
-        ? 19780
-        : counter || recurringRefresh
-        ? 19580
-        : refresh
-        ? 18780
-        : 18580;
-    var a = await start('a', firstPort);
-    final b = await start(
-      'b',
-      replyBatch
-          ? 19880
-          : counter || recurringRefresh
-          ? 19680
-          : refresh
-          ? 18880
-          : 18680,
-    );
+    var a = await start('a');
+    final b = await start('b');
     if (organizerAdd) {
       for (final pause in ['before', 'after']) {
         final fixture = (await b.command({
@@ -184,7 +173,7 @@ Future<void> main(List<String> args) async {
           await check();
           await a.stop();
           await lost;
-          a = await start('organizer-add-$stage-$pause', firstPort);
+          a = await start('organizer-add-$stage-$pause');
         }
 
         final input = {
@@ -284,7 +273,7 @@ Future<void> main(List<String> args) async {
           await during();
           await a.stop();
           await lost;
-          a = await start('counter-$name-$pause', firstPort);
+          a = await start('counter-$name-$pause');
         }
 
         final after = pause == 'after';
@@ -486,7 +475,7 @@ Future<void> main(List<String> args) async {
               'Information lifecycle commit loss changed atomic receipt/intent identity',
             );
           }
-          a = await start('a-information-command-$restore-$pause', 18580);
+          a = await start('a-information-command-$restore-$pause');
         }
       }
       stdout.writeln(
@@ -595,7 +584,7 @@ Future<void> main(List<String> args) async {
             recovered['instance'] != instances) {
           throw StateError('Reply process-loss recovery violated atomicity');
         }
-        if (pause == 'before') a = await start('reply-recovered', firstPort);
+        if (pause == 'before') a = await start('reply-recovered');
       }
       stdout.writeln(
         'PASS: independent ${replyBatch
@@ -638,7 +627,7 @@ Future<void> main(List<String> args) async {
         await a.submitted!.future.timeout(const Duration(seconds: 30));
         await a.stop();
         await lost;
-        a = await start('refresh-$name', firstPort);
+        a = await start('refresh-$name');
       }
 
       for (final pause in ['before', 'after']) {
@@ -727,7 +716,7 @@ Future<void> main(List<String> args) async {
             'publicationId': receipt['publicationId'],
           });
           if (action != 'range') {
-            a = await start('a-cutoff-$action-$pause', 18580);
+            a = await start('a-cutoff-$action-$pause');
           }
         }
       }
@@ -790,7 +779,7 @@ Future<void> main(List<String> args) async {
               ...fixture,
               'publicationId': recovered['publicationId'],
             });
-            a = await start('a-range-command-$restore-$pause', 18580);
+            a = await start('a-range-command-$restore-$pause');
           }
         }
       }
@@ -972,7 +961,7 @@ Future<void> main(List<String> args) async {
           );
         }
         if (pause == 'before' || method != methods.last) {
-          a = await start('a-recovered-$method-$pause', 18580);
+          a = await start('a-recovered-$method-$pause');
         }
       }
     }

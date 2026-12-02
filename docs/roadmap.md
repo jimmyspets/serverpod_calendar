@@ -427,6 +427,14 @@ separate generated-client and process-loss checks. Full clean-checkout
 acceptance on a single revision still requires the complete suite.
 [Timeout correction](https://github.com/jimmyspets/serverpod_calendar/pull/263)
 
+The full local run on `4436702` passed the database checks and earlier
+process-loss probes. It stopped before the connected browser when a
+replacement process in the cutoff-lifecycle scheduling probe could not
+bind its fixed Windows API port. The probe now requests OS-assigned
+listener ports for its initial and replacement processes. The recovery
+scenario passed with both former API ports deliberately occupied,
+including actual process loss around cancel, reopen and restore commits.
+
 Local runtime evidence exists for the implemented native slices under [scaffold validation](scaffold-validation.md) and [temporal validation](temporal-core.md). The full release gates below remain open; no full ICS/external-client compatibility or production worker-recovery claim is made.
 
 - [x] Record local SDK pins, executable setup/check instructions and passing scoped unit/database/two-host/Flutter evidence through ADR 0056. This is the current baseline, not complete FR/NFR acceptance.
