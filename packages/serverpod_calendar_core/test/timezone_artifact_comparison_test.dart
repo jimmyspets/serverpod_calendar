@@ -1,0 +1,160 @@
+@TestOn('vm')
+library;
+
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:test/test.dart';
+// The generator and comparator intentionally use the pinned TZF format.
+// ignore: implementation_imports
+import 'package:timezone/src/tzdb.dart' show tzdbSerialize;
+import 'package:timezone/timezone.dart' as tz;
+
+import '../tool/compare_timezone_artifacts.dart';
+
+const _start = -172800000;
+const _end = 4102617600000;
+const _change = 1893456000000;
+
+tz.Location _zone(
+  String name,
+  List<tz.TimeZone> values, {
+  int change = _change,
+  int end = _end,
+}) => tz.Location(name, [_start, change, end], [0, 1, 1], values);
+
+tz.TimeZone _offset(int hours, {bool daylight = false, String label = 'TST'}) =>
+    tz.TimeZone(
+      Duration(hours: hours),
+      isDst: daylight,
+      abbreviation: label,
+    );
+
+Uint8List _artifact(List<tz.Location> zones) {
+  final database = tz.LocationDatabase();
+  for (final zone in zones) {
+    database.add(zone);
+  }
+  return Uint8List.fromList(tzdbSerialize(database));
+}
+
+Map<String, Object> _manifest(
+  Uint8List bytes, {
+  String release = '2026e',
+  int profile = 2,
+}) => {
+  'timezone': {
+    'package': '0.11.2',
+    'variant': 'generated-bounded',
+    'iana': release,
+    'tzfSha256': sha256.convert(bytes).toString(),
+    'profile': profile,
+    'civilYearEnvelope': [1970, 2100],
+    'endExclusive': true,
+    'utcPadding': ['1969-12-30T00:00:00Z', '2100-01-03T00:00:00Z'],
+  },
+};
+
+Map<String, Object> _compare(Uint8List current, Uint8List candidate) =>
+    compareTimezoneArtifacts(
+      currentBytes: current,
+      currentToolchain: _manifest(current),
+      candidateBytes: candidate,
+      candidateToolchain: _manifest(candidate, release: '2026f'),
+    );
+
+void main() {
+  test(
+    'compares exact zone and alias keys, offset and daylight separately',
+    () {
+      final old = _artifact([
+        _zone('Test/Primary', [_offset(1), _offset(2)]),
+        _zone('Test/Alias', [_offset(1), _offset(2)]),
+        _zone('Test/Daylight', [_offset(1), _offset(1)]),
+        _zone('Test/label', [_offset(0), _offset(0)]),
+      ]);
+      final candidate = _artifact([
+        _zone('Test/Primary', [_offset(1), _offset(2)], change: _change + 1000),
+        _zone('Test/Alias', [_offset(1), _offset(3)]),
+        _zone('Test/Daylight', [_offset(1), _offset(1, daylight: true)]),
+        _zone('Test/Label', [_offset(0), _offset(0)]),
+      ]);
+      final report = _compare(old, candidate);
+      expect(report['addedKeys'], ['Test/Label']);
+      expect(report['removedKeys'], ['Test/label']);
+      expect(report['offsetChangedKeys'], ['Test/Alias', 'Test/Primary']);
+      expect(report['daylightChangedKeys'], ['Test/Daylight']);
+      expect(report['currentUnknownCoverageKeys'], isEmpty);
+      expect(report['candidateUnknownCoverageKeys'], isEmpty);
+    },
+  );
+
+  test('normalizes redundant transitions and irrelevant labels', () {
+    final old = _artifact([
+      _zone('Test/Fixed', [_offset(0), _offset(0)]),
+    ]);
+    final candidate = _artifact([
+      _zone('Test/Fixed', [
+        _offset(0),
+        _offset(0, label: 'NEW'),
+      ], change: _change + 1000),
+    ]);
+    final report = _compare(old, candidate);
+    expect(report['offsetChangedKeys'], isEmpty);
+    expect(report['daylightChangedKeys'], isEmpty);
+    expect(report['current'], isNot(report['candidate']));
+  });
+
+  test('preserves unknown coverage instead of treating it as offset zero', () {
+    final old = _artifact([
+      _zone('Test/Unknown', [_offset(0, label: '-00'), _offset(0)]),
+      _zone('Test/Changed', [_offset(0), _offset(0)]),
+    ]);
+    final candidate = _artifact([
+      _zone('Test/Unknown', [_offset(0, label: '-00'), _offset(0)]),
+      _zone('Test/Changed', [_offset(0), _offset(0, label: '-00')]),
+    ]);
+    final report = _compare(old, candidate);
+    expect(report['currentUnknownCoverageKeys'], ['Test/Unknown']);
+    expect(report['candidateUnknownCoverageKeys'], [
+      'Test/Changed',
+      'Test/Unknown',
+    ]);
+    expect(report['offsetChangedKeys'], ['Test/Changed']);
+  });
+
+  test('rejects mismatched checksums and unsupported manifest profiles', () {
+    final old = _artifact([
+      _zone('Test/A', [_offset(1), _offset(1)]),
+    ]);
+    final candidate = _artifact([
+      _zone('Test/A', [_offset(2), _offset(2)]),
+    ]);
+    Map<String, Object> compareWith(Object? manifest) =>
+        compareTimezoneArtifacts(
+          currentBytes: old,
+          currentToolchain: _manifest(old),
+          candidateBytes: candidate,
+          candidateToolchain: manifest,
+        );
+    expect(() => compareWith(_manifest(old)), throwsFormatException);
+    expect(
+      () => compareWith(_manifest(candidate, profile: 3)),
+      throwsFormatException,
+    );
+  });
+
+  test('rejects corrupt artifacts and missing supported boundaries', () {
+    final good = _artifact([
+      _zone('Test/A', [_offset(1), _offset(1)]),
+    ]);
+    final shortHorizon = _artifact([
+      _zone('Test/A', [_offset(1), _offset(1)], end: _end - 1000),
+    ]);
+    expect(() => _compare(good, shortHorizon), throwsFormatException);
+    expect(
+      () => _compare(good, Uint8List.fromList([0, 1, 2])),
+      throwsFormatException,
+    );
+  });
+}
