@@ -399,6 +399,12 @@ fresh synthetic storage. These runs did not reproduce the missing refresh screen
 seen during the earlier complete check at `85e80c4`. Full exact-commit
 validation is still required.
 
+The full `c941db7` run later stopped in the connected Flutter journey after
+the inbox tried to dismiss a stale invitation. The regression test reproduces
+the hidden progress indicator with the inbox scrolled. The inbox now keeps
+progress and errors visible above the list, and the test verifies that
+refresh clears the stale-dismiss error and shows the updated invitation.
+
 Local runtime evidence exists for the implemented native slices under [scaffold validation](scaffold-validation.md) and [temporal validation](temporal-core.md). The full release gates below remain open; no full ICS/external-client compatibility or production worker-recovery claim is made.
 
 - [x] Record local SDK pins, executable setup/check instructions and passing scoped unit/database/two-host/Flutter evidence through ADR 0056. This is the current baseline, not complete FR/NFR acceptance.

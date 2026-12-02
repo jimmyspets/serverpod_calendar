@@ -199,7 +199,25 @@ class _InvitationScreenState extends State<InvitationScreen> {
         ),
       ],
     ),
-    body: ListView(
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_busy) const LinearProgressIndicator(),
+        if (_error case final message?)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(message, key: const Key('invitation-error')),
+            ),
+          ),
+        Expanded(child: _buildInbox(context)),
+      ],
+    ),
+  );
+
+  Widget _buildInbox(BuildContext context) {
+    return ListView(
       padding: const EdgeInsets.all(24),
       children: [
         const Text(
@@ -255,8 +273,6 @@ class _InvitationScreenState extends State<InvitationScreen> {
                   ),
             child: const Text('Retry the same synthetic occurrence notice'),
           ),
-        if (_busy) const LinearProgressIndicator(),
-        if (_error != null) Text(_error!, key: const Key('invitation-error')),
         if (!_busy && _entries.isEmpty && _error == null)
           const Text('No visible pending invitations.'),
         for (final entry in _entries)
@@ -653,8 +669,8 @@ class _InvitationScreenState extends State<InvitationScreen> {
             ),
           ),
       ],
-    ),
-  );
+    );
+  }
 }
 
 class InvitationSourceScreen extends StatefulWidget {
