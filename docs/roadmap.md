@@ -309,7 +309,7 @@ The optional module now has a scoped event-subscription implementation under [AD
 - [x] Add example settings, explicit presentation, one-time URL and revocation screens, stale-edit recovery and a focused Flutter journey. The focused browser journey passed locally; final batch evidence is tracked below.
 - [x] Complete full-batch validation, including concurrent cap/settings/selection-delete checks, populated upgrades, independent worker recovery and the combined browser journey. Keep the implementation PR draft while detailed mechanics remain under review.
 - [ ] Verify production host coordination, request admission/rate limits, proxy/APM/trace redaction, custom encoding middleware and cache configuration. The module's console guard cannot configure external infrastructure; it must not rely on one IP per polling subscriber.
-- [ ] Record subscription setup, updates/deletes, all-day/UTC/zoned recurrence/DST/exceptions, aggregation and URL lifecycle in Apple Calendar/iOS, Google Calendar From URL and the selected Outlook web/account variant. Record exact client/account/version/date/fixtures, metadata rendering, refresh delays and retained downloaded copies; additional client variants require separate evidence.
+- [ ] Record subscription setup, updates/deletes, all-day/UTC/zoned recurrence/DST/exceptions, aggregation and URL lifecycle in Apple Calendar/iOS, Google Calendar From URL and the selected Outlook web/account variant. Record exact client/account/version/date/fixtures, metadata rendering, refresh delays and retained downloaded copies. The [subscriber guide](http-event-feeds.md#what-subscribers-should-expect) documents refresh and revocation behavior. Additional client variants require separate evidence.
 
 ## Availability
 
