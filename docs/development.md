@@ -14,6 +14,11 @@ The connected host smoke test uses ChromeDriver port 18444 by default. Set
 `CALENDAR_TEST_CHROMEDRIVER_PORT` to an available port when another application
 uses it.
 
+The connected Flutter smoke test writes elapsed-time phase markers to the
+test browser console. Use the last `Connected browser` marker to identify
+the current part of the journey when diagnosing a slow or interrupted run.
+The WebDriver output still reports the final result separately.
+
 The core pins `timezone` 0.11.2 with generated IANA 2026e data; toolchain.json records source/artifact checksums and the profile. Ordinary calendar dates are [1970-01-01, 2100-01-01), with whole seconds, explicit exclusive endpoints and UTC calculation padding. Unknown offsets still reject; future projections assume pinned rules remain unchanged. See [ADR 0041](adr/0041-whole-second-1970-2100-profile.md) and the [timezone generation/update procedure](timezone-data.md).
 
 The root workspace now contains eleven packages: pure core and iCalendar foundations, calendar server/client, notification server/client, optional feed server/client, example server/client and example Flutter Web. Serverpod module templates require `_server` and `_client` package suffixes. The agreed names identify the logical modules; there is no additional umbrella pub package. All packages are initially non-publishable.
