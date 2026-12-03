@@ -1,0 +1,15 @@
+class: CalendarTimezoneActivationRecord
+table: serverpod_calendar_timezone_activation
+serverOnly: true
+managedMigration: false
+fields:
+  activeIanaRelease: String
+  activeArtifactDigest: String
+  activeCalculationProfile: int
+  generation: int
+  mode: String
+  pendingUpgradeId: UuidValue?
+  candidateIanaRelease: String?
+  candidateArtifactDigest: String?
+  candidateCalculationProfile: int?
+  updatedAt: DateTime

@@ -419,6 +419,7 @@ import 'calendar_task_update_request.dart' as _in7cuxyg;
 import 'calendar_task_view.dart' as _ii3yrr21;
 import 'calendar_text_parameters.dart' as _iffxqqc7;
 import 'calendar_text_variant.dart' as _itcy22f3;
+import 'calendar_timezone_activation_record.dart' as _ik4sx8xu;
 import 'calendar_view.dart' as _ivspd2q7;
 export 'calendar_alarm_action_kind.dart';
 export 'calendar_alarm_action_record.dart';
@@ -794,6 +795,7 @@ export 'calendar_task_update_request.dart';
 export 'calendar_task_view.dart';
 export 'calendar_text_parameters.dart';
 export 'calendar_text_variant.dart';
+export 'calendar_timezone_activation_record.dart';
 export 'calendar_view.dart';
 
 class Protocol extends _is.DatabaseSerializationManager
@@ -1187,6 +1189,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<_ii3yrr21.CalendarTaskView>,
       _is.getType<_iffxqqc7.CalendarTextParameters>,
       _is.getType<_itcy22f3.CalendarTextVariant>,
+      _is.getType<_ik4sx8xu.CalendarTimezoneActivationRecord>,
       _is.getType<_ivspd2q7.CalendarView>,
       _is.getType<_ihv8htej.CalendarAlarmActionKind?>,
       _is.getType<_ipt2851n.CalendarAlarmActionRecord?>,
@@ -1566,6 +1569,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<_ii3yrr21.CalendarTaskView?>,
       _is.getType<_iffxqqc7.CalendarTextParameters?>,
       _is.getType<_itcy22f3.CalendarTextVariant?>,
+      _is.getType<_ik4sx8xu.CalendarTimezoneActivationRecord?>,
       _is.getType<_ivspd2q7.CalendarView?>,
       _is.getType<List<_i7xuciin.CalendarAlarmFiringView>>,
       _is.getType<List<_ixqjnkie.CalendarAlarmActionView>>,
@@ -2067,6 +2071,7 @@ class Protocol extends _is.DatabaseSerializationManager
       'CalendarTaskView',
       'CalendarTextParameters',
       'CalendarTextVariant',
+      'CalendarTimezoneActivationRecord',
       'CalendarView',
     ],
     classNamePrefix: 'serverpod_calendar.',
@@ -12397,6 +12402,84 @@ class Protocol extends _is.DatabaseSerializationManager
       ],
       managed: true,
     ),
+    _isp.TableDefinition(
+      name: 'serverpod_calendar_timezone_activation',
+      dartName: 'CalendarTimezoneActivationRecord',
+      schema: 'public',
+      module: 'serverpod_calendar',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'activeIanaRelease',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'activeArtifactDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'activeCalculationProfile',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'generation',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'mode',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pendingUpgradeId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: true,
+          dartType: 'UuidValue?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'candidateIanaRelease',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'candidateArtifactDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'candidateCalculationProfile',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'updatedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [],
+      managed: false,
+    ),
   ];
 
   void registerHostProtocol(
@@ -13622,6 +13705,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _itcy22f3.CalendarTextVariant) {
       return _itcy22f3.CalendarTextVariant.fromJson(data) as T;
+    }
+    if (t == _ik4sx8xu.CalendarTimezoneActivationRecord) {
+      return _ik4sx8xu.CalendarTimezoneActivationRecord.fromJson(data) as T;
     }
     if (t == _ivspd2q7.CalendarView) {
       return _ivspd2q7.CalendarView.fromJson(data) as T;
@@ -15948,6 +16034,12 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == _is.getType<_ik4sx8xu.CalendarTimezoneActivationRecord?>()) {
+      return (data != null
+              ? _ik4sx8xu.CalendarTimezoneActivationRecord.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _is.getType<_ivspd2q7.CalendarView?>()) {
       return (data != null ? _ivspd2q7.CalendarView.fromJson(data) : null) as T;
     }
@@ -17510,6 +17602,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _ii3yrr21.CalendarTaskView => 'CalendarTaskView',
       _iffxqqc7.CalendarTextParameters => 'CalendarTextParameters',
       _itcy22f3.CalendarTextVariant => 'CalendarTextVariant',
+      _ik4sx8xu.CalendarTimezoneActivationRecord =>
+        'CalendarTimezoneActivationRecord',
       _ivspd2q7.CalendarView => 'CalendarView',
       _ => null,
     };
@@ -18276,6 +18370,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'CalendarTextParameters';
       case _itcy22f3.CalendarTextVariant():
         return 'CalendarTextVariant';
+      case _ik4sx8xu.CalendarTimezoneActivationRecord():
+        return 'CalendarTimezoneActivationRecord';
       case _ivspd2q7.CalendarView():
         return 'CalendarView';
     }
@@ -19743,6 +19839,11 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'CalendarTextVariant') {
       return deserialize<_itcy22f3.CalendarTextVariant>(data['data']);
     }
+    if (dataClassName == 'CalendarTimezoneActivationRecord') {
+      return deserialize<_ik4sx8xu.CalendarTimezoneActivationRecord>(
+        data['data'],
+      );
+    }
     if (dataClassName == 'CalendarView') {
       return deserialize<_ivspd2q7.CalendarView>(data['data']);
     }
@@ -19971,6 +20072,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i3t5ry4r.CalendarTaskOccurrenceRecord.t;
       case _irbiaacf.CalendarTaskRecord:
         return _irbiaacf.CalendarTaskRecord.t;
+      case _ik4sx8xu.CalendarTimezoneActivationRecord:
+        return _ik4sx8xu.CalendarTimezoneActivationRecord.t;
     }
     return null;
   }
