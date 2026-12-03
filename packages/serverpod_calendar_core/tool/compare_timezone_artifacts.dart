@@ -17,11 +17,11 @@ const _maxKeys = 1024;
 const _maxTransitionsPerKey = 2048;
 
 void main(List<String> args) {
-  if (args.length != 4) {
+  if (args.length != 4 && args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar_core/tool/'
       'compare_timezone_artifacts.dart OLD.tzf OLD_TOOLCHAIN.json '
-      'CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json',
+      'CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json [AVAILABILITY_ZONES.json]',
     );
     exitCode = 64;
     return;
@@ -36,6 +36,11 @@ void main(List<String> args) {
       candidateToolchain: jsonDecode(
         utf8.decode(_read(args[3], _maxManifestBytes)),
       ),
+      availabilityZones: args.length == 5
+          ? _availabilityZoneKeys(
+              jsonDecode(utf8.decode(_read(args[4], _maxManifestBytes))),
+            )
+          : null,
     );
     stdout.writeln(const JsonEncoder.withIndent('  ').convert(report));
   } on FileSystemException {
@@ -71,13 +76,14 @@ Map<String, Object> compareTimezoneArtifacts({
   required Object? currentToolchain,
   required Uint8List candidateBytes,
   required Object? candidateToolchain,
+  List<String>? availabilityZones,
 }) {
   final current = _artifact(currentBytes, currentToolchain, 'Current');
   final candidate = _artifact(candidateBytes, candidateToolchain, 'Candidate');
   final currentKeys = current.zones.keys.toSet();
   final candidateKeys = candidate.zones.keys.toSet();
-  final offsetChanges = <String>[];
-  final daylightChanges = <String>[];
+  final offsetChanges = <String>{};
+  final daylightChanges = <String>{};
   for (final key in currentKeys.intersection(candidateKeys)) {
     final before = current.zones[key]!;
     final after = candidate.zones[key]!;
@@ -91,11 +97,60 @@ Map<String, Object> compareTimezoneArtifacts({
     'utcPadding': ['1969-12-30T00:00:00Z', '2100-01-03T00:00:00Z'],
     'addedKeys': candidateKeys.difference(currentKeys).toList()..sort(),
     'removedKeys': currentKeys.difference(candidateKeys).toList()..sort(),
-    'offsetChangedKeys': offsetChanges..sort(),
-    'daylightChangedKeys': daylightChanges..sort(),
+    'offsetChangedKeys': offsetChanges.toList()..sort(),
+    'daylightChangedKeys': daylightChanges.toList()..sort(),
     'currentUnknownCoverageKeys': _unknownKeys(current.zones),
     'candidateUnknownCoverageKeys': _unknownKeys(candidate.zones),
+    if (availabilityZones != null)
+      'availabilityZoneImpact': {
+        for (final key in _availabilityZoneKeys(availabilityZones))
+          key: _availabilityZoneImpact(
+            current.zones[key],
+            candidate.zones[key],
+            offsetChanged: offsetChanges.contains(key),
+            daylightChanged: daylightChanges.contains(key),
+          ),
+      },
   };
+}
+
+List<String> _availabilityZoneKeys(Object? input) {
+  final syntax = RegExp(r'^[A-Za-z0-9_+./-]+$');
+  if (input is! List ||
+      input.length > _maxKeys ||
+      input.any(
+        (key) =>
+            key is! String ||
+            key.length > 255 ||
+            syntax.firstMatch(key)?.end != key.length,
+      )) {
+    throw const FormatException('Invalid availability-zone key list.');
+  }
+  return input.cast<String>().toSet().toList()..sort();
+}
+
+List<String> _availabilityZoneImpact(
+  _ZoneProfile? current,
+  _ZoneProfile? candidate, {
+  required bool offsetChanged,
+  required bool daylightChanged,
+}) {
+  final findings = [
+    if (current == null)
+      'currentMissing'
+    else if (current.offsets.any((step) => step.value == null))
+      'currentUnknown',
+    if (candidate == null)
+      'candidateMissing'
+    else if (candidate.offsets.any((step) => step.value == null))
+      'candidateUnknown',
+  ];
+  if (findings.isNotEmpty) return findings;
+  return [
+    if (offsetChanged) 'offsetChanged',
+    if (daylightChanged) 'daylightChanged',
+    if (!offsetChanged && !daylightChanged) 'unchanged',
+  ];
 }
 
 typedef _Step<T> = ({int instant, T? value});
