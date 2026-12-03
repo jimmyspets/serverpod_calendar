@@ -43,9 +43,10 @@ final class AlarmPlanLease {
 /// Internal persistence mechanics, not an authorization or dispatch API.
 /// Callers must separately validate actual parent, recipient and lifecycle.
 final class AlarmWorkStore {
-  AlarmWorkStore(this.session, this.options);
+  AlarmWorkStore(this.session, this.options, {this.checkTimezoneActivation});
   final Session session;
   final CalendarAlarmWorkOptions options;
+  final Future<void> Function(Transaction)? checkTimezoneActivation;
   static const maxCounter = 9007199254740991;
 
   Future<DateTime> databaseTime(Transaction tx) async {
@@ -60,6 +61,7 @@ final class AlarmWorkStore {
   Future<List<AlarmPlanLease>> claimPlans() => session.db.transaction((
     tx,
   ) async {
+    await checkTimezoneActivation?.call(tx);
     final now = await databaseTime(tx);
     final rows = await CalendarAlarmPlanRecord.db.find(
       session,
@@ -133,6 +135,7 @@ final class AlarmWorkStore {
   /// Bounded terminal-only pruning; action rows are deliberately untouched.
   /// An active lease, pending retry or missing terminal time never qualifies.
   Future<int> pruneTerminalHistory() => session.db.transaction((tx) async {
+    await checkTimezoneActivation?.call(tx);
     final now = await databaseTime(tx);
     final cutoff = now.subtract(options.terminalRetention);
     final rows = await CalendarAlarmFiringRecord.db.find(

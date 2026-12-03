@@ -125,6 +125,18 @@ Future<void> main(List<String> args) async {
     if (args.contains('--feeds-only')) {
       await feedSmoke(
         clients,
+        setTimezoneMaintenance:
+            mode != 'test' || !args.contains('--timezone-activation')
+            ? null
+            : (closed) async {
+                final result = await Process.run('python', [
+                  'tool/timezone_activation_smoke.py',
+                  closed ? 'maintenance' : 'active',
+                ]);
+                if (result.exitCode != 0) {
+                  throw StateError('Synthetic timezone mode fixture failed');
+                }
+              },
         setPublisherBlocked: mode != 'test'
             ? null
             : (blocked) async {

@@ -468,6 +468,9 @@ extension on CalendarService {
       });
       if (lease == null) continue;
       processed++;
+      if (_runtime.timezoneActivation != null) {
+        await _session.db.transaction(_checkTimezoneActivation);
+      }
       CalendarSchedulingTransportResult result;
       try {
         final message = _fbParse(lease.command.payload!).components.single;

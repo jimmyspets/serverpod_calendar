@@ -53,6 +53,7 @@ import 'availability_wire_storage.dart';
 import 'availability_wire_output.dart';
 import 'availability_import_baseline.dart';
 
+part 'calendar_timezone_activation.dart';
 part 'calendar_publication.dart';
 part 'calendar_invitations.dart';
 part 'calendar_recurring_response_evidence.dart';
@@ -156,10 +157,13 @@ abstract final class CalendarModule {
         : null;
   }
 
+  /// Hosts enabling the timezone gate must pin [timezoneActivationGeneration]
+  /// explicitly and provision the activation baseline before accepting traffic.
   static void install(
     Serverpod pod, {
     required CalendarHostPolicy policy,
     required CalendarModuleOptions options,
+    int? timezoneActivationGeneration,
     CalendarAlarmRuntime? alarms,
     CalendarSchedulingRuntime? scheduling,
     CalendarInvitationRuntime? invitations,
@@ -285,6 +289,9 @@ abstract final class CalendarModule {
       invitations,
       freeBusyExchanges,
       incomingPublications,
+      timezoneActivationGeneration == null
+          ? null
+          : _TimezoneActivationGate(timezoneActivationGeneration),
     );
   }
 
@@ -546,6 +553,7 @@ final class _Runtime {
     this.invitations,
     this.freeBusyExchanges,
     this.incomingPublications,
+    this.timezoneActivation,
   );
   final Map<String, CalendarAvailabilityExtensionRegistration>
   availabilityExtensions;
@@ -557,6 +565,7 @@ final class _Runtime {
   final CalendarPublicationPolicy? publicationPolicy;
   final CalendarHostPolicy policy;
   final CalendarModuleOptions options;
+  final _TimezoneActivationGate? timezoneActivation;
   final List<CalendarDependencyProvider> dependencies;
 }
 
@@ -672,6 +681,7 @@ final class CalendarService {
     String scopeKey,
     Future<T> Function(Transaction, CalendarScopeRecord) action,
   ) => _session.db.transaction((tx) async {
+    await _checkTimezoneActivation(tx);
     await CalendarScopeRecord.db.insert(
       _session,
       [CalendarScopeRecord(scopeKey: scopeKey, revision: 1)],
@@ -688,6 +698,11 @@ final class CalendarService {
     if (scope == null) throw _failure(CalendarFailureCode.unavailable);
     return action(tx, scope);
   });
+
+  Future<void> _checkTimezoneActivation(Transaction transaction) async {
+    await _runtime.timezoneActivation?.check(_session, transaction);
+  }
+
   // Shared database time avoids ordering changes from independent host clocks.
   // Revisions distinguish writes within one second and during clock correction.
   Future<DateTime> _revisionTime(Transaction tx, {DateTime? previous}) async {

@@ -102,6 +102,9 @@ try {
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py')
   Invoke-Checked python @('tool/timezone_activation_smoke.py')
   Push-Location $ExampleServer
+  try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/timezone_activation_test.dart') }
+  finally { Pop-Location }
+  Push-Location $ExampleServer
   try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/invitation_bundles_test.dart', 'test/integration/bundled_invitation_updates_test.dart', 'test/integration/bundled_invitation_lifecycle_test.dart', 'test/integration/bundled_invitation_responses_test.dart', 'test/integration/bundled_occurrence_responses_test.dart', 'test/integration/recurring_response_selection_test.dart', 'test/integration/free_busy_exchanges_test.dart', 'test/integration/subject_free_busy_export_test.dart', 'test/integration/information_publication_test.dart', 'test/integration/information_occurrence_publication_test.dart') }
   finally { Pop-Location }
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--bundles')
