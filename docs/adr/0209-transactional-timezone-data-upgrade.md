@@ -212,6 +212,75 @@ GET/HEAD while closed, and that reopening with the same artifact restored
 304. Durable worker lease reconciliation during a generation change and
 the full repository run remain pending.
 
+### Candidate preparation review proposal
+
+Start with an offline command that captures scope revisions and records
+where each candidate scan should resume. Store private preparation state
+only. This batch would neither rewrite calendar data nor switch artifacts.
+The host authorizes the command and confirms that admission is closed and
+workers are stopped. Verify the retained artifacts against their reviewed
+hashes and the active database identity before binding an upgrade UUID and
+candidate identity to the activation row. Use immutable, separate resolvers
+for the old and candidate artifacts when calculation is added.
+
+| Private record | Proposed layout for review |
+| --- | --- |
+| Scope preparation | Upgrade UUID and stable positive ID of the [scope row](../../packages/serverpod_calendar/serverpod_calendar_server/lib/src/models/calendar_scope_record.spy.yaml), unique as a pair. Retain the captured scope revision, enumerated phase, nullable typed keyset cursor and monotonic checkpoint revision. Keep scanned, blocked and staged counts and bytes. A unique index beginning with upgrade UUID and scope ID serves both capture and continuation. |
+| Source findings | Upgrade UUID, scope ID, allowlisted source family and immutable source ID. Store a bounded reason code and source revision or proof digest. Include no source text, wire payload or feed credential. Use one stable row per reason and source to make retries safe. Staged mutation rows remain separate and require review of their action formats before use. |
+
+1. In maintenance mode, take the activation row exclusively before any scope
+   lock. Capture scopes in ascending primary-key order with a keyset page.
+   Record unchanged revisions and resume after the last committed scope ID.
+   A repeated command continues only with the same upgrade, generation and
+   artifact pair. Reject a different identity without modifying the
+   checkpoint. An empty scope set is a valid inventory.
+2. Scan one bounded page of one scope and source family at a time. Lock the
+   activation row before the scope. Check the captured scope revision before
+   reading the page. A stored cursor identifies position within its own
+   phase and can never skip to another phase. Use family-specific
+   primary-key order and advance the checkpoint only after the write commits.
+3. Perform expensive artifact comparison and calendar proofs outside the
+   write transaction. Commit their findings and continuation together after
+   locking and rechecking the activation tuple, scope revision, expected
+   checkpoint and consulted source versions or digests. A competing or
+   restarted command can reuse only a committed page. No version conflict or
+   exhausted work budget may imply a complete scope.
+4. Prove the captured and actual scope sets match before handing off to
+   activation, including scopes with no affected sources. Keep blockers
+   distinct from successful exhaustion. An explicit abort removes only
+   private rows for the pending upgrade UUID in bounded batches. Preserve
+   the active artifact and generation. Reopening the old build remains a
+   separate, verified operation after resolving in-flight work.
+
+Candidate scan phases start with the calendar availability zone, then cover
+events and overrides, tasks and retained progress, availability rules and
+openings, retained sources and publication links, and pending worker state.
+A DATE event can change busy coverage because of its calendar's zone.
+Explicit UTC instants stay fixed. Preserve retained source and occurrence
+identities and flag missing exact zones, lost originals, unprovable retained
+evidence or incomplete coverage. Report coverage changes for host review
+without altering booking authority.
+
+For the first bounded deployment, review an initial limit of 64 source
+rows per page, 256 scopes and 65,536 scanned rows per upgrade. Charge
+retained and derived source rows to the same scan total before filtering.
+Also bound recurrence and source proof work independently using the
+existing profile limits. A limit hit stops the preparation as blocked.
+It does not authorize applying a partial scan. Retain the checkpoint only
+while its upgrade is pending. A verified owner abort clears it in bounded
+pages. Review activation write and evidence-retention budgets separately.
+Approve the physical indexing, per-family cursor fields and initial
+limits before generating migrations.
+
+Acceptance should kill a maintenance process before and after the
+checkpoint commit. Restart it and prove that only committed pages count.
+Compete two commands at the same checkpoint and verify one advances it.
+Change a captured scope revision and add a lower-key scope through an
+independent administrative fixture while closed. Verify the final inventory
+detects both changes. Also verify wrong artifacts, budget exhaustion,
+blocked findings, and abort preserve the original active identity and
+calendar rows.
+
 ## Alternatives and rollback
 
 Changing the pinned artifact in a rolling deployment can expose mixed
