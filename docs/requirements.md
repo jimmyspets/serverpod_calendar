@@ -172,7 +172,7 @@ The maintainer selected an ETag-only initial HTTP feed contract, deferring Last-
 - [ ] Automated example host/Flutter app and generated-client journeys, protocol tests and multiple-active-instance concurrency/recovery checks pass. External subscription targets pass the declared feed subset; scheduling/mail targets are selected separately and need not expose every module feature.
 - [ ] Demonstrate recurring opening hours/overrides, invitations, attendee responses, updates/cancellation and inbound/outbound email crash/retry behavior.
 - [ ] Demonstrate alarm recalculation/cancellation/recovery, reusable notification handoff and connected Flutter streaming with approved actions, authorization loss, disconnect/reconnect and cross-instance evidence; define missed-notification recovery without promising background mobile delivery.
-- [ ] Document refresh delays and that revocation cannot erase already downloaded copies.
+- [x] Document refresh delays and retained copies after revocation in the [subscriber guide](http-event-feeds.md#what-subscribers-should-expect).
 - [ ] Publication remains a separate release decision.
 
 ## Initial scaffold evidence
