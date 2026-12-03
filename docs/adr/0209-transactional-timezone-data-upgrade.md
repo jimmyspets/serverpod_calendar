@@ -2,7 +2,8 @@
 
 Status: **Offline upgrade design and unchanged-artifact baseline gate
 approved by explicit maintainer agreement**. Date: 2026-12-02.
-Preparation and candidate activation mechanics remain under review.
+Resumable candidate preparation was subsequently approved on 2026-12-03.
+Candidate activation mechanics remain under review.
 
 ## Context
 
@@ -222,6 +223,20 @@ workers are stopped. Verify the retained artifacts against their reviewed
 hashes and the active database identity before binding an upgrade UUID and
 candidate identity to the activation row. Use immutable, separate resolvers
 for the old and candidate artifacts when calculation is added.
+
+The [owner-only scope capture migration](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_scope_preparation_v1.sql)
+installs the private inventory and a paged capture function after the
+activation baseline. Call it in maintenance mode with the expected current
+generation, upgrade UUID and the artifact identities verified with the
+[offline comparator](../timezone-data.md#artifact-comparison). It returns
+the number of saved scopes and whether the inventory matches the current
+scope IDs and revisions. It leaves the active artifact, generation and
+calendar rows intact. Its completion flag covers scope capture only.
+Family scans, findings, abort and candidate activation remain separate.
+The [local PostgreSQL probe](../../tool/timezone_scope_capture_smoke.py)
+verified session termination before and after a checkpoint commit,
+competing capture commands, scope revision changes, a lower-key scope
+insertion and the 256-scope limit on disposable migrated storage.
 
 | Private record | Proposed layout for review |
 | --- | --- |
