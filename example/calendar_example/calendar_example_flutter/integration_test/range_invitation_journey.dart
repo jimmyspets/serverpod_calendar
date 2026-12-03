@@ -30,9 +30,31 @@ Future<void> runRangeInvitationJourney(
     expect(find.byType(LinearProgressIndicator), findsNothing);
   }
 
-  Future<void> tap(Finder target) async {
+  Future<void> reveal(Finder target, Finder screen) async {
+    if (target.evaluate().isEmpty) {
+      final scrollable = find.descendant(
+        of: screen,
+        matching: find.byType(Scrollable),
+      );
+      final position = tester.state<ScrollableState>(scrollable).position;
+      position.jumpTo(position.minScrollExtent);
+      await tester.pump();
+      await tester.scrollUntilVisible(
+        target,
+        240,
+        scrollable: scrollable,
+        maxScrolls: 160,
+      );
+    }
     await tester.ensureVisible(target);
-    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  final inbox = find.byType(InvitationScreen);
+  Future<void> tap(Finder target, {Finder? screen}) async {
+    await reveal(target, screen ?? inbox);
+    expect(target.hitTestable(), findsOneWidget);
+    await tester.tap(target.hitTestable());
     await tester.pump();
     await loaded();
   }
@@ -48,7 +70,11 @@ Future<void> runRangeInvitationJourney(
     instance = (await api.list()).singleWhere(
       (v) => v.uid == uid && v.isThisAndFuture,
     );
-    expect(find.text('This and future update notice'), findsOneWidget);
+    final card = find.byKey(ValueKey('invitation-${instance.id}'));
+    Finder notice(String label) =>
+        find.descendant(of: card, matching: find.text(label));
+    await reveal(card, inbox);
+    expect(notice('This and future update notice'), findsOneWidget);
     expect(
       find.byKey(ValueKey('invitation-response-${instance.id}')),
       findsNothing,
@@ -64,7 +90,10 @@ Future<void> runRangeInvitationJourney(
     );
     expect(find.byKey(ValueKey('invitation-add-${instance.id}')), findsNothing);
     await tap(find.byKey(ValueKey('invitation-source-${instance.id}')));
-    await tap(find.byKey(ValueKey('invitation-history-${instance.sourceId}')));
+    await tap(
+      find.byKey(ValueKey('invitation-history-${instance.sourceId}')),
+      screen: find.byType(InvitationSourceScreen),
+    );
     expect(
       tester
           .widget<SelectableText>(find.byKey(const Key('invitation-document')))
@@ -74,7 +103,8 @@ Future<void> runRangeInvitationJourney(
     navigator.pop();
     await tester.pumpAndSettle();
     await tap(find.byKey(ValueKey('invitation-range-${instance.id}')));
-    expect(find.text('This and future cancellation notice'), findsOneWidget);
+    await reveal(card, inbox);
+    expect(notice('This and future cancellation notice'), findsOneWidget);
     final current = await api.getInvitation(instance.id);
     expect(current.timing, isNull);
     expect(current.originalStart!.start.day, 3);

@@ -447,6 +447,13 @@ listener ports for its initial and replacement processes. The recovery
 scenario passed with both former API ports deliberately occupied,
 including actual process loss around cancel, reopen and restore commits.
 
+The clean-checkout run on `a9510f7` passed the database, process-loss and
+generated-client phases. The connected Chromium journey stopped while
+trying to tap a range-invitation action before its inbox row was built.
+The test now scrolls to the keyed invitation or source action and verifies
+it can receive the tap. The focused range journey passed on the same
+populated synthetic database.
+
 Local runtime evidence exists for the implemented native slices under [scaffold validation](scaffold-validation.md) and [temporal validation](temporal-core.md). The full release gates below remain open; no full ICS/external-client compatibility or production worker-recovery claim is made.
 
 - [x] Record local SDK pins, executable setup/check instructions and passing scoped unit/database/two-host/Flutter evidence through ADR 0056. This is the current baseline, not complete FR/NFR acceptance.
