@@ -55,13 +55,19 @@ Map<String, Object> _manifest(
   },
 };
 
-Map<String, Object> _compare(Uint8List current, Uint8List candidate) =>
-    compareTimezoneArtifacts(
-      currentBytes: current,
-      currentToolchain: _manifest(current),
-      candidateBytes: candidate,
-      candidateToolchain: _manifest(candidate, release: '2026f'),
-    );
+Map<String, Object> _compare(
+  Uint8List current,
+  Uint8List candidate, {
+  List<String>? availabilityZones,
+  List<Object?>? dateBookings,
+}) => compareTimezoneArtifacts(
+  currentBytes: current,
+  currentToolchain: _manifest(current),
+  candidateBytes: candidate,
+  candidateToolchain: _manifest(candidate, release: '2026f'),
+  availabilityZones: availabilityZones,
+  dateBookings: dateBookings,
+);
 
 void main() {
   test(
@@ -143,6 +149,120 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('classifies requested availability zones by exact stored key', () {
+    final old = _artifact([
+      _zone('Test/Primary', [_offset(1), _offset(2)]),
+      _zone('Test/Alias', [_offset(1), _offset(2)]),
+      _zone('Test/Unknown', [_offset(1), _offset(2)]),
+      _zone('Test/Removed', [_offset(1), _offset(2)]),
+      _zone('Test/OldUnknown', [_offset(0, label: '-00'), _offset(2)]),
+    ]);
+    final candidate = _artifact([
+      _zone('Test/Primary', [_offset(1), _offset(2)]),
+      _zone('Test/Alias', [_offset(1), _offset(3, daylight: true)]),
+      _zone('Test/Unknown', [_offset(1), _offset(0, label: '-00')]),
+      _zone('Test/OldUnknown', [_offset(1), _offset(2)]),
+    ]);
+    expect(_compare(old, candidate), isNot(contains('availabilityZoneImpact')));
+    final report = _compare(
+      old,
+      candidate,
+      availabilityZones: [
+        'Test/Unknown',
+        'Test/Alias',
+        'Test/Primary',
+        'Test/Alias',
+        'Test/Removed',
+        'Test/alias',
+        'Test/OldUnknown',
+      ],
+    );
+    expect(report['availabilityZoneImpact'], {
+      'Test/Alias': ['offsetChanged', 'daylightChanged'],
+      'Test/OldUnknown': ['currentUnknown'],
+      'Test/Primary': ['unchanged'],
+      'Test/Removed': ['candidateMissing'],
+      'Test/Unknown': ['candidateUnknown'],
+      'Test/alias': ['currentMissing', 'candidateMissing'],
+    });
+    expect(
+      () => _compare(old, candidate, availabilityZones: [' Test/Alias']),
+      throwsFormatException,
+    );
+    expect(
+      () => _compare(old, candidate, availabilityZones: ['Test/Alias\n']),
+      throwsFormatException,
+    );
+    expect(
+      () => _compare(
+        old,
+        candidate,
+        availabilityZones: List.filled(1025, 'Test/Alias'),
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test(
+    'compares DATE booking windows and preserves empty and blocked states',
+    () {
+      final old = _artifact([
+        _zone('Test/Alias', [_offset(1), _offset(2)]),
+        _zone('Test/Skipped', [_offset(0), _offset(0)]),
+        _zone('Test/Removed', [_offset(0), _offset(0)]),
+      ]);
+      final candidate = _artifact([
+        _zone('Test/Alias', [_offset(1), _offset(3)]),
+        _zone('Test/Skipped', [
+          _offset(-12),
+          _offset(12),
+        ], change: DateTime.utc(2030, 1, 3, 12).millisecondsSinceEpoch),
+      ]);
+      Map<String, String> booking(String zone) => {
+        'zone': zone,
+        'start': '20300103',
+        'endExclusive': '20300104',
+      };
+      final report = _compare(
+        old,
+        candidate,
+        dateBookings: [
+          booking('Test/Alias'),
+          booking('Test/Skipped'),
+          booking('Test/Removed'),
+        ],
+      );
+      final checks = report['dateBookingProjections']! as List;
+      expect(checks[0], {
+        'current': {
+          'status': 'projected',
+          'start': '2030-01-02T22:00:00.000Z',
+          'endExclusive': '2030-01-03T22:00:00.000Z',
+        },
+        'candidate': {
+          'status': 'projected',
+          'start': '2030-01-02T21:00:00.000Z',
+          'endExclusive': '2030-01-03T21:00:00.000Z',
+        },
+        'outcome': 'changed',
+      });
+      expect(checks[1]['candidate'], {'status': 'empty'});
+      expect(checks[1]['outcome'], 'changed');
+      expect(checks[2]['candidate'], {'status': 'missing'});
+      expect(checks[2]['outcome'], 'blocked');
+      expect(
+        () => _compare(
+          old,
+          candidate,
+          dateBookings: [
+            {...booking('Test/Alias'), 'start': '20300230'},
+          ],
+        ),
+        throwsFormatException,
+      );
+    },
+  );
 
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
