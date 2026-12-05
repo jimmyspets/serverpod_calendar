@@ -76,6 +76,15 @@ availability windows for recalculation. Changed daylight flags identify
 publication differences. The report classifies zone keys. Comparing
 individual bookings and storing findings remain candidate-scan work.
 
+A sixth argument can supply up to 64 DATE booking spans for an offline
+geometry check. Each JSON object contains `zone`, `start` and
+`endExclusive`. Use exact zone keys and dates in `YYYYMMDD` form. The
+tool returns current and candidate UTC windows in input order. It retains
+empty geometry for a wholly skipped date and marks missing or unprovable
+coverage as blocked. It uses the same midnight gap and fold rules as the
+native DATE projection. The report supplies proof for the event scan.
+It does not establish booking authority or persist changes.
+
 ## Imported definition comparison
 
 The first [VEVENT/VTIMEZONE adapter](icalendar-event-adapter.md) under [ADR 0065](adr/0065-first-vevent-wire-adapter.md) compares entire normalized offset functions through NamedZoneResolver.calendarProfileSnapshot over fixed UTC [1969-12-31, 2100-01-02). This is calculation-only edge padding; ordinary event dates stay [1970-01-01, 2100-01-01), with the existing explicit endpoint exception. Validation-only earlier seeds do not widen storage. Unknown rules still fail, and a correct modern/event-date-limited definition may reject because full-history agreement is required. Metadata labels do not determine offsets; imported rules never update the database automatically.
