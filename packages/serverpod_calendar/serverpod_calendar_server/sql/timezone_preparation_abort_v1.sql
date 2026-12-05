@@ -14,6 +14,7 @@ DECLARE
     activation public.serverpod_calendar_timezone_activation%ROWTYPE;
     removed integer;
     remaining integer;
+    calendar_removed integer;
 BEGIN
     IF requested_upgrade IS NULL OR expected_preparation_revision IS NULL
         OR expected_preparation_revision NOT BETWEEN 1 AND 9007199254740990
@@ -47,17 +48,32 @@ BEGIN
         "updatedAt" = clock_timestamp() AT TIME ZONE 'UTC'
     WHERE id = 1 AND NOT preparation_aborting;
 
+    removed := 0;
+    IF to_regclass('public.serverpod_calendar_timezone_event_work') IS NOT NULL THEN
+        WITH page AS (
+            SELECT scope_id, event_id FROM public.serverpod_calendar_timezone_event_work
+            WHERE upgrade_id = requested_upgrade ORDER BY scope_id, event_id LIMIT page_size
+        )
+        DELETE FROM public.serverpod_calendar_timezone_event_work AS row
+        USING page
+        WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id
+            AND row.event_id = page.event_id;
+        GET DIAGNOSTICS removed = ROW_COUNT;
+    END IF;
+    remaining := page_size - removed;
+
     WITH page AS (
         SELECT scope_id, calendar_id, reason
         FROM public.serverpod_calendar_timezone_calendar_findings
         WHERE upgrade_id = requested_upgrade
-        ORDER BY scope_id, calendar_id, reason LIMIT page_size
+        ORDER BY scope_id, calendar_id, reason LIMIT remaining
     )
     DELETE FROM public.serverpod_calendar_timezone_calendar_findings AS row
     USING page
     WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id
         AND row.calendar_id = page.calendar_id AND row.reason = page.reason;
-    GET DIAGNOSTICS removed = ROW_COUNT;
+    GET DIAGNOSTICS calendar_removed = ROW_COUNT;
+    removed := removed + calendar_removed;
     remaining := page_size - removed;
 
     IF remaining > 0 AND NOT EXISTS (

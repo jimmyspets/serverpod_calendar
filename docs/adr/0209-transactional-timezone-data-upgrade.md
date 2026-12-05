@@ -239,11 +239,18 @@ zones. Each commit pins the report digest and advances the calendar
 cursor together with private reason codes. Missing data or proof is
 recorded as a blocker. An offset or daylight change is a finding for
 later recalculation. Finishing the calendar scan leaves the gate closed.
-Event, task, availability, retained-source and worker scans and
-candidate activation remain open.
+The [owner-only event inventory migration](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_event_inventory_v1.sql)
+captures event proof requirements after the calendar scan. It pages through
+active calendars and their events by stable IDs, charges every active event
+to the shared scan budget, and stores event revisions and proof codes.
+It distinguishes DATE and zoned geometry, recurrence and overrides, retained
+import sources, and invalid or missing state. A standalone UTC event without
+those dependencies needs no timing proof. The event checkpoint and work
+references commit together. Event proof execution, the remaining families,
+and candidate activation remain open.
 
 The [owner-only abort migration](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_preparation_abort_v1.sql)
-discards the currently supported calendar findings and scope checkpoints
+discards the currently supported event work, calendar findings and scope checkpoints
 in pages of at most 64 total rows. Its first committed page fences
 capture and scanning. The terminal page clears the candidate identity and
 advances the preparation revision while leaving the active identity,
