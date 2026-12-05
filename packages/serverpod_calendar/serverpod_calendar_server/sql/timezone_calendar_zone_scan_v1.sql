@@ -54,6 +54,7 @@ BEGIN
     FROM public.serverpod_calendar_timezone_activation
     WHERE id = 1 FOR UPDATE;
     IF NOT FOUND OR activation.mode <> 'maintenance'
+        OR activation.preparation_aborting
         OR activation.generation IS DISTINCT FROM admitted_generation
         OR activation."pendingUpgradeId" IS DISTINCT FROM requested_upgrade
     THEN
