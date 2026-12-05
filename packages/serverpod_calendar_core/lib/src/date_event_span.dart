@@ -56,17 +56,15 @@ final class DateEventSpan {
   /// access/coverage. Missing zone coverage still throws.
   UtcWindow? occupiedWindowIn({required String zoneId}) {
     final resolver = NamedZoneResolver();
-    final begin = resolver
-        .resolve(CivilDateTime(date: start, hour: 0, minute: 0), zoneId: zoneId)
-        .instant;
-    final finish = resolver
-        .resolve(
-          CivilDateTime(date: endExclusive, hour: 0, minute: 0),
-          zoneId: zoneId,
-        )
-        .instant;
-    if (finish == begin) return null;
-    return UtcWindow(start: begin, end: finish);
+    return projectDateEventSpan(
+      this,
+      (date) => resolver
+          .resolve(
+            CivilDateTime(date: date, hour: 0, minute: 0),
+            zoneId: zoneId,
+          )
+          .instant,
+    );
   }
 
   bool contains(CalendarDate date) =>
@@ -88,4 +86,15 @@ final class DateEventSpan {
 
   @override
   int get hashCode => Object.hash(start, end, duration);
+}
+
+/// Shared DATE geometry for pinned runtime and validated offline artifacts.
+UtcWindow? projectDateEventSpan(
+  DateEventSpan span,
+  DateTime Function(CalendarDate) midnight,
+) {
+  final begin = midnight(span.start);
+  final end = midnight(span.endExclusive);
+  if (end == begin) return null;
+  return UtcWindow(start: begin, end: end);
 }
