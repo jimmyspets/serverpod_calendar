@@ -16,7 +16,7 @@ ACTIVATION = "public.serverpod_calendar_timezone_activation"
 INVENTORY = "public.serverpod_calendar_timezone_scope_preparation"
 
 
-def lose_session(database, statement, *, committed):
+def lose_session(database, statement, *, committed, function_name=CAPTURE):
     with subprocess.Popen(
         [*PSQL, "-d", database], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, text=True, encoding="utf-8", cwd=ROOT,
@@ -27,7 +27,7 @@ def lose_session(database, statement, *, committed):
         )
         worker.stdin.flush()
         state = "idle" if committed else "idle in transaction"
-        query = "COMMIT%" if committed else f"SELECT * FROM {CAPTURE}(%"
+        query = "COMMIT%" if committed else f"SELECT * FROM {function_name}(%"
         deadline = monotonic() + 10
         try:
             while True:

@@ -1,6 +1,13 @@
 -- Apply once as schema owner after the timezone activation baseline.
 BEGIN;
 
+ALTER TABLE public.serverpod_calendar_timezone_activation
+    ADD COLUMN preparation_revision bigint NOT NULL DEFAULT 1
+        CHECK (preparation_revision BETWEEN 1 AND 9007199254740991),
+    ADD COLUMN preparation_aborting boolean NOT NULL DEFAULT false,
+    ADD COLUMN last_aborted_upgrade uuid,
+    ADD CHECK (NOT preparation_aborting OR (mode = 'maintenance' AND "pendingUpgradeId" IS NOT NULL));
+
 CREATE TABLE public.serverpod_calendar_timezone_scope_preparation (
     upgrade_id uuid NOT NULL,
     scope_id bigint NOT NULL CHECK (scope_id > 0),
@@ -21,7 +28,8 @@ CREATE FUNCTION public.serverpod_calendar_capture_timezone_scopes(
     candidate_release text,
     candidate_digest text,
     candidate_profile bigint,
-    page_size integer DEFAULT 64
+    page_size integer DEFAULT 64,
+    expected_preparation_revision bigint DEFAULT 1
 ) RETURNS TABLE (captured bigint, inventory_complete boolean)
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -31,7 +39,7 @@ DECLARE
     last_scope bigint;
     captured_count bigint;
 BEGIN
-    IF requested_upgrade IS NULL
+    IF requested_upgrade IS NULL OR expected_preparation_revision IS NULL
         OR page_size IS NULL OR page_size NOT BETWEEN 1 AND 64
         OR candidate_release IS NULL OR candidate_digest IS NULL OR candidate_profile IS NULL
         OR ROW(current_release, current_digest, current_profile)
@@ -51,12 +59,20 @@ BEGIN
     THEN
         RAISE EXCEPTION 'Timezone scope capture requires the matching closed activation gate';
     END IF;
+    IF activation.preparation_aborting
+        OR activation.preparation_revision <> expected_preparation_revision
+    THEN
+        RAISE EXCEPTION 'Timezone scope capture requires the current preparation revision';
+    END IF;
 
     IF (SELECT count(*) FROM (SELECT id FROM public.serverpod_calendar_scope LIMIT 257) AS scopes) > 256 THEN
         RAISE EXCEPTION 'Timezone scope capture exceeded the scope limit';
     END IF;
 
     IF activation."pendingUpgradeId" IS NULL THEN
+        IF activation.last_aborted_upgrade = requested_upgrade THEN
+            RAISE EXCEPTION 'A new timezone preparation requires a new upgrade identity';
+        END IF;
         IF EXISTS (SELECT 1 FROM public.serverpod_calendar_timezone_scope_preparation) THEN
             RAISE EXCEPTION 'A previous timezone scope inventory remains';
         END IF;
@@ -116,7 +132,7 @@ END;
 $capture$;
 
 REVOKE ALL ON FUNCTION public.serverpod_calendar_capture_timezone_scopes(
-    uuid, bigint, text, text, bigint, text, text, bigint, integer
+    uuid, bigint, text, text, bigint, text, text, bigint, integer, bigint
 ) FROM PUBLIC;
 
 COMMIT;
