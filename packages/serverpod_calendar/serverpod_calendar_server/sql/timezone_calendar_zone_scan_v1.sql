@@ -5,6 +5,7 @@ ALTER TABLE public.serverpod_calendar_timezone_scope_preparation
     ADD COLUMN calendar_cursor uuid,
     ADD COLUMN calendar_report_digest bytea CHECK (octet_length(calendar_report_digest) = 32),
     ADD COLUMN calendar_scanned bigint NOT NULL DEFAULT 0 CHECK (calendar_scanned BETWEEN 0 AND 65536),
+    ADD COLUMN event_scanned bigint NOT NULL DEFAULT 0 CHECK (event_scanned BETWEEN 0 AND 65536),
     ADD COLUMN calendar_scan_complete boolean NOT NULL DEFAULT false;
 
 CREATE TABLE public.serverpod_calendar_timezone_calendar_findings (
@@ -115,7 +116,7 @@ BEGIN
 
     IF NOT preparation.calendar_scan_complete THEN
         scope_scanned := preparation.calendar_scanned;
-        SELECT coalesce(sum(calendar_scanned), 0) INTO total_scanned
+        SELECT coalesce(sum(calendar_scanned + event_scanned), 0) INTO total_scanned
         FROM public.serverpod_calendar_timezone_scope_preparation
         WHERE upgrade_id = requested_upgrade;
 
