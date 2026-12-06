@@ -26,7 +26,7 @@ export 'src/utc_window.dart';
 
 export 'src/timed_value.dart' show TimedValue;
 export 'src/timed_recurrence.dart' hide expandTimedRecurrenceForArtifact;
-export 'src/timed_event_span.dart';
+export 'src/timed_event_span.dart' hide timedEventSpanForArtifact;
 export 'src/timed_recurrence_set.dart';
 export 'src/timed_event_series.dart';
 export 'src/task_timing.dart';

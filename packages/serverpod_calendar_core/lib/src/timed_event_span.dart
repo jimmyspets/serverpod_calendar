@@ -1,4 +1,5 @@
 import 'calendar_duration.dart';
+import 'named_zone_resolver.dart';
 import 'timed_value.dart';
 import 'utc_arithmetic.dart';
 import 'utc_event_span.dart';
@@ -6,7 +7,18 @@ import 'utc_window.dart';
 
 /// Preserved UTC or zoned event bounds, including an omitted-end point.
 final class TimedEventSpan {
-  TimedEventSpan({required this.start, this.end, this.duration}) {
+  TimedEventSpan({
+    required TimedValue start,
+    TimedValue? end,
+    CalendarDuration? duration,
+  }) : this._(null, start: start, end: end, duration: duration);
+
+  TimedEventSpan._(
+    this._resolver, {
+    required this.start,
+    this.end,
+    this.duration,
+  }) {
     start.civil.date.requireOrdinary('start');
     if (end != null && duration != null) {
       throw ArgumentError('End and duration are exclusive');
@@ -26,8 +38,9 @@ final class TimedEventSpan {
   final TimedValue start;
   final TimedValue? end;
   final CalendarDuration? duration;
+  final NamedZoneResolver? _resolver;
   DateTime get endExclusive =>
-      end?.instant ?? (duration == null ? start.instant : start.add(duration!));
+      end?.instant ?? (duration == null ? start.instant : _addDuration(start));
   BigInt get elapsedMicroseconds =>
       utcMicroseconds(endExclusive) - utcMicroseconds(start.instant);
   bool get isPoint => end == null && duration == null;
@@ -45,18 +58,34 @@ final class TimedEventSpan {
     }
     if (isPoint) return UtcEventSpan.projected(start: value.instant);
     final finish = duration != null
-        ? value.add(duration!)
+        ? _addDuration(value)
         : utcFromMicroseconds(
             utcMicroseconds(value.instant) + elapsedMicroseconds,
           );
     // Duration application validates zone endpoints. Exact-end propagation must
     // also prove coverage; do not re-resolve a later-fold endpoint.
     if (value.zoneId != null) {
-      validateZonedInstant(finish, value.zoneId!);
+      final resolver = _resolver;
+      if (resolver == null) {
+        validateZonedInstant(finish, value.zoneId!);
+      } else {
+        resolver.localAt(finish, zoneId: value.zoneId!);
+      }
     } else {
       TimedValue.utcEnd(finish);
     }
     return UtcEventSpan.projected(start: value.instant, end: finish);
+  }
+
+  DateTime _addDuration(TimedValue value) {
+    final resolver = _resolver;
+    return resolver == null
+        ? value.add(duration!)
+        : duration!.addToZoned(
+            value.civil,
+            zoneId: value.zoneId!,
+            resolver: resolver,
+          );
   }
 
   @override
@@ -68,3 +97,16 @@ final class TimedEventSpan {
   @override
   int get hashCode => Object.hash(start, end, duration);
 }
+
+/// Internal span construction with one explicitly selected timezone artifact.
+TimedEventSpan timedEventSpanForArtifact({
+  required ZoneResolution start,
+  ZoneResolution? end,
+  CalendarDuration? duration,
+  required NamedZoneResolver resolver,
+}) => TimedEventSpan._(
+  resolver,
+  start: timedValueForZoneResolution(start),
+  end: end == null ? null : timedValueForZoneResolution(end),
+  duration: duration,
+);

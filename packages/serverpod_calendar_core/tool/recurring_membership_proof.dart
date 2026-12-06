@@ -9,6 +9,7 @@ Map<String, Object> compareZonedRecurrenceMembershipFiles(
   TimedRecurrenceRule? rule,
   List<CivilDateTime> additions = const [],
   List<CivilDateTime> exclusions = const [],
+  ZonedRecurringMasterGeometry? masterGeometry,
 }) {
   if (paths.length != 4) {
     throw const FormatException(
@@ -30,6 +31,7 @@ Map<String, Object> compareZonedRecurrenceMembershipFiles(
     rule: rule,
     additions: additions,
     exclusions: exclusions,
+    masterGeometry: masterGeometry,
   );
 }
 
@@ -46,6 +48,7 @@ Map<String, Object> compareZonedRecurrenceMembership({
   TimedRecurrenceRule? rule,
   List<CivilDateTime> additions = const [],
   List<CivilDateTime> exclusions = const [],
+  ZonedRecurringMasterGeometry? masterGeometry,
 }) {
   _availabilityZoneKeys([zoneId]);
   if (originals.isEmpty ||
@@ -87,6 +90,16 @@ Map<String, Object> compareZonedRecurrenceMembership({
       beforeInstants.contains(null) ||
       afterInstants.contains(null);
   return {
+    if (masterGeometry != null)
+      'masterGeometry': _recurringMasterGeometryProof(
+        masterGeometry,
+        start,
+        originals,
+        before,
+        after,
+        current.locations[zoneId],
+        candidate.locations[zoneId],
+      ),
     'currentArtifact': {'iana': current.iana, 'sha256': current.digest},
     'candidateArtifact': {'iana': candidate.iana, 'sha256': candidate.digest},
     'profile': 2,
