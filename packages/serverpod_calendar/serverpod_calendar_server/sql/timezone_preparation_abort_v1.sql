@@ -51,17 +51,30 @@ BEGIN
     WHERE id = 1 AND NOT preparation_aborting;
 
     removed := 0;
+    IF to_regclass('public.serverpod_calendar_timezone_task_timing') IS NOT NULL THEN
+        WITH page AS (
+            SELECT scope_id, task_id FROM public.serverpod_calendar_timezone_task_timing
+            WHERE upgrade_id = requested_upgrade ORDER BY scope_id, task_id LIMIT page_size
+        )
+        DELETE FROM public.serverpod_calendar_timezone_task_timing AS row
+        USING page
+        WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id
+            AND row.task_id = page.task_id;
+        GET DIAGNOSTICS removed = ROW_COUNT;
+    END IF;
+    remaining := page_size - removed;
     IF to_regclass('public.serverpod_calendar_timezone_source_work') IS NOT NULL THEN
         WITH page AS (
             SELECT scope_id, family, source_id
             FROM public.serverpod_calendar_timezone_source_work
-            WHERE upgrade_id = requested_upgrade ORDER BY scope_id, family, source_id LIMIT page_size
+            WHERE upgrade_id = requested_upgrade ORDER BY scope_id, family, source_id LIMIT remaining
         )
         DELETE FROM public.serverpod_calendar_timezone_source_work AS row
         USING page
         WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id
             AND row.family = page.family AND row.source_id = page.source_id;
-        GET DIAGNOSTICS removed = ROW_COUNT;
+        GET DIAGNOSTICS source_removed = ROW_COUNT;
+        removed := removed + source_removed;
         remaining := page_size - removed;
         WITH page AS (
             SELECT checkpoint.scope_id, checkpoint.family
