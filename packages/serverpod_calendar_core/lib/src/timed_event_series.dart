@@ -1,3 +1,4 @@
+import 'civil_date_time.dart';
 import 'date_recurrence_generator.dart';
 import 'date_recurrence_rule.dart';
 import 'named_zone_resolver.dart';
@@ -50,6 +51,12 @@ final class TimedEventRangeChange {
       utcMicroseconds(civilEncoding(replacement.start.civil)) -
       utcMicroseconds(civilEncoding(originalStart.civil));
 }
+
+/// Internal civil shift shared by runtime and offline range projections.
+CivilDateTime shiftTimedEventCivil(CivilDateTime original, BigInt shift) =>
+    civilFields(
+      utcFromMicroseconds(utcMicroseconds(civilEncoding(original)) + shift),
+    );
 
 /// Native bounded timed series. Single overrides take precedence over timing
 /// ranges; an optional original-identity cutoff suppresses both independently.
@@ -242,12 +249,7 @@ final class TimedEventSeries {
       final actual = active == null
           ? original
           : original.at(
-              civilFields(
-                utcFromMicroseconds(
-                  utcMicroseconds(civilEncoding(original.civil)) +
-                      active.civilShift,
-                ),
-              ),
+              shiftTimedEventCivil(original.civil, active.civilShift),
             );
       if (!actual.instant.isBefore(window.end)) continue;
       add(original, actual, template.projectAt(actual));

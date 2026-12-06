@@ -15,6 +15,8 @@ import 'package:serverpod_calendar_core/src/date_event_span.dart'
 import 'package:serverpod_calendar_core/src/named_zone_resolver.dart'
     show resolveDateBoundaryForArtifact, resolverForArtifactLocation;
 
+import 'package:serverpod_calendar_core/src/timed_event_series.dart'
+    show shiftTimedEventCivil;
 import 'package:serverpod_calendar_core/src/timed_event_span.dart'
     show timedEventSpanForArtifact;
 import 'package:serverpod_calendar_core/src/timed_recurrence.dart'
