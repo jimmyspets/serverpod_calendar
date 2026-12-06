@@ -1,6 +1,7 @@
 """Verify bounded event preflight work and abort cleanup on synthetic PostgreSQL."""
 
 import base64
+from copy import deepcopy
 import json
 from pathlib import Path
 import re
@@ -21,6 +22,8 @@ READ_DATE = "public.serverpod_calendar_read_timezone_date_inputs"
 RECORD_DATE = "public.serverpod_calendar_record_timezone_date_results"
 GEOMETRY = "public.serverpod_calendar_timezone_event_geometry"
 READ_GEOMETRY = "public.serverpod_calendar_read_timezone_geometry_inputs"
+MEMBERSHIP = "public.serverpod_calendar_timezone_event_membership"
+RECORD_ORIGINALS = "public.serverpod_calendar_record_timezone_event_original_results"
 READ_ORIGINALS = "public.serverpod_calendar_read_timezone_event_originals"
 RECORD_GEOMETRY = "public.serverpod_calendar_record_timezone_geometry_results"
 
@@ -191,11 +194,30 @@ def verify(database):
     proved = proof_cli(original_inputs, mode="--event-originals")
     if proved.returncode:
         raise RuntimeError(proved.stderr)
-    [entry] = json.loads(proved.stdout)["entries"]
+    original_report = json.loads(proved.stdout)
+    [entry] = original_report["entries"]
     assert entry["outcome"] == "unchanged" and entry["inputDigest"] == event_input["inputDigest"]
     assert [row["instant"] for row in entry["membership"]["candidate"]["originals"]] == [
         f"2030-01-{day:02d}T08:00:00.000Z" for day in (4, 5, 6, 10)
     ]
+    def record_originals(report=original_report):
+        return f"SELECT {RECORD_ORIGINALS}('{upgrade}', 1, 10, NULL, $report${json.dumps(report)}$report$);"
+
+    shifted = deepcopy(original_report)
+    shifted["entries"][0]["membership"]["candidate"]["originals"].pop()
+    sql(database, record_originals(shifted), expected_error="Invalid recurring event membership proof")
+    shifted = deepcopy(original_report)
+    shifted["entries"][0]["inputDigest"] = "0" * 64
+    sql(database, record_originals(shifted), expected_error="membership input changed")
+    shifted = deepcopy(original_report)
+    shifted["entries"][0]["membership"]["candidate"]["originals"][0]["instant"] = "2030-01-04T08:01:00.000Z"
+    sql(database, record_originals(shifted), expected_error="Inconsistent recurring event membership outcome")
+    sql(database, f"BEGIN; {record_originals()} ROLLBACK;")
+    assert sql(database, f"SELECT count(*) FROM {MEMBERSHIP};") == "0"
+    assert sql(database, record_originals()) == "1"
+    assert sql(database, record_originals()) == "0"
+    shifted["entries"][0]["outcome"] = "changed"
+    sql(database, record_originals(shifted), expected_error="conflicts with its recorded result")
     altered = {**original_inputs, "items": [{**event_input, "recurrenceJson": "{}"}]}
     rejected = proof_cli(altered, mode="--event-originals")
     assert rejected.returncode != 0 and not rejected.stdout
@@ -268,9 +290,10 @@ def verify(database):
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "1|t|2"
+    assert sql(database, abort) == "2|t|2"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {MEMBERSHIP};") == "0"
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_event;") == "8"
 
 
@@ -285,7 +308,7 @@ def main():
                 "timezone_event_inventory_v1.sql",
                 "timezone_event_date_inputs_v1.sql",
                 "timezone_event_date_results_v1.sql",
-                "timezone_event_originals_v1.sql",
+                "timezone_event_originals_v1.sql", "timezone_event_original_results_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
