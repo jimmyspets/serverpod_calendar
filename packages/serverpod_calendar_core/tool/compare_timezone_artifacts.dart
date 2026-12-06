@@ -25,6 +25,7 @@ import 'package:serverpod_calendar_core/src/timed_value.dart'
     show timedValueForZoneResolution;
 
 part 'availability_geometry_proof.dart';
+part 'recurring_horizon_proof.dart';
 part 'recurring_membership_proof.dart';
 part 'recurring_span_proof.dart';
 part 'task_timing_proof.dart';

@@ -5,6 +5,7 @@ Map<String, Object?> _proveOriginalsPage(
   List<String> paths, {
   required bool tasks,
   required bool spans,
+  required bool horizon,
 }) {
   final idKey = tasks ? 'taskId' : 'eventId';
   final revisionKey = tasks ? 'taskRevision' : 'eventRevision';
@@ -71,13 +72,20 @@ Map<String, Object?> _proveOriginalsPage(
     final decoded = jsonDecode(encoded);
     final (series, blocker) = tasks
         ? _decodeTaskOriginals(decoded)
-        : _decodeEventOriginals(decoded);
+        : _decodeEventOriginals(decoded, fullHorizon: horizon);
     if (spans) {
       entries.add({
         idKey: id,
         revisionKey: item[revisionKey],
         'inputDigest': item['inputDigest'],
-        ..._proveStoredEventSpans(page, decoded, series, blocker, paths),
+        ..._proveStoredEventSpans(
+          page,
+          decoded,
+          series,
+          blocker,
+          paths,
+          horizon: horizon,
+        ),
       });
     } else {
       final result = series == null
@@ -119,7 +127,8 @@ Map<String, Object?> _proveOriginalsPage(
       'nextAfter',
     ])
       key: page[key],
-    if (spans) 'proofKind': page['proofKind'],
+    if (spans)
+      'proofKind': horizon ? 'recurringEventHorizon' : page['proofKind'],
     'entries': entries,
   };
 }
@@ -149,7 +158,10 @@ typedef _EventOriginalSeries = ({
   List<CivilDateTime> exclusions,
 });
 
-(_EventOriginalSeries?, String?) _decodeEventOriginals(Object? decoded) {
+(_EventOriginalSeries?, String?) _decodeEventOriginals(
+  Object? decoded, {
+  bool fullHorizon = false,
+}) {
   const invalid = (null, 'invalidRecurringEventInput');
   if (decoded is! Map ||
       decoded['originals'] is! List ||
@@ -185,8 +197,10 @@ typedef _EventOriginalSeries = ({
       return (null, 'recurringEventInputLimit');
     }
     final originals = anchors.map(readTiming).map(original).toSet().toList();
-    if (originals.isEmpty) return (null, 'noRetainedOriginals');
-    if (originals.length > 128) return (null, 'recurringEventInputLimit');
+    if (originals.isEmpty && !fullHorizon) return (null, 'noRetainedOriginals');
+    if (originals.length > (fullHorizon ? 256 : 128)) {
+      return (null, 'recurringEventInputLimit');
+    }
     return (
       (
         zone: zone,

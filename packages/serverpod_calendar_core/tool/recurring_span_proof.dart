@@ -31,22 +31,33 @@ Map<String, Object> _recurringGeometryProof(
   tz.Location? current,
   tz.Location? candidate,
 ) {
-  final oldGeometry = _projectRecurringSpans(
-    template,
-    timingChanges,
-    start,
-    originals,
-    before,
-    current,
-  );
-  final newGeometry = _projectRecurringSpans(
-    template,
-    timingChanges,
-    start,
-    originals,
-    after,
-    candidate,
-  );
+  Map<String, Object> project(_MembershipProof membership, tz.Location? zone) {
+    final instants = membership.instants;
+    if (instants == null) return {'status': membership.status};
+    if (instants.contains(null)) return {'status': 'originalMissing'};
+    final result = _projectRecurringSpans(
+      template,
+      timingChanges,
+      start,
+      originals,
+      zone!,
+    );
+    return {
+      'status': result.status,
+      if (result.spans case final spans?)
+        'originals': [
+          for (final entry in spans.entries)
+            {
+              'original': entry.key,
+              'start': entry.value.start,
+              'endExclusive': ?entry.value.endExclusive,
+            },
+        ],
+    };
+  }
+
+  final oldGeometry = project(before, current);
+  final newGeometry = project(after, candidate);
   return {
     'current': oldGeometry,
     'candidate': newGeometry,
@@ -60,19 +71,20 @@ Map<String, Object> _recurringGeometryProof(
   };
 }
 
-Map<String, Object> _projectRecurringSpans(
+typedef _RecurringUtcSpan = ({String start, String? endExclusive});
+typedef _RecurringSpanProjection = ({
+  String status,
+  Map<String, _RecurringUtcSpan>? spans,
+});
+
+_RecurringSpanProjection _projectRecurringSpans(
   ZonedRecurringMasterGeometry template,
   ZonedRecurringTimingChanges? timingChanges,
   CivilDateTime start,
   List<CivilDateTime> originals,
-  _MembershipProof membership,
-  tz.Location? zone,
+  tz.Location zone,
 ) {
-  final instants = membership.instants;
-  if (instants == null) return {'status': membership.status};
-  if (instants.contains(null)) return {'status': 'originalMissing'};
-
-  final resolver = resolverForArtifactLocation(zone!);
+  final resolver = resolverForArtifactLocation(zone);
   ZoneResolution resolve(CivilDateTime value) =>
       resolver.resolve(value, zoneId: zone.name);
   try {
@@ -124,25 +136,20 @@ Map<String, Object> _projectRecurringSpans(
       return active.replacement.projectAt(actual);
     }
 
-    return {
-      'status': 'projected',
-      'originals': [
-        for (final original in originals)
-          _recurringOriginalSpan(original, effective(original)),
-      ],
-    };
+    final spans = <String, _RecurringUtcSpan>{};
+    for (final original in originals) {
+      final result = effective(original);
+      spans[original.toString()] = (
+        start: result.start.toIso8601String(),
+        endExclusive: result.isPoint
+            ? null
+            : result.endExclusive.toIso8601String(),
+      );
+    }
+    return (status: 'projected', spans: spans);
   } on ZoneCoverageException {
-    return {'status': 'unknown'};
+    return (status: 'unknown', spans: null);
   } on ArgumentError {
-    return {'status': 'invalidBounds'};
+    return (status: 'invalidBounds', spans: null);
   }
 }
-
-Map<String, Object> _recurringOriginalSpan(
-  CivilDateTime original,
-  UtcEventSpan span,
-) => {
-  'original': original.toString(),
-  'start': span.start.toIso8601String(),
-  if (!span.isPoint) 'endExclusive': span.endExclusive.toIso8601String(),
-};

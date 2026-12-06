@@ -140,6 +140,16 @@ first, then the active future timing and its civil shift, then a PERIOD
 span, and finally the master. Without `timingChanges`, supply only
 originals that inherit the master span.
 
+The typed `compareZonedRecurringHorizon` entry point compares all
+originals and retained spans of one zoned event over the supported
+civil horizon. It compares count and digest per artifact and reports
+added, removed, and moved originals or spans. Each artifact must cover
+the entire calculation window. Expansion and projection share a
+200,000-unit work cap with at most 10,000 occurrences per artifact.
+Losing a retained original or reaching a work limit blocks the
+comparison. The result describes retained geometry, including for
+cancelled originals. Proof of busy contribution remains separate.
+
 ## Imported definition comparison
 
 The first [VEVENT/VTIMEZONE adapter](icalendar-event-adapter.md) under [ADR 0065](adr/0065-first-vevent-wire-adapter.md) compares entire normalized offset functions through NamedZoneResolver.calendarProfileSnapshot over fixed UTC [1969-12-31, 2100-01-02). This is calculation-only edge padding; ordinary event dates stay [1970-01-01, 2100-01-01), with the existing explicit endpoint exception. Validation-only earlier seeds do not widen storage. Unknown rules still fail, and a correct modern/event-date-limited definition may reject because full-history agreement is required. Metadata labels do not determine offsets; imported rules never update the database automatically.
