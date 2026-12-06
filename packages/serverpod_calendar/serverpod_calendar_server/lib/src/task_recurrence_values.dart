@@ -69,6 +69,11 @@ String taskOriginalKey(CalendarEventTiming original) {
     throw ArgumentError('Original identity has no interval');
   }
   validateEventTiming(original);
+  return encodeTaskOriginalKey(original);
+}
+
+/// Encodes the retained identity without selecting a timezone artifact.
+String encodeTaskOriginalKey(CalendarEventTiming original) {
   final c = original.start;
   return jsonEncode([
     original.kind.name,
