@@ -310,8 +310,11 @@ for selected originals, giving single replacements priority over the
 latest applicable future timing, then PERIOD and master timing. Future
 replacements use the runtime's civil shift and span projection. This
 retains geometry for cancelled originals without contributing busy time.
-Recording these results and proving the complete recurring horizon
-remain open.
+The [owner-only span recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_recurring_event_spans_v1.sql)
+rereads the revision-bound timing and ordered originals, validates both
+projections and the reported outcome, and accepts exact retries.
+Bounded abort removes its results. Full recurring-horizon proof
+remains open.
 
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each
