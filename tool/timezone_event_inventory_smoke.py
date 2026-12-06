@@ -174,6 +174,15 @@ def verify(database):
             "futureContentRules" = $rules${json.dumps(content_rules)}$rules$::json
         WHERE "eventId" = '{recurring_event}';
     """)
+    utc_event = "20000000-0000-4000-8000-000000000002"
+    sql(database, f"""
+        UPDATE public.serverpod_calendar_event_data
+        SET content = (content::jsonb || $utc${json.dumps({
+            "timing": {"kind": "utc", "start": {"year": 2030, "month": 1, "day": 3}},
+            "recurrence": recurrence,
+        })}$utc$::jsonb)::json
+        WHERE "eventId" = '{utc_event}';
+    """)
     recurring = f"SELECT {READ_ORIGINALS}('{upgrade}', 1, 10);"
     sql(database, recurring, expected_error="requires a completed event inventory")
     sql(database, page, expected_error="requires a completed calendar scan")
@@ -227,7 +236,21 @@ def verify(database):
         ("2030-01-03T09:00:00", "2030-01-03T08:00:00.000Z", "2030-01-04T08:00:00.000Z"),
         ("2030-01-02T09:00:00", "2030-01-02T08:00:00.000Z", "2030-01-02T09:00:00.000Z"),
     ]
-    horizon_proof = proof_cli(spans_input, mode="--event-horizon")
+    first_horizon_input = json.loads(sql(database,
+        f"SELECT {READ_ORIGINALS}('{upgrade}', 1, 10, NULL, true, true);"))
+    assert first_horizon_input["nextAfter"] == utc_event
+    utc_proof = proof_cli(first_horizon_input, mode="--event-horizon")
+    if utc_proof.returncode:
+        raise RuntimeError(utc_proof.stderr)
+    utc_report = json.loads(utc_proof.stdout)
+    [utc_entry] = utc_report["entries"]
+    assert utc_entry["eventId"] == utc_event and utc_entry["outcome"] == "unchanged"
+    assert utc_entry["horizon"]["current"] == utc_entry["horizon"]["candidate"]
+    assert utc_entry["horizon"]["current"]["occurrences"] == 6
+    next_horizon_input = json.loads(sql(database,
+        f"SELECT {READ_ORIGINALS}('{upgrade}', 1, 10, '{utc_event}', true, true);"))
+    assert next_horizon_input["nextAfter"] is None
+    horizon_proof = proof_cli(next_horizon_input, mode="--event-horizon")
     if horizon_proof.returncode:
         raise RuntimeError(horizon_proof.stderr)
     horizon_report = json.loads(horizon_proof.stdout)
@@ -240,7 +263,8 @@ def verify(database):
     assert len(horizon_entry["horizon"]["current"]["spanDigest"]) == 64
 
     def record_horizon(report=horizon_report):
-        return f"SELECT * FROM {RECORD_HORIZON}('{upgrade}', 1, 10, NULL, $report${json.dumps(report)}$report$);"
+        cursor = "NULL" if report["afterEvent"] is None else f"'{report['afterEvent']}'"
+        return f"SELECT * FROM {RECORD_HORIZON}('{upgrade}', 1, 10, {cursor}, $report${json.dumps(report)}$report$);"
 
     sql(database, record_horizon(spans_report), expected_error="does not match the current page")
     stale_horizon = deepcopy(horizon_report)
@@ -264,6 +288,12 @@ def verify(database):
     lose_session(database, record_horizon(), committed=True, function_name=RECORD_HORIZON)
     assert sql(database, record_horizon()) == "0"
     sql(database, record_horizon(blocker), expected_error="conflicts with its recorded result")
+
+    wrong_utc = deepcopy(utc_report)
+    wrong_utc["entries"][0]["horizon"]["candidate"]["spanDigest"] = "0" * 64
+    sql(database, record_horizon(wrong_utc), expected_error="must have identical summaries")
+    assert sql(database, record_horizon(utc_report)) == "1"
+    assert sql(database, record_horizon(utc_report)) == "0"
 
     def record_spans(report=spans_report):
         return f"SELECT * FROM {RECORD_SPANS}('{upgrade}', 1, 10, NULL, $report${json.dumps(report)}$report$);"
@@ -372,12 +402,13 @@ def verify(database):
         SELECT event_revision, array_to_string(required_proofs, ',')
         FROM {WORK} ORDER BY event_id;
     """) == (
-        "1|dateGeometry\n3|zonedGeometry,recurrenceOrOverrides,retainedSource\n"
+        "1|dateGeometry\n2|recurrenceOrOverrides\n3|zonedGeometry,recurrenceOrOverrides,retainedSource\n"
         "4|missingEventData\n7|invalidTiming\n8|zonedGeometry"
     )
     abort = f"SELECT * FROM {ABORT}('{upgrade}', 1, 1, 2);"
     assert sql(database, abort) == "2|f|1"
     sql(database, page, expected_error="matching closed activation gate")
+    assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"

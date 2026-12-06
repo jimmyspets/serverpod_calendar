@@ -18,7 +18,12 @@ Map<String, Object?> _proveOriginalsPage(
   ];
   if (page is! Map ||
       !_isUuid(page['upgradeId']) ||
-      page['proofKind'] != (spans ? 'effectiveEventSpans' : null) ||
+      page['proofKind'] !=
+          (horizon
+              ? 'recurringEventHorizon'
+              : spans
+              ? 'effectiveEventSpans'
+              : null) ||
       (page[cursorKey] != null && !_isUuid(page[cursorKey])) ||
       !counters.every((key) => _validCounter(page[key]))) {
     throw const FormatException(
@@ -92,7 +97,7 @@ Map<String, Object?> _proveOriginalsPage(
           ? compareTimezoneArtifactFiles(paths)
           : compareZonedRecurrenceMembershipFiles(
               paths,
-              zoneId: series.zone,
+              zoneId: series.zone!,
               start: series.start,
               originals: series.originals,
               rule: series.rule,
@@ -127,8 +132,7 @@ Map<String, Object?> _proveOriginalsPage(
       'nextAfter',
     ])
       key: page[key],
-    if (spans)
-      'proofKind': horizon ? 'recurringEventHorizon' : page['proofKind'],
+    if (spans) 'proofKind': page['proofKind'],
     'entries': entries,
   };
 }
@@ -150,7 +154,7 @@ void _requireRecurringArtifacts(Map page, Map<String, Object> report) {
 }
 
 typedef _EventOriginalSeries = ({
-  String zone,
+  String? zone,
   CivilDateTime start,
   TimedRecurrenceRule? rule,
   List<CivilDateTime> originals,
@@ -173,9 +177,11 @@ typedef _EventOriginalSeries = ({
       decoded['master'] as Map<String, dynamic>,
     );
     final zone = master.zoneId;
-    if (zone == null ||
-        zone.length > 255 ||
-        _zoneKey.firstMatch(zone)?.end != zone.length) {
+    if (zone == null
+        ? !fullHorizon || master.kind != CalendarEventTimeKind.utc
+        : master.kind != CalendarEventTimeKind.zoned ||
+              zone.length > 255 ||
+              _zoneKey.firstMatch(zone)?.end != zone.length) {
       return invalid;
     }
     CivilDateTime original(CalendarEventTiming timing) =>
@@ -276,8 +282,11 @@ typedef _EventOriginalSeries = ({
   }
 }
 
-CivilDateTime _storedOriginal(CalendarEventTiming timing, String zone) {
-  if (timing.kind != CalendarEventTimeKind.zoned ||
+CivilDateTime _storedOriginal(CalendarEventTiming timing, String? zone) {
+  final kind = zone == null
+      ? CalendarEventTimeKind.utc
+      : CalendarEventTimeKind.zoned;
+  if (timing.kind != kind ||
       timing.zoneId != zone ||
       timing.end != null ||
       timing.duration != null) {
