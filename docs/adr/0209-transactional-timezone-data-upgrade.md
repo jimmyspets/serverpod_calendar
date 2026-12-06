@@ -255,8 +255,21 @@ identifies DATE and zoned timing, recurrence or retained history, and
 source baselines. Availability work identifies rule and opening geometry,
 overrides and retained sources. Missing and malformed data become explicit
 proof requirements. Each active source consumes the shared scan budget.
-The inventory stores IDs, revisions and proof codes. The calculations
-and reconciliation that consume these records remain open.
+The inventory stores IDs, revisions and proof codes. Availability geometry,
+recurrence and retained-source reconciliation remain open.
+
+The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
+supplies bounded pages after a scope's task inventory completes. Each
+page carries the closed gate identity, exact artifact pair, task IDs and
+revisions, and a digest of each stored timing. It excludes tasks with
+recurrence or history and reads no task summary, progress, or assignees.
+Retained source reconciliation is a separate proof. Run the existing
+offline geometry command with `--tasks` to compare each timing under the
+exact artifact pair. Use the
+[owner-only task timing recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_results_v1.sql)
+to reread the same page under the gate and store the result. It rejects
+stale or conflicting results and accepts exact retries. Bounded abort
+removes this proof evidence before its source work references.
 
 The [owner-only event geometry reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_event_date_inputs_v1.sql)
 supplies one page of stored non-recurring timing for the requested DATE

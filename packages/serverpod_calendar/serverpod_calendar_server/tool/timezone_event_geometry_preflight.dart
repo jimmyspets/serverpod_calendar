@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:serverpod_calendar_core/serverpod_calendar_core.dart';
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 // The offline command uses the same canonical DATE decoder as event storage.
@@ -19,10 +20,12 @@ final _zoneKey = RegExp(r'^[A-Za-z0-9_+./-]+$');
 final _digest = RegExp(r'^[0-9a-f]{64}$');
 
 void main(List<String> args) {
+  final tasks = args.firstOrNull == '--tasks';
+  if (tasks) args = args.skip(1).toList();
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart '
+      'tool/timezone_event_geometry_preflight.dart [--tasks] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
@@ -37,20 +40,22 @@ void main(List<String> args) {
       file.closeSync();
     }
     if (encoded.isEmpty || encoded.length > _pageBytes) {
-      throw const FormatException('Event proof page exceeds its bounds.');
+      throw const FormatException('Timing proof page exceeds its bounds.');
     }
-    final result = proveEventGeometryPage(
+    final result = _proveTimingPage(
       jsonDecode(utf8.decode(encoded)),
       (kind, bookings) => compareTimezoneArtifactFiles(
         args.take(4).toList(),
-        dateBookings: kind == CalendarEventTimeKind.date ? bookings : null,
-        zonedEvents: kind == CalendarEventTimeKind.zoned ? bookings : null,
+        dateBookings: !tasks && kind == 'date' ? bookings : null,
+        zonedEvents: !tasks && kind == 'zoned' ? bookings : null,
+        taskTimings: tasks ? bookings : null,
       ),
+      tasks: tasks,
     );
     stdout.writeln(const JsonEncoder.withIndent('  ').convert(result));
   } on FileSystemException {
     stderr.writeln(
-      'Could not read the event proof page or reviewed artifacts.',
+      'Could not read the timing proof page or reviewed artifacts.',
     );
     exitCode = 1;
   } on FormatException catch (error) {
@@ -62,10 +67,24 @@ void main(List<String> args) {
 Map<String, Object?> proveEventGeometryPage(
   Object? page,
   Map<String, Object> Function(CalendarEventTimeKind, List<Object?>) compare,
-) {
+) => _proveTimingPage(
+  page,
+  (kind, bookings) =>
+      compare(CalendarEventTimeKind.values.byName(kind), bookings),
+  tasks: false,
+);
+
+Map<String, Object?> _proveTimingPage(
+  Object? page,
+  Map<String, Object> Function(String, List<Object?>) compare, {
+  required bool tasks,
+}) {
+  final idKey = tasks ? 'taskId' : 'eventId';
+  final revisionKey = tasks ? 'taskRevision' : 'eventRevision';
+  final cursorKey = tasks ? 'afterTask' : 'afterEvent';
   if (page is! Map ||
       !_isUuid(page['upgradeId']) ||
-      (page['afterEvent'] != null && !_isUuid(page['afterEvent'])) ||
+      (page[cursorKey] != null && !_isUuid(page[cursorKey])) ||
       !_validCounter(page['pageSize']) ||
       (page['pageSize'] as int) > 64 ||
       ![
@@ -74,44 +93,47 @@ Map<String, Object?> proveEventGeometryPage(
         'scopeRevision',
         'preparationRevision',
       ].every((key) => _validCounter(page[key]))) {
-    throw const FormatException('Invalid event proof page identity.');
+    throw const FormatException('Invalid timing proof page identity.');
   }
-  final kind = switch (page['timingKind']) {
-    'date' => CalendarEventTimeKind.date,
-    'zoned' => CalendarEventTimeKind.zoned,
-    _ => throw const FormatException('Invalid event proof timing kind.'),
-  };
+  final kind = page['timingKind'];
+  if (kind is! String || (kind != 'date' && kind != 'zoned')) {
+    throw const FormatException('Invalid proof timing kind.');
+  }
   final items = page['items'];
   if (items is! List || items.length > (page['pageSize'] as int)) {
-    throw const FormatException('Invalid event proof page size.');
+    throw const FormatException('Invalid timing proof page size.');
   }
   final entries = <Map<String, Object?>>[];
   final bookings = <Map<String, Object>>[];
-  String? previous = page['afterEvent'] as String?;
+  String? previous = page[cursorKey] as String?;
   for (final item in items) {
     if (item is! Map ||
-        !_isUuid(item['eventId']) ||
+        !_isUuid(item[idKey]) ||
         !_isDigest(item['inputDigest']) ||
-        !_validCounter(item['eventRevision'])) {
-      throw const FormatException('Invalid event proof reference.');
+        !_validCounter(item[revisionKey])) {
+      throw const FormatException('Invalid timing proof reference.');
     }
-    final id = item['eventId'] as String;
+    final id = item[idKey] as String;
     if (previous != null && id.compareTo(previous) <= 0) {
       throw const FormatException(
-        'Event proof references are out of order.',
+        'Timing proof references are out of order.',
       );
     }
     previous = id;
-    final booking = _booking(item['zone'], item['timing'], kind);
+    final booking = tasks
+        ? _taskBooking(_verifiedTaskTiming(item), kind)
+        : _booking(
+            item['zone'],
+            item['timing'],
+            CalendarEventTimeKind.values.byName(kind),
+          );
     entries.add({
-      'eventId': id,
-      'eventRevision': item['eventRevision'],
+      idKey: id,
+      revisionKey: item[revisionKey],
       'inputDigest': item['inputDigest'],
       if (booking == null) ...{
         'outcome': 'blocked',
-        'reason': kind == CalendarEventTimeKind.date
-            ? 'invalidDateTiming'
-            : 'invalidZonedTiming',
+        'reason': kind == 'date' ? 'invalidDateTiming' : 'invalidZonedTiming',
       } else
         'projectionIndex': bookings.length,
     });
@@ -119,27 +141,29 @@ Map<String, Object?> proveEventGeometryPage(
   }
   final nextAfter = page['nextAfter'];
   if (nextAfter != null && (previous == null || nextAfter != previous)) {
-    throw const FormatException('Invalid event proof continuation.');
+    throw const FormatException('Invalid timing proof continuation.');
   }
   final report = compare(kind, bookings);
   if (!_sameArtifact(page['current'], report['current']) ||
       !_sameArtifact(page['candidate'], report['candidate']) ||
       page['profile'] != report['profile']) {
     throw const FormatException(
-      'Event proof artifacts do not match the page.',
+      'Timing proof artifacts do not match the page.',
     );
   }
   final projections =
-      report[kind == CalendarEventTimeKind.date
+      report[tasks
+          ? 'taskTimingProjections'
+          : kind == 'date'
           ? 'dateBookingProjections'
           : 'zonedEventProjections'];
   if (projections is! List || projections.length != bookings.length) {
-    throw const FormatException('Incomplete event projection report.');
+    throw const FormatException('Incomplete timing projection report.');
   }
   for (final entry in entries) {
     final index = entry.remove('projectionIndex');
     if (index is int) {
-      entry['geometry'] = projections[index];
+      entry[tasks ? 'milestones' : 'geometry'] = projections[index];
     }
   }
   return {
@@ -153,7 +177,7 @@ Map<String, Object?> proveEventGeometryPage(
       'candidate',
       'profile',
       'timingKind',
-      'afterEvent',
+      cursorKey,
       'pageSize',
       'nextAfter',
     ])
@@ -260,4 +284,99 @@ String _wall(CalendarEventCivil value, {bool exclusive = false}) {
     civil.second,
   ].map((field) => field.toString().padLeft(2, '0')).join();
   return '${date.toString().replaceAll('-', '')}T$clock';
+}
+
+Object? _verifiedTaskTiming(Map<dynamic, dynamic> item) {
+  final timingJson = item['timingJson'];
+  if (timingJson is! String || timingJson.length > 1024) {
+    throw const FormatException('Invalid task timing input.');
+  }
+  final bytes = utf8.encode(timingJson);
+  if (bytes.length > 1024 ||
+      sha256.convert(bytes).toString() != item['inputDigest']) {
+    throw const FormatException('Task timing input digest does not match.');
+  }
+  return jsonDecode(timingJson);
+}
+
+Map<String, Object>? _taskBooking(Object? rawTiming, String kind) {
+  if (rawTiming is! Map<String, dynamic>) return null;
+  try {
+    final timing = CalendarTaskTiming.fromJson(rawTiming);
+    final zone = timing.zoneId;
+    final start = timing.start;
+    final due = timing.due;
+    final original = timing.duration;
+    if (timing.kind.name != kind ||
+        (start == null && due == null) ||
+        (original != null && (due != null || start == null))) {
+      return null;
+    }
+    final duration = original == null
+        ? null
+        : CalendarDuration(
+            weeks: original.weeks,
+            days: original.days,
+            hours: original.hours,
+            minutes: original.minutes,
+            seconds: original.seconds,
+            microsecond: original.microsecond,
+          );
+    if (duration?.isZero == true) return null;
+    String encodeDate(CalendarDate date) => date.toString().replaceAll('-', '');
+    String? startText;
+    String? dueText;
+    if (kind == 'date') {
+      if (zone != null) return null;
+      CalendarDate? date(CalendarEventCivil? value) {
+        if (value == null) return null;
+        if (value.hour != 0 ||
+            value.minute != 0 ||
+            value.second != 0 ||
+            value.microsecond != 0) {
+          throw ArgumentError('DATE task has a clock field.');
+        }
+        return CalendarDate(
+          year: value.year,
+          month: value.month,
+          day: value.day,
+        );
+      }
+
+      final civil = DateTaskTiming(
+        start: date(start),
+        due: date(due),
+        duration: duration,
+      );
+      if (civil.start case final value?) startText = encodeDate(value);
+      if (civil.due case final value?) dueText = encodeDate(value);
+    } else {
+      if (zone == null ||
+          zone.length > 255 ||
+          _zoneKey.firstMatch(zone)?.end != zone.length) {
+        return null;
+      }
+      if (start != null) startText = _wall(start);
+      if (due != null) dueText = _wall(due);
+    }
+    return {
+      'zone': ?zone,
+      'start': ?startText,
+      'due': ?dueText,
+      if (duration != null)
+        'duration': {
+          'weeks': duration.weeks,
+          'days': duration.days,
+          'hours': duration.hours,
+          'minutes': duration.minutes,
+          'seconds': duration.seconds,
+        },
+    };
+  } on ArgumentError {
+    return null;
+  } on FormatException {
+    return null;
+  } on TypeError {
+    return null;
+  }
 }
