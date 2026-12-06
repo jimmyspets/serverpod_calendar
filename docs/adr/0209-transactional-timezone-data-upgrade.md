@@ -258,7 +258,13 @@ accepts that JSON page and the current and candidate TZF files with their
 manifests. It verifies artifact identities, decodes the canonical timing
 through the native validator, and returns both UTC geometries keyed to the
 event ID and revision. The output leaves out stored event text.
-Durable proof submission and recurring, zoned and retained-source proof
+The [owner-only DATE result recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_event_date_results_v1.sql)
+re-reads the exact page under the gate, including each event revision and
+its input digest, before storing a report from the offline command.
+It accepts a complete page atomically, treats exact retries as no-ops,
+and rejects stale input and conflicting evidence. Abort removes these
+private results within the same page budget as the inventory. The report
+does not authorize activation. Recurring, zoned and retained-source proof
 execution remain open.
 
 The [owner-only abort migration](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_preparation_abort_v1.sql)
