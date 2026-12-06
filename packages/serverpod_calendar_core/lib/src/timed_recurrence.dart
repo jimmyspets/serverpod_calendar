@@ -132,6 +132,25 @@ final class TimedRecurrenceRule {
   );
 }
 
+/// Internal recurrence expansion for a separately decoded timezone artifact.
+List<TimedValue> expandTimedRecurrenceForArtifact({
+  required TimedValue start,
+  required TimedRecurrenceRule rule,
+  required UtcWindow window,
+  required NamedZoneResolver resolver,
+  required int maxCandidateWork,
+  required int maxResults,
+  required RecurrenceWorkBudget sharedWorkBudget,
+}) => TimedRecurrenceGenerator()._expand(
+  start: start,
+  rule: rule,
+  window: window,
+  resolver: resolver,
+  maxCandidateWork: maxCandidateWork,
+  maxResults: maxResults,
+  sharedWorkBudget: sharedWorkBudget,
+);
+
 /// Shared civil-period engine for UTC and named-zone recurrence.
 final class TimedRecurrenceGenerator {
   /// Half-open instant query, with COUNT evaluated from original DTSTART.
@@ -146,6 +165,24 @@ final class TimedRecurrenceGenerator {
     required int maxCandidateWork,
     required int maxResults,
     RecurrenceWorkBudget? sharedWorkBudget,
+  }) => _expand(
+    start: start,
+    rule: rule,
+    window: window,
+    resolver: NamedZoneResolver(),
+    maxCandidateWork: maxCandidateWork,
+    maxResults: maxResults,
+    sharedWorkBudget: sharedWorkBudget,
+  );
+
+  List<TimedValue> _expand({
+    required TimedValue start,
+    required TimedRecurrenceRule rule,
+    required UtcWindow window,
+    required NamedZoneResolver resolver,
+    required int maxCandidateWork,
+    required int maxResults,
+    required RecurrenceWorkBudget? sharedWorkBudget,
   }) {
     start.civil.date.requireOrdinary('DTSTART');
     for (final entry in {
@@ -162,7 +199,6 @@ final class TimedRecurrenceGenerator {
     if (rule.until != null && rule.until!.isBefore(start.instant)) {
       throw ArgumentError('UNTIL excludes DTSTART');
     }
-    final resolver = NamedZoneResolver();
     var upper = window.end;
     if (rule.until != null && rule.until!.isBefore(upper)) upper = rule.until!;
     if (start.zoneId != null) {
@@ -243,15 +279,18 @@ final class TimedRecurrenceGenerator {
               candidates.add(start);
               continue;
             }
-            if (start.zoneId != null &&
-                resolver.resolveRecurrenceCandidate(
-                      civil,
-                      zoneId: start.zoneId!,
-                    ) ==
-                    null) {
-              continue;
+            final zone = start.zoneId;
+            if (zone == null) {
+              candidates.add(start.at(civil));
+            } else {
+              final resolution = resolver.resolveRecurrenceCandidate(
+                civil,
+                zoneId: zone,
+              );
+              if (resolution != null) {
+                candidates.add(timedValueForZoneResolution(resolution));
+              }
             }
-            candidates.add(start.at(civil));
           }
         }
       }
