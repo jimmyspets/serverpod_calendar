@@ -12,10 +12,14 @@ import 'package:serverpod_calendar_server/src/task_recurrence_values.dart'
     show encodeTaskOriginalKey;
 
 import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
-    show compareTimezoneArtifactFiles, compareZonedRecurrenceMembershipFiles;
+    show
+        compareTimezoneArtifactFiles,
+        compareZonedRecurrenceMembershipFiles,
+        ZonedRecurringMasterGeometry;
 
 part 'timezone_availability_geometry_preflight.dart';
 part 'timezone_event_originals_preflight.dart';
+part 'timezone_event_spans_preflight.dart';
 
 const _pageBytes = 128 * 1024;
 const _maxCounter = 9007199254740991;
@@ -28,22 +32,25 @@ final _digest = RegExp(r'^[0-9a-f]{64}$');
 void main(List<String> args) {
   final tasks = args.firstOrNull == '--tasks';
   final availability = args.firstOrNull == '--availability';
+  final eventSpans = args.firstOrNull == '--event-spans';
   final eventOriginals = args.firstOrNull == '--event-originals';
   final taskOriginals = args.firstOrNull == '--task-originals';
-  if (tasks || availability || eventOriginals || taskOriginals) {
+  if (tasks || availability || eventOriginals || taskOriginals || eventSpans) {
     args = args.skip(1).toList();
   }
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--event-originals|--task-originals] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--event-originals|--task-originals|--event-spans] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
     return;
   }
   try {
-    final pageLimit = eventOriginals || taskOriginals ? 256 * 1024 : _pageBytes;
+    final pageLimit = eventOriginals || taskOriginals || eventSpans
+        ? 256 * 1024
+        : _pageBytes;
     final file = File(args[4]).openSync();
     final List<int> encoded;
     try {
@@ -56,8 +63,13 @@ void main(List<String> args) {
     }
     final page = jsonDecode(utf8.decode(encoded));
     final paths = args.take(4).toList();
-    final result = eventOriginals || taskOriginals
-        ? _proveOriginalsPage(page, paths, tasks: taskOriginals)
+    final result = eventOriginals || taskOriginals || eventSpans
+        ? _proveOriginalsPage(
+            page,
+            paths,
+            tasks: taskOriginals,
+            spans: eventSpans,
+          )
         : availability
         ? _proveAvailabilityPage(
             page,
