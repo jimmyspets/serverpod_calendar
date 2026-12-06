@@ -15,6 +15,7 @@ final _uuid = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
 );
 final _zoneKey = RegExp(r'^[A-Za-z0-9_+./-]+$');
+final _digest = RegExp(r'^[0-9a-f]{64}$');
 
 void main(List<String> args) {
   if (args.length != 5) {
@@ -60,6 +61,9 @@ Map<String, Object?> proveDateEventPage(
 ) {
   if (page is! Map ||
       !_isUuid(page['upgradeId']) ||
+      (page['afterEvent'] != null && !_isUuid(page['afterEvent'])) ||
+      !_validCounter(page['pageSize']) ||
+      (page['pageSize'] as int) > 64 ||
       ![
         'generation',
         'scopeId',
@@ -69,15 +73,16 @@ Map<String, Object?> proveDateEventPage(
     throw const FormatException('Invalid DATE event proof page identity.');
   }
   final items = page['items'];
-  if (items is! List || items.length > 64) {
+  if (items is! List || items.length > (page['pageSize'] as int)) {
     throw const FormatException('Invalid DATE event proof page size.');
   }
   final entries = <Map<String, Object?>>[];
   final bookings = <Map<String, Object>>[];
-  String? previous;
+  String? previous = page['afterEvent'] as String?;
   for (final item in items) {
     if (item is! Map ||
         !_isUuid(item['eventId']) ||
+        !_isDigest(item['inputDigest']) ||
         !_validCounter(item['eventRevision'])) {
       throw const FormatException('Invalid DATE event proof reference.');
     }
@@ -92,6 +97,7 @@ Map<String, Object?> proveDateEventPage(
     entries.add({
       'eventId': id,
       'eventRevision': item['eventRevision'],
+      'inputDigest': item['inputDigest'],
       if (booking == null) ...{
         'outcome': 'blocked',
         'reason': 'invalidDateTiming',
@@ -132,6 +138,8 @@ Map<String, Object?> proveDateEventPage(
       'current',
       'candidate',
       'profile',
+      'afterEvent',
+      'pageSize',
       'nextAfter',
     ])
       key: page[key],
@@ -141,6 +149,9 @@ Map<String, Object?> proveDateEventPage(
 
 bool _isUuid(Object? value) =>
     value is String && value.length == 36 && _uuid.hasMatch(value);
+
+bool _isDigest(Object? value) =>
+    value is String && value.length == 64 && _digest.hasMatch(value);
 
 bool _validCounter(Object? value) =>
     value is int && value >= 1 && value <= _maxCounter;

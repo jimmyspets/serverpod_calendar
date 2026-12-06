@@ -18,6 +18,8 @@ EVENTS = "public.serverpod_calendar_capture_timezone_events"
 SCAN = "public.serverpod_calendar_scan_timezone_calendars"
 ABORT = "public.serverpod_calendar_abort_timezone_preparation"
 READ_DATE = "public.serverpod_calendar_read_timezone_date_inputs"
+RECORD_DATE = "public.serverpod_calendar_record_timezone_date_results"
+DATE_PROOF = "public.serverpod_calendar_timezone_date_proof"
 
 
 def verify_date_cli(page):
@@ -58,7 +60,8 @@ def verify_date_cli(page):
         result = proof(new)
         if result.returncode:
             raise RuntimeError(result.stderr)
-        geometry = json.loads(result.stdout)["entries"][0]
+        report = json.loads(result.stdout)
+        geometry = report["entries"][0]
         assert geometry["eventId"] == page["items"][0]["eventId"]
         assert geometry["eventRevision"] == 1
         assert geometry["geometry"]["outcome"] == "unchanged"
@@ -69,6 +72,7 @@ def verify_date_cli(page):
         rejected = proof(old)
         assert rejected.returncode != 0 and not rejected.stdout
         assert "artifacts do not match the page" in rejected.stderr
+        return report
 
 
 def verify(database):
@@ -132,7 +136,31 @@ def verify(database):
     assert date_inputs["scopeRevision"] == 9
     assert [item["eventRevision"] for item in date_inputs["items"]] == [1]
     assert "Only on the source row" not in json.dumps(date_inputs)
-    verify_date_cli(date_inputs)
+    report = verify_date_cli(date_inputs)
+
+    def submit(result=report):
+        return f"""
+            SELECT {RECORD_DATE}('{upgrade}', 1, 10, NULL, 64,
+                $result${json.dumps(result)}$result$::jsonb);
+        """
+
+    sql(database, submit({**report, "scopeRevision": 8}), expected_error="does not match the current page")
+    sql(database, f"BEGIN; {submit()} ROLLBACK;")
+    assert sql(database, f"SELECT count(*) FROM {DATE_PROOF};") == "0"
+    assert sql(database, submit()) == "1"
+    assert sql(database, submit()) == "0"
+    assert sql(database, f"SELECT outcome FROM {DATE_PROOF};") == "unchanged"
+    different = json.loads(json.dumps(report))
+    different["entries"][0]["geometry"]["candidate"]["start"] = "2030-01-03T01:00:00.000Z"
+    sql(database, submit(different), expected_error="Inconsistent timezone DATE proof outcome")
+    different["entries"][0]["geometry"]["outcome"] = "changed"
+    sql(database, submit(different), expected_error="conflicts with its recorded result")
+    sql(database, f"""
+        UPDATE public.serverpod_calendar_event_data
+        SET content = jsonb_set(content::jsonb, '{{timing,duration,days}}', '3')::json
+        WHERE "eventId" = '20000000-0000-4000-8000-000000000001';
+    """)
+    sql(database, submit(), expected_error="event input changed")
     sql(database, f"""
         UPDATE public.serverpod_calendar_event SET revision = 2
         WHERE id = '20000000-0000-4000-8000-000000000001';
@@ -150,8 +178,10 @@ def verify(database):
     assert sql(database, abort) == "2|f|1"
     sql(database, page, expected_error="matching closed activation gate")
     assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "2|t|2"
+    assert sql(database, abort) == "2|f|1"
+    assert sql(database, abort) == "1|t|2"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {DATE_PROOF};") == "0"
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_event;") == "7"
 
 
@@ -165,6 +195,7 @@ def main():
                 "timezone_calendar_zone_scan_v1.sql", "timezone_preparation_abort_v1.sql",
                 "timezone_event_inventory_v1.sql",
                 "timezone_event_date_inputs_v1.sql",
+                "timezone_event_date_results_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
