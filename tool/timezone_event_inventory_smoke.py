@@ -120,7 +120,7 @@ def verify(database):
         SELECT ('20000000-0000-4000-8000-00000000000' || n)::uuid,
             CASE WHEN n = 6 THEN '{other}'::uuid ELSE '{calendar}'::uuid END,
             n, CASE WHEN n = 5 THEN now() END
-        FROM generate_series(1,8) AS n;
+        FROM generate_series(1,9) AS n;
         INSERT INTO public.serverpod_calendar_event_data
             ("eventId", "calendarId", "protocolUid", "uidDigest", "importBaseline",
              content, "createdAt", "updatedAt")
@@ -135,7 +135,7 @@ def verify(database):
                 ELSE json_build_object('kind', kind) END,
                 'recurrence', CASE WHEN n = 3 THEN '{{}}'::json END),
             now(), now()
-        FROM (VALUES (1, 'date'), (2, 'utc'), (3, 'zoned'), (7, 'floating'), (8, 'zoned')) AS source(n, kind);
+        FROM (VALUES (1, 'date'), (2, 'utc'), (3, 'zoned'), (7, 'floating'), (8, 'zoned'), (9, 'date')) AS source(n, kind);
         SELECT * FROM {CAPTURE}('{upgrade}', 1, '{timezone["iana"]}',
             '{timezone["tzfSha256"]}', {timezone["profile"]},
             '2026f', '{timezone["tzfSha256"]}', 2);
@@ -183,6 +183,20 @@ def verify(database):
         })}$utc$::jsonb)::json
         WHERE "eventId" = '{utc_event}';
     """)
+    date_series = "20000000-0000-4000-8000-000000000009"
+    date_original = {"kind": "date", "start": {"year": 2030, "month": 1, "day": 4}}
+    sql(database, f"""
+        UPDATE public.serverpod_calendar_event_data
+        SET content = (content::jsonb || $date${json.dumps({
+            "timing": {"kind": "date", "start": {"year": 2030, "month": 1, "day": 3}},
+            "recurrence": recurrence,
+        })}$date$::jsonb)::json, "timingOverrides" = $changes${json.dumps({
+            "singles": [{"originalStart": date_original,
+                         "replacement": {**date_original, "duration": {"days": 2}}}],
+            "future": [],
+        })}$changes$::json
+        WHERE "eventId" = '{date_series}';
+    """)
     recurring = f"SELECT {READ_ORIGINALS}('{upgrade}', 1, 10);"
     sql(database, recurring, expected_error="requires a completed event inventory")
     sql(database, page, expected_error="requires a completed calendar scan")
@@ -196,7 +210,8 @@ def verify(database):
     assert sql(database, page) == "1|f"
     assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10, 4);") == "5|f"
     assert sql(database, page) == "6|f"
-    assert sql(database, page) == "6|t"
+    assert sql(database, page) == "7|f"
+    assert sql(database, page) == "7|t"
     original_inputs = json.loads(sql(database, recurring))
     [event_input] = original_inputs["items"]
     assert original_inputs["nextAfter"] is None
@@ -249,7 +264,7 @@ def verify(database):
     assert utc_entry["horizon"]["current"]["occurrences"] == 6
     next_horizon_input = json.loads(sql(database,
         f"SELECT {READ_ORIGINALS}('{upgrade}', 1, 10, '{utc_event}', true, true);"))
-    assert next_horizon_input["nextAfter"] is None
+    assert next_horizon_input["nextAfter"] == recurring_event
     horizon_proof = proof_cli(next_horizon_input, mode="--event-horizon")
     if horizon_proof.returncode:
         raise RuntimeError(horizon_proof.stderr)
@@ -261,6 +276,21 @@ def verify(database):
     assert horizon_entry["horizon"]["current"] == horizon_entry["horizon"]["candidate"]
     assert horizon_entry["horizon"]["current"]["occurrences"] == 8
     assert len(horizon_entry["horizon"]["current"]["spanDigest"]) == 64
+
+    date_horizon_input = json.loads(sql(database,
+        f"SELECT {READ_ORIGINALS}('{upgrade}', 1, 10, '{recurring_event}', true, true);"))
+    assert date_horizon_input["nextAfter"] is None
+    [date_item] = date_horizon_input["items"]
+    assert date_item["eventId"] == date_series
+    assert json.loads(date_item["recurrenceJson"])["availabilityZone"] == "Etc/UTC"
+    date_proof = proof_cli(date_horizon_input, mode="--event-horizon")
+    if date_proof.returncode:
+        raise RuntimeError(date_proof.stderr)
+    date_report = json.loads(date_proof.stdout)
+    [date_entry] = date_report["entries"]
+    assert date_entry["outcome"] == "unchanged"
+    assert date_entry["horizon"]["current"] == date_entry["horizon"]["candidate"]
+    assert date_entry["horizon"]["current"]["occurrences"] == 6
 
     def record_horizon(report=horizon_report):
         cursor = "NULL" if report["afterEvent"] is None else f"'{report['afterEvent']}'"
@@ -294,6 +324,8 @@ def verify(database):
     sql(database, record_horizon(wrong_utc), expected_error="must have identical summaries")
     assert sql(database, record_horizon(utc_report)) == "1"
     assert sql(database, record_horizon(utc_report)) == "0"
+    assert sql(database, record_horizon(date_report)) == "1"
+    assert sql(database, record_horizon(date_report)) == "0"
 
     def record_spans(report=spans_report):
         return f"SELECT * FROM {RECORD_SPANS}('{upgrade}', 1, 10, NULL, $report${json.dumps(report)}$report$);"
@@ -384,7 +416,7 @@ def verify(database):
         WHERE id = '20000000-0000-4000-8000-000000000001';
     """)
     sql(database, inputs, expected_error="event or parent changed")
-    assert sql(database, page) == "6|t"
+    assert sql(database, page) == "7|t"
     zoned_inputs = json.loads(sql(database, f"SELECT {READ_GEOMETRY}('{upgrade}', 1, 10, 'zoned');"))
     assert [item["eventRevision"] for item in zoned_inputs["items"]] == [8]
     assert zoned_inputs["items"][0]["zone"] == "Europe/Stockholm"
@@ -403,11 +435,12 @@ def verify(database):
         FROM {WORK} ORDER BY event_id;
     """) == (
         "1|dateGeometry\n2|recurrenceOrOverrides\n3|zonedGeometry,recurrenceOrOverrides,retainedSource\n"
-        "4|missingEventData\n7|invalidTiming\n8|zonedGeometry"
+        "4|missingEventData\n7|invalidTiming\n8|zonedGeometry\n9|dateGeometry,recurrenceOrOverrides"
     )
     abort = f"SELECT * FROM {ABORT}('{upgrade}', 1, 1, 2);"
     assert sql(database, abort) == "2|f|1"
     sql(database, page, expected_error="matching closed activation gate")
+    assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
@@ -419,7 +452,7 @@ def verify(database):
     assert sql(database, f"SELECT count(*) FROM {MEMBERSHIP};") == "0"
     assert sql(database, f"SELECT count(*) FROM {RECURRING_SPANS};") == "0"
     assert sql(database, f"SELECT count(*) FROM {RECURRING_HORIZON};") == "0"
-    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_event;") == "8"
+    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_event;") == "9"
 
 
 def main():

@@ -18,6 +18,7 @@ DECLARE
     scope_key text;
     work record;
     content jsonb;
+    availability_zone text;
     overrides jsonb;
     future_content jsonb;
     proof_input jsonb;
@@ -60,7 +61,7 @@ BEGIN
             AND event_id = after_event
             AND 'recurrenceOrOverrides' = ANY(required_proofs)
             AND ('zonedGeometry' = ANY(required_proofs) OR (full_horizon
-                AND NOT (required_proofs && ARRAY['dateGeometry', 'invalidTiming', 'missingEventData']::text[])))
+                AND NOT (required_proofs && ARRAY['invalidTiming', 'missingEventData']::text[])))
     ) THEN
         RAISE EXCEPTION 'Timezone recurring event proof cursor does not belong to this inventory';
     END IF;
@@ -70,7 +71,7 @@ BEGIN
         WHERE upgrade_id = requested_upgrade AND scope_id = requested_scope
             AND 'recurrenceOrOverrides' = ANY(required_proofs)
             AND ('zonedGeometry' = ANY(required_proofs) OR (full_horizon
-                AND NOT (required_proofs && ARRAY['dateGeometry', 'invalidTiming', 'missingEventData']::text[])))
+                AND NOT (required_proofs && ARRAY['invalidTiming', 'missingEventData']::text[])))
             AND (after_event IS NULL OR event_id > after_event)
         ORDER BY event_id LIMIT 2
     LOOP
@@ -78,17 +79,19 @@ BEGIN
             next_after := last_event;
             EXIT;
         END IF;
-        SELECT data.content::jsonb, data."timingOverrides"::jsonb, data."futureContentRules"::jsonb
-        INTO content, overrides, future_content
+        SELECT data.content::jsonb, data."timingOverrides"::jsonb, data."futureContentRules"::jsonb,
+            calendar_data."availabilityZoneId"
+        INTO content, overrides, future_content, availability_zone
         FROM public.serverpod_calendar_event AS event
         JOIN public.serverpod_calendar_event_data AS data
             ON data."eventId" = event.id AND data."calendarId" = event."calendarId"
         JOIN public.serverpod_calendar_identity AS calendar ON calendar.id = event."calendarId"
+        LEFT JOIN public.serverpod_calendar_data AS calendar_data ON calendar_data."calendarId" = calendar.id
         WHERE event.id = work.event_id AND event.revision = work.event_revision
             AND event."deletedAt" IS NULL AND calendar."deletedAt" IS NULL
             AND calendar."scopeKey" = scope_key
             AND (data.content::jsonb #>> '{timing,kind}' = 'zoned'
-                OR (full_horizon AND data.content::jsonb #>> '{timing,kind}' = 'utc'));
+                OR (full_horizon AND data.content::jsonb #>> '{timing,kind}' IN ('utc', 'date')));
         IF NOT FOUND THEN
             RAISE EXCEPTION 'Timezone recurring event proof event or parent changed or could not be read';
         END IF;
@@ -159,6 +162,12 @@ BEGIN
                 ),
                 'periodTimings', coalesce(nullif(content->'periods', 'null'::jsonb), '[]'::jsonb)
             );
+        END IF;
+        IF full_horizon AND content #>> '{timing,kind}' = 'date' THEN
+            IF availability_zone IS NULL OR octet_length(availability_zone) > 255 THEN
+                RAISE EXCEPTION 'Recurring DATE event proof requires a stored availability zone';
+            END IF;
+            proof_input := proof_input || jsonb_build_object('availabilityZone', availability_zone);
         END IF;
         IF octet_length(proof_input::text) > 98304 THEN
             RAISE EXCEPTION 'Timezone recurring event proof exceeds the bounded input size';

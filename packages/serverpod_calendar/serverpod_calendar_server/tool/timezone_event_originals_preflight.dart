@@ -75,6 +75,11 @@ Map<String, Object?> _proveOriginalsPage(
     }
 
     final decoded = jsonDecode(encoded);
+    final dateHorizon =
+        horizon &&
+        decoded is Map &&
+        decoded['master'] is Map &&
+        (decoded['master'] as Map)['kind'] == 'date';
     final (series, blocker) = tasks
         ? _decodeTaskOriginals(decoded)
         : _decodeEventOriginals(decoded, fullHorizon: horizon);
@@ -83,14 +88,16 @@ Map<String, Object?> _proveOriginalsPage(
         idKey: id,
         revisionKey: item[revisionKey],
         'inputDigest': item['inputDigest'],
-        ..._proveStoredEventSpans(
-          page,
-          decoded,
-          series,
-          blocker,
-          paths,
-          horizon: horizon,
-        ),
+        ...(dateHorizon
+            ? _proveDateEventHorizon(page, decoded, paths)
+            : _proveStoredEventSpans(
+                page,
+                decoded,
+                series,
+                blocker,
+                paths,
+                horizon: horizon,
+              )),
       });
     } else {
       final result = series == null

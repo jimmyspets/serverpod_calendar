@@ -845,6 +845,53 @@ void main() {
     expect(result['currentArtifact'], isNot(result['candidateArtifact']));
   });
 
+  test(
+    'preserves skipped DATE originals and compares effective civil spans',
+    () {
+      final old = _artifact([
+        _zone('Test/Changed', [_offset(-10), _offset(-10)]),
+      ]);
+      final next = _artifact([
+        _zone('Test/Changed', [
+          _offset(-10),
+          _offset(14),
+        ], change: DateTime.utc(2030, 1, 3, 10).millisecondsSinceEpoch),
+      ]);
+      CalendarDate date(int day) =>
+          CalendarDate(year: 2030, month: 1, day: day);
+      final master = DateEventSpan(start: date(2));
+      final result = compareDateRecurringHorizon(
+        currentBytes: old,
+        currentToolchain: _manifest(old),
+        candidateBytes: next,
+        candidateToolchain: _manifest(next, release: '2026f'),
+        availabilityZone: 'Test/Changed',
+        master: master,
+        recurrence: DateRecurrenceSet(
+          start: master.start,
+          rule: DateRecurrenceRule(
+            frequency: DateRecurrenceFrequency.daily,
+            count: 4,
+          ),
+          maxExplicitDates: 256,
+        ),
+        retainedOriginals: [date(3)],
+        singles: {date(4): DateEventSpan(start: date(5), end: date(7))},
+        future: [
+          DateEventRangeChange(
+            originalStart: date(5),
+            replacement: DateEventSpan(start: date(6)),
+          ),
+        ],
+      );
+      expect(result['outcome'], 'changed');
+      expect(result['addedOriginals'], 0);
+      expect(result['removedOriginals'], 0);
+      expect(result['changedSpans'], 3);
+      expect((result['candidate'] as Map)['occurrences'], 4);
+    },
+  );
+
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
       _zone('Test/A', [_offset(1), _offset(1)]),

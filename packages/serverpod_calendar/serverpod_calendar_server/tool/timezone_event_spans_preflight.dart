@@ -31,19 +31,7 @@ Map<String, Object?> _proveStoredEventSpans(
       timingChanges: geometry.changes,
     );
     _requireRecurringArtifacts(page, result);
-    return {
-      'outcome': result['outcome'],
-      'horizon': {
-        for (final key in [
-          'current',
-          'candidate',
-          'addedOriginals',
-          'removedOriginals',
-          'changedSpans',
-        ])
-          if (result.containsKey(key)) key: result[key],
-      },
-    };
+    return _storedHorizonSummary(result);
   }
   final result = compareZonedRecurrenceMembershipFiles(
     paths,
@@ -157,3 +145,17 @@ CivilDateTime _zonedSpanEnd(CalendarEventCivil value) => CivilDateTime(
   second: value.second,
   microsecond: value.microsecond,
 );
+
+Map<String, Object?> _storedHorizonSummary(Map<String, Object> result) => {
+  'outcome': result['outcome'],
+  'horizon': {
+    for (final key in [
+      'current',
+      'candidate',
+      'addedOriginals',
+      'removedOriginals',
+      'changedSpans',
+    ])
+      if (result.containsKey(key)) key: result[key],
+  },
+};
