@@ -66,6 +66,35 @@ $check$;
 
 REVOKE ALL ON FUNCTION public.serverpod_calendar_validate_timezone_event_membership(jsonb, text[]) FROM PUBLIC;
 
+CREATE FUNCTION public.serverpod_calendar_timezone_event_original_keys(series jsonb)
+RETURNS text[]
+LANGUAGE sql
+SET search_path = pg_catalog
+AS $keys$
+    -- The offline tool deduplicates civil identities in first-seen order.
+    WITH original_fields AS (
+        SELECT anchor, anchor->'start' AS civil, position
+        FROM jsonb_array_elements(series->'originals') WITH ORDINALITY AS anchors(anchor, position)
+    ), original_keys AS (
+        SELECT CASE WHEN anchor->>'kind' = 'zoned'
+                AND anchor->>'zoneId' = series #>> '{master,zoneId}'
+                AND anchor->>'end' IS NULL AND anchor->>'duration' IS NULL
+                AND coalesce(civil->>'microsecond', '0') = '0'
+            THEN lpad(civil->>'year', 4, '0') || '-' || lpad(civil->>'month', 2, '0')
+            || '-' || lpad(civil->>'day', 2, '0') || 'T'
+            || lpad(coalesce(civil->>'hour', '0'), 2, '0') || ':'
+            || lpad(coalesce(civil->>'minute', '0'), 2, '0') || ':'
+            || lpad(coalesce(civil->>'second', '0'), 2, '0') END AS identity,
+            position
+        FROM original_fields
+    ), first_occurrence AS (
+        SELECT identity, min(position) AS position FROM original_keys GROUP BY identity
+    )
+    SELECT array_agg(identity ORDER BY position) FROM first_occurrence;
+$keys$;
+
+REVOKE ALL ON FUNCTION public.serverpod_calendar_timezone_event_original_keys(jsonb) FROM PUBLIC;
+
 CREATE FUNCTION public.serverpod_calendar_record_timezone_event_original_results(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
     after_event uuid, report jsonb
@@ -127,26 +156,7 @@ BEGIN
         END IF;
         result := 'blocked';
     ELSE
-        -- The offline tool deduplicates civil identities in first-seen order.
-        WITH original_fields AS (
-            SELECT anchor, anchor->'start' AS civil, position
-            FROM jsonb_array_elements(series->'originals') WITH ORDINALITY AS anchors(anchor, position)
-        ), original_keys AS (
-            SELECT CASE WHEN anchor->>'kind' = 'zoned'
-                    AND anchor->>'zoneId' = series #>> '{master,zoneId}'
-                    AND anchor->>'end' IS NULL AND anchor->>'duration' IS NULL
-                    AND coalesce(civil->>'microsecond', '0') = '0'
-                THEN lpad(civil->>'year', 4, '0') || '-' || lpad(civil->>'month', 2, '0')
-                || '-' || lpad(civil->>'day', 2, '0') || 'T'
-                || lpad(coalesce(civil->>'hour', '0'), 2, '0') || ':'
-                || lpad(coalesce(civil->>'minute', '0'), 2, '0') || ':'
-                || lpad(coalesce(civil->>'second', '0'), 2, '0') END AS identity,
-                position
-            FROM original_fields
-        ), first_occurrence AS (
-            SELECT identity, min(position) AS position FROM original_keys GROUP BY identity
-        )
-        SELECT array_agg(identity ORDER BY position) INTO originals FROM first_occurrence;
+        originals := public.serverpod_calendar_timezone_event_original_keys(series);
         membership := proof->'membership';
         before_projection := membership->'current';
         after_projection := membership->'candidate';
