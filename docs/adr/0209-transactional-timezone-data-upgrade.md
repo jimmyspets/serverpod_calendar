@@ -320,7 +320,11 @@ whole series fits the work limit. It reports changed occurrences and
 blocks on incomplete coverage, lost retained originals or exhaustion.
 The offline command with `--event-horizon` reads the same
 revision-bound timing page and emits a distinct horizon report.
-Recording horizon results remains open.
+The [owner-only horizon recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_recurring_event_horizon_v1.sql)
+rechecks the captured row and artifact pair before accepting complete
+proof summaries or blockers. It validates count and digest consistency,
+accepts exact retries, and removes proof rows during bounded abort.
+Horizon proofs for other source families remain open.
 
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each
