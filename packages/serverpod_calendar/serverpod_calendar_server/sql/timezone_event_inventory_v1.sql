@@ -96,7 +96,7 @@ BEGIN
             RAISE EXCEPTION 'Timezone event inventory calendar changed';
         END IF;
     END IF;
-    SELECT coalesce(sum(calendar_scanned + event_scanned), 0) INTO shared_count
+    SELECT coalesce(sum(calendar_scanned + event_scanned + source_scanned), 0) INTO shared_count
     FROM public.serverpod_calendar_timezone_scope_preparation
     WHERE upgrade_id = requested_upgrade;
 

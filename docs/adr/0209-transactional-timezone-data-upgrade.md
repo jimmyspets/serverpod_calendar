@@ -249,6 +249,15 @@ those dependencies needs no timing proof. The event checkpoint and work
 references commit together. Event proof execution, the remaining families,
 and candidate activation remain open.
 
+The [owner-only task and availability inventory](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_rule_inventory_v1.sql)
+uses separate resumable checkpoints after the event inventory. Task work
+identifies DATE and zoned timing, recurrence or retained history, and
+source baselines. Availability work identifies rule and opening geometry,
+overrides and retained sources. Missing and malformed data become explicit
+proof requirements. Each active source consumes the shared scan budget.
+The inventory stores IDs, revisions and proof codes. The calculations
+and reconciliation that consume these records remain open.
+
 The [owner-only event geometry reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_event_date_inputs_v1.sql)
 supplies one page of stored non-recurring timing for the requested DATE
 or zoned profile. DATE uses the actual parent calendar availability zone.
