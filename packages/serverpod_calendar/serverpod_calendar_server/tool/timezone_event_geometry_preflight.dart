@@ -15,7 +15,7 @@ import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
     show
         compareTimezoneArtifactFiles,
         compareZonedRecurrenceMembershipFiles,
-        compareZonedRecurringHorizonFiles,
+        compareRecurringEventHorizonFiles,
         ZonedRecurringMasterGeometry,
         ZonedRecurringSpan,
         ZonedRecurringTimingChanges;
