@@ -17,50 +17,25 @@ Map<String, Object?> _proveStoredEventSpans(
   final geometry = _storedEventGeometry(input, series);
   if (geometry == null) return blocked('invalidRecurringEventGeometry');
 
-  final inherited = <CivilDateTime>[];
-  final excluded = <Map<String, String>>[];
-  for (final original in series.originals) {
-    final reason = geometry.singles.contains(original)
-        ? 'singleTiming'
-        : geometry.future.any((anchor) => original.compareTo(anchor) >= 0)
-        ? 'futureTiming'
-        : geometry.periods.contains(original)
-        ? 'periodTiming'
-        : null;
-    if (reason == null) {
-      inherited.add(original);
-    } else {
-      excluded.add({'original': original.toString(), 'reason': reason});
-    }
-  }
-  if (inherited.isEmpty) {
-    return {...blocked('noInheritedOriginals'), 'otherTiming': excluded};
-  }
-
   final result = compareZonedRecurrenceMembershipFiles(
     paths,
     zoneId: series.zone,
     start: series.start,
-    originals: inherited,
+    originals: series.originals,
     rule: series.rule,
     additions: series.additions,
     exclusions: series.exclusions,
     masterGeometry: geometry.master,
+    timingChanges: geometry.changes,
   );
   _requireRecurringArtifacts(page, result);
-  final spans = result['masterGeometry']! as Map;
-  return {
-    'outcome': excluded.isEmpty ? spans['outcome'] : 'blocked',
-    'inheritedGeometry': spans,
-    'otherTiming': excluded,
-  };
+  final spans = result['effectiveGeometry']! as Map;
+  return {'outcome': spans['outcome'], 'effectiveGeometry': spans};
 }
 
 typedef _StoredEventGeometry = ({
   ZonedRecurringMasterGeometry master,
-  Set<CivilDateTime> singles,
-  Set<CivilDateTime> future,
-  Set<CivilDateTime> periods,
+  ZonedRecurringTimingChanges changes,
 });
 
 _StoredEventGeometry? _storedEventGeometry(
@@ -70,32 +45,71 @@ _StoredEventGeometry? _storedEventGeometry(
   try {
     CalendarEventTiming timing(Object? raw) =>
         CalendarEventTiming.fromJson(raw as Map<String, dynamic>);
-    Set<CivilDateTime> originals(String key) => {
-      for (final raw in input[key] as List)
+
+    CivilDateTime identity(CalendarEventTiming value) =>
+        _storedOriginal(value.copyWith(end: null, duration: null), series.zone);
+
+    ZonedRecurringSpan span(CalendarEventTiming value) {
+      final nativeEnd = value.end;
+      final raw = value.duration;
+      final end = nativeEnd == null ? null : _zonedSpanEnd(nativeEnd);
+      final duration = raw == null
+          ? null
+          : CalendarDuration(
+              weeks: raw.weeks,
+              days: raw.days,
+              hours: raw.hours,
+              minutes: raw.minutes,
+              seconds: raw.seconds,
+              microsecond: raw.microsecond,
+            );
+      if (end != null && duration != null) {
+        throw ArgumentError('End and duration are exclusive.');
+      }
+      return (start: identity(value), endExclusive: end, duration: duration);
+    }
+
+    Map<CivilDateTime, ZonedRecurringSpan> replacements(String key) {
+      final replacements = <CivilDateTime, ZonedRecurringSpan>{};
+      for (final raw in input[key] as List) {
+        final row = raw as Map;
+        final anchor = _storedOriginal(timing(row['original']), series.zone);
+        if (!series.originals.contains(anchor) ||
+            replacements.containsKey(anchor)) {
+          throw ArgumentError('Invalid replacement anchor.');
+        }
+        replacements[anchor] = span(timing(row['timing']));
+      }
+      return replacements;
+    }
+
+    final master = span(timing(input['masterTiming']));
+    if (master.start != series.start) return null;
+    final singles = replacements('singleTimings');
+    final future = replacements('futureTimings');
+    if (singles.length + future.length > 128 ||
+        singles.keys.any(future.containsKey)) {
+      return null;
+    }
+    final periods = <CivilDateTime, ZonedRecurringSpan>{};
+    for (final raw in input['periodTimings'] as List) {
+      final period = span(timing(raw));
+      if ((period.endExclusive == null && period.duration == null) ||
+          periods.containsKey(period.start)) {
+        return null;
+      }
+      periods[period.start] = period;
+    }
+    final starts = {
+      for (final raw in input['periodStarts'] as List)
         _storedOriginal(timing(raw), series.zone),
     };
-    final master = timing(input['masterTiming']);
-    final masterAnchor = master.copyWith(end: null, duration: null);
-    if (_storedOriginal(masterAnchor, series.zone) != series.start) return null;
-    final nativeEnd = master.end;
-    final rawDuration = master.duration;
-    final end = nativeEnd == null ? null : _zonedSpanEnd(nativeEnd);
-    final duration = rawDuration == null
-        ? null
-        : CalendarDuration(
-            weeks: rawDuration.weeks,
-            days: rawDuration.days,
-            hours: rawDuration.hours,
-            minutes: rawDuration.minutes,
-            seconds: rawDuration.seconds,
-            microsecond: rawDuration.microsecond,
-          );
-    if (end != null && duration != null) return null;
+    if (starts.length != periods.length || !starts.every(periods.containsKey)) {
+      return null;
+    }
     return (
-      master: (endExclusive: end, duration: duration),
-      singles: originals('singleTimingOriginals'),
-      future: originals('futureTimingOriginals'),
-      periods: originals('periodStarts'),
+      master: (endExclusive: master.endExclusive, duration: master.duration),
+      changes: (singles: singles, future: future, periods: periods),
     );
   } on ArgumentError {
     return null;

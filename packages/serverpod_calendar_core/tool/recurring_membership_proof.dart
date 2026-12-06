@@ -10,6 +10,7 @@ Map<String, Object> compareZonedRecurrenceMembershipFiles(
   List<CivilDateTime> additions = const [],
   List<CivilDateTime> exclusions = const [],
   ZonedRecurringMasterGeometry? masterGeometry,
+  ZonedRecurringTimingChanges? timingChanges,
 }) {
   if (paths.length != 4) {
     throw const FormatException(
@@ -32,6 +33,7 @@ Map<String, Object> compareZonedRecurrenceMembershipFiles(
     additions: additions,
     exclusions: exclusions,
     masterGeometry: masterGeometry,
+    timingChanges: timingChanges,
   );
 }
 
@@ -49,8 +51,25 @@ Map<String, Object> compareZonedRecurrenceMembership({
   List<CivilDateTime> additions = const [],
   List<CivilDateTime> exclusions = const [],
   ZonedRecurringMasterGeometry? masterGeometry,
+  ZonedRecurringTimingChanges? timingChanges,
 }) {
   _availabilityZoneKeys([zoneId]);
+  if (timingChanges != null &&
+      (masterGeometry == null ||
+          timingChanges.singles.length + timingChanges.future.length > 128 ||
+          timingChanges.periods.length > 256 ||
+          !timingChanges.singles.keys.every(originals.contains) ||
+          !timingChanges.future.keys.every(originals.contains) ||
+          timingChanges.singles.keys.any(timingChanges.future.containsKey) ||
+          timingChanges.periods.entries.any(
+            (item) =>
+                item.key != item.value.start ||
+                !additions.contains(item.key) ||
+                (item.value.endExclusive == null &&
+                    item.value.duration == null),
+          ))) {
+    throw const FormatException('Invalid recurring timing change bounds.');
+  }
   if (originals.isEmpty ||
       originals.length > 128 ||
       originals.toSet().length != originals.length ||
@@ -91,8 +110,11 @@ Map<String, Object> compareZonedRecurrenceMembership({
       afterInstants.contains(null);
   return {
     if (masterGeometry != null)
-      'masterGeometry': _recurringMasterGeometryProof(
+      (timingChanges == null
+          ? 'masterGeometry'
+          : 'effectiveGeometry'): _recurringGeometryProof(
         masterGeometry,
+        timingChanges,
         start,
         originals,
         before,

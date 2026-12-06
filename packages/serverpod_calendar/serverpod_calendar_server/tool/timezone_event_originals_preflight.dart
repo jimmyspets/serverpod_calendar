@@ -17,7 +17,7 @@ Map<String, Object?> _proveOriginalsPage(
   ];
   if (page is! Map ||
       !_isUuid(page['upgradeId']) ||
-      page['proofKind'] != (spans ? 'inheritedEventSpans' : null) ||
+      page['proofKind'] != (spans ? 'effectiveEventSpans' : null) ||
       (page[cursorKey] != null && !_isUuid(page[cursorKey])) ||
       !counters.every((key) => _validCounter(page[key]))) {
     throw const FormatException(

@@ -28,7 +28,7 @@ export 'src/timed_value.dart' show TimedValue;
 export 'src/timed_recurrence.dart' hide expandTimedRecurrenceForArtifact;
 export 'src/timed_event_span.dart' hide timedEventSpanForArtifact;
 export 'src/timed_recurrence_set.dart';
-export 'src/timed_event_series.dart';
+export 'src/timed_event_series.dart' hide shiftTimedEventCivil;
 export 'src/task_timing.dart';
 export 'src/zone_rules_snapshot.dart';
 export 'src/free_busy.dart';
