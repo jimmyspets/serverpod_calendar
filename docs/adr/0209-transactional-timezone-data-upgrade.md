@@ -262,8 +262,12 @@ The [offline availability geometry comparison](../timezone-data.md)
 projects validity envelopes and non-recurring opening spans under both
 artifacts. It preserves independent envelope bounds and calendar-first
 durations, and records missing coverage or invalid bounds as blockers.
-Binding the projections to retained availability rows and proving
-recurrence or opening overrides remain open.
+The [owner-only availability reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_availability_inputs_v1.sql)
+supplies one revision-bound definition per page. The offline command
+with `--availability` verifies the geometry digest and both artifact
+identities. It compares all openings in bounded batches and reports
+their retained identities. Recurrence or opening overrides block this
+proof. Recording availability proof results is a separate step.
 
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each
