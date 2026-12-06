@@ -103,6 +103,19 @@ artifact and block on missing coverage or invalid bounds. Task milestones
 carry no occupied-time meaning. The offline inputs do not read retained
 task rows or prove relative alarms or recurring task timing.
 
+A ninth argument can supply availability geometry as a JSON array, under
+the same 64-item budget. Use one item for each validity envelope or
+non-recurring opening. Set `kind` to `envelope` or `opening`. Represent
+`start` and `endExclusive` as objects containing a `local` value in
+`YYYYMMDDTHHMMSS` form and an optional exact `zone` key. Omitting the
+zone means UTC. An envelope may have either bound or both bounds omitted.
+An opening requires a start and positive length, with the same profile
+for explicit start and end. A positive `duration` may replace the end
+when a start is present. The report compares each UTC projection and
+blocks when coverage or valid geometry is unavailable. These inputs
+describe geometry outside the availability query. They do not prove
+recurrence, overrides, rule precedence, or authorized free time.
+
 ## Imported definition comparison
 
 The first [VEVENT/VTIMEZONE adapter](icalendar-event-adapter.md) under [ADR 0065](adr/0065-first-vevent-wire-adapter.md) compares entire normalized offset functions through NamedZoneResolver.calendarProfileSnapshot over fixed UTC [1969-12-31, 2100-01-02). This is calculation-only edge padding; ordinary event dates stay [1970-01-01, 2100-01-01), with the existing explicit endpoint exception. Validation-only earlier seeds do not widen storage. Unknown rules still fail, and a correct modern/event-date-limited definition may reject because full-history agreement is required. Metadata labels do not determine offsets; imported rules never update the database automatically.
