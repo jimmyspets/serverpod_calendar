@@ -11,6 +11,8 @@ import 'package:serverpod_calendar_server/src/event_values.dart'
 import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
     show compareTimezoneArtifactFiles;
 
+part 'timezone_availability_geometry_preflight.dart';
+
 const _pageBytes = 128 * 1024;
 const _maxCounter = 9007199254740991;
 final _uuid = RegExp(
@@ -21,11 +23,12 @@ final _digest = RegExp(r'^[0-9a-f]{64}$');
 
 void main(List<String> args) {
   final tasks = args.firstOrNull == '--tasks';
-  if (tasks) args = args.skip(1).toList();
+  final availability = args.firstOrNull == '--availability';
+  if (tasks || availability) args = args.skip(1).toList();
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
@@ -42,16 +45,26 @@ void main(List<String> args) {
     if (encoded.isEmpty || encoded.length > _pageBytes) {
       throw const FormatException('Timing proof page exceeds its bounds.');
     }
-    final result = _proveTimingPage(
-      jsonDecode(utf8.decode(encoded)),
-      (kind, bookings) => compareTimezoneArtifactFiles(
-        args.take(4).toList(),
-        dateBookings: !tasks && kind == 'date' ? bookings : null,
-        zonedEvents: !tasks && kind == 'zoned' ? bookings : null,
-        taskTimings: tasks ? bookings : null,
-      ),
-      tasks: tasks,
-    );
+    final page = jsonDecode(utf8.decode(encoded));
+    final paths = args.take(4).toList();
+    final result = availability
+        ? _proveAvailabilityPage(
+            page,
+            (inputs) => compareTimezoneArtifactFiles(
+              paths,
+              availabilityGeometry: inputs,
+            ),
+          )
+        : _proveTimingPage(
+            page,
+            (kind, bookings) => compareTimezoneArtifactFiles(
+              paths,
+              dateBookings: !tasks && kind == 'date' ? bookings : null,
+              zonedEvents: !tasks && kind == 'zoned' ? bookings : null,
+              taskTimings: tasks ? bookings : null,
+            ),
+            tasks: tasks,
+          );
     stdout.writeln(const JsonEncoder.withIndent('  ').convert(result));
   } on FileSystemException {
     stderr.writeln(
