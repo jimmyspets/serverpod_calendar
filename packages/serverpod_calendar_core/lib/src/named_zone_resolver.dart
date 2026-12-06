@@ -98,7 +98,11 @@ final class ZoneResolution {
 /// Unprovable periods and unknown offsets throw [ZoneCoverageException].
 /// This does not validate imported VTIMEZONE data or expand recurrence rules.
 final class NamedZoneResolver {
-  NamedZoneResolver();
+  NamedZoneResolver() : _rules = _pinnedRules, _snapshotVersion = dataVersion;
+
+  NamedZoneResolver._artifact(tz.Location zone)
+    : _rules = {zone.name: _Rules.fromLocation(zone)},
+      _snapshotVersion = null;
 
   static const dataVersion = boundedTimezoneVersion;
 
@@ -107,7 +111,9 @@ final class NamedZoneResolver {
   /// a timezone serialization format or permission to edit generated data.
   static String get dataIdentityMaterial =>
       '$boundedTimezoneVersion:$boundedTimezoneData';
-  static final Map<String, _Rules> _rules = _loadRules();
+  static final Map<String, _Rules> _pinnedRules = _loadRules();
+  final Map<String, _Rules> _rules;
+  final String? _snapshotVersion;
 
   /// Exact database keys, including aliases, excluding unknown-only placeholders.
   List<String> get zoneIds => List.unmodifiable(
@@ -334,7 +340,7 @@ final class NamedZoneResolver {
       initialOffset: Duration(microseconds: initial.micros),
       changes: changes,
       maxTransitions: maxTransitions,
-      dataVersion: dataVersion,
+      dataVersion: _snapshotVersion,
     );
   }
 
@@ -397,7 +403,7 @@ final class NamedZoneResolver {
       initialOffset: Duration(microseconds: rules.at(first).micros),
       changes: changes,
       maxTransitions: maxTransitions,
-      dataVersion: dataVersion,
+      dataVersion: _snapshotVersion,
     );
   }
 
@@ -464,6 +470,10 @@ final class NamedZoneResolver {
       location.name: _Rules.fromLocation(location),
   });
 }
+
+/// Isolated calculation against an already validated offline TZF location.
+NamedZoneResolver resolverForArtifactLocation(tz.Location zone) =>
+    NamedZoneResolver._artifact(zone);
 
 /// Resolves a DATE boundary using an already validated offline TZF location.
 DateTime resolveDateBoundaryForArtifact(CalendarDate date, tz.Location zone) =>

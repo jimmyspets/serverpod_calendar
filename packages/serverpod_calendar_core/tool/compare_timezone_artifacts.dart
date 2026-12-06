@@ -13,7 +13,9 @@ import 'package:timezone/src/tzdb.dart' show tzdbDeserialize;
 import 'package:serverpod_calendar_core/src/date_event_span.dart'
     show projectDateEventSpan;
 import 'package:serverpod_calendar_core/src/named_zone_resolver.dart'
-    show resolveDateBoundaryForArtifact;
+    show resolveDateBoundaryForArtifact, resolverForArtifactLocation;
+
+part 'zoned_event_proof.dart';
 
 const _startMs = -172800000;
 const _endMs = 4102617600000;
@@ -23,12 +25,12 @@ const _maxKeys = 1024;
 const _maxTransitionsPerKey = 2048;
 
 void main(List<String> args) {
-  if (args.length < 4 || args.length > 6) {
+  if (args.length < 4 || args.length > 7) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar_core/tool/'
       'compare_timezone_artifacts.dart OLD.tzf OLD_TOOLCHAIN.json '
       'CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json '
-      '[AVAILABILITY_ZONES.json [DATE_BOOKINGS.json]]',
+      '[AVAILABILITY_ZONES.json [DATE_BOOKINGS.json [ZONED_EVENTS.json]]]',
     );
     exitCode = 64;
     return;
@@ -41,9 +43,14 @@ void main(List<String> args) {
               jsonDecode(utf8.decode(_read(args[4], _maxManifestBytes))),
             )
           : null,
-      dateBookings: args.length == 6
+      dateBookings: args.length >= 6
           ? _dateBookingInputs(
               jsonDecode(utf8.decode(_read(args[5], _maxManifestBytes))),
+            )
+          : null,
+      zonedEvents: args.length == 7
+          ? _zonedEventInputs(
+              jsonDecode(utf8.decode(_read(args[6], _maxManifestBytes))),
             )
           : null,
     );
@@ -64,6 +71,7 @@ Map<String, Object> compareTimezoneArtifactFiles(
   List<String> paths, {
   List<String>? availabilityZones,
   List<Object?>? dateBookings,
+  List<Object?>? zonedEvents,
 }) {
   if (paths.length != 4) {
     throw const FormatException(
@@ -81,6 +89,7 @@ Map<String, Object> compareTimezoneArtifactFiles(
     ),
     availabilityZones: availabilityZones,
     dateBookings: dateBookings,
+    zonedEvents: zonedEvents,
   );
 }
 
@@ -108,7 +117,13 @@ Map<String, Object> compareTimezoneArtifacts({
   required Object? candidateToolchain,
   List<String>? availabilityZones,
   List<Object?>? dateBookings,
+  List<Object?>? zonedEvents,
 }) {
+  if ((dateBookings?.length ?? 0) + (zonedEvents?.length ?? 0) > 64) {
+    throw const FormatException(
+      'Timezone event geometry page exceeds its bounds.',
+    );
+  }
   final current = _artifact(currentBytes, currentToolchain, 'Current');
   final candidate = _artifact(candidateBytes, candidateToolchain, 'Candidate');
   final currentKeys = current.zones.keys.toSet();
@@ -146,6 +161,11 @@ Map<String, Object> compareTimezoneArtifacts({
       'dateBookingProjections': [
         for (final input in _dateBookingInputs(dateBookings))
           _dateBookingProof(input, current.locations, candidate.locations),
+      ],
+    if (zonedEvents != null)
+      'zonedEventProjections': [
+        for (final input in _zonedEventInputs(zonedEvents))
+          _zonedEventProof(input, current.locations, candidate.locations),
       ],
   };
 }

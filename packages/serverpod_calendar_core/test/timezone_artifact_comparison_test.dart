@@ -60,6 +60,7 @@ Map<String, Object> _compare(
   Uint8List candidate, {
   List<String>? availabilityZones,
   List<Object?>? dateBookings,
+  List<Object?>? zonedEvents,
 }) => compareTimezoneArtifacts(
   currentBytes: current,
   currentToolchain: _manifest(current),
@@ -67,6 +68,7 @@ Map<String, Object> _compare(
   candidateToolchain: _manifest(candidate, release: '2026f'),
   availabilityZones: availabilityZones,
   dateBookings: dateBookings,
+  zonedEvents: zonedEvents,
 );
 
 void main() {
@@ -263,6 +265,66 @@ void main() {
       );
     },
   );
+
+  test('compares zoned ends, nominal and elapsed durations, and points', () {
+    final old = _artifact([
+      _zone('Test/Alias', [_offset(1), _offset(1)]),
+      _zone('Test/Removed', [_offset(1), _offset(1)]),
+    ]);
+    final candidate = _artifact([
+      _zone('Test/Alias', [
+        _offset(1),
+        _offset(2),
+      ], change: DateTime.utc(2030, 1, 3, 2).millisecondsSinceEpoch),
+    ]);
+    const start = {'zone': 'Test/Alias', 'start': '20300102T090000'};
+    final report = _compare(
+      old,
+      candidate,
+      zonedEvents: [
+        {...start, 'endExclusive': '20300103T090000'},
+        {
+          ...start,
+          'duration': {'days': 1},
+        },
+        {
+          ...start,
+          'duration': {'hours': 24},
+        },
+        {...start, 'start': '20300103T090000'},
+        {...start, 'zone': 'Test/Removed'},
+        {...start, 'endExclusive': '20300101T090000'},
+      ],
+    );
+    final checks = report['zonedEventProjections']! as List;
+    expect(checks[0]['current']['endExclusive'], '2030-01-03T08:00:00.000Z');
+    expect(checks[0]['candidate']['endExclusive'], '2030-01-03T07:00:00.000Z');
+    expect(checks[0]['outcome'], 'changed');
+    expect(checks[1], checks[0]);
+    expect(checks[2]['outcome'], 'unchanged');
+    expect(checks[3]['candidate'], {
+      'status': 'point',
+      'start': '2030-01-03T07:00:00.000Z',
+    });
+    expect(checks[4]['outcome'], 'blocked');
+    expect(checks[4]['candidate'], {'status': 'missing'});
+    expect(checks[5]['outcome'], 'blocked');
+    expect(checks[5]['candidate'], {'status': 'invalidBounds'});
+    expect(
+      () => _compare(
+        old,
+        candidate,
+        zonedEvents: [
+          {
+            ...start,
+            'endExclusive': '20300103T090000',
+            'duration': {'days': 1},
+          },
+        ],
+      ),
+      throwsFormatException,
+    );
+  });
 
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([

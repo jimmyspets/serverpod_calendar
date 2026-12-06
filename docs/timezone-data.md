@@ -85,6 +85,14 @@ coverage as blocked. It uses the same midnight gap and fold rules as the
 native DATE projection. The report supplies proof for the event scan.
 It does not establish booking authority or persist changes.
 
+A seventh argument can supply non-recurring zoned event timing as a JSON
+array. Use `zone` and local `start` in `YYYYMMDDTHHMMSS` form, with
+either `endExclusive` in the same form or a `duration` object with
+integer weeks, days, hours, minutes or seconds. Omit both for a point.
+The comparator reports the two UTC geometries, including calendar-first
+duration behavior and blocked coverage. DATE and zoned inputs share a
+64-item budget. Use empty arrays for preceding lists when they are unused.
+
 ## Imported definition comparison
 
 The first [VEVENT/VTIMEZONE adapter](icalendar-event-adapter.md) under [ADR 0065](adr/0065-first-vevent-wire-adapter.md) compares entire normalized offset functions through NamedZoneResolver.calendarProfileSnapshot over fixed UTC [1969-12-31, 2100-01-02). This is calculation-only edge padding; ordinary event dates stay [1970-01-01, 2100-01-01), with the existing explicit endpoint exception. Validation-only earlier seeds do not widen storage. Unknown rules still fail, and a correct modern/event-date-limited definition may reject because full-history agreement is required. Metadata labels do not determine offsets; imported rules never update the database automatically.
