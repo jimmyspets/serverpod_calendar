@@ -61,6 +61,7 @@ Map<String, Object> _compare(
   List<String>? availabilityZones,
   List<Object?>? dateBookings,
   List<Object?>? zonedEvents,
+  List<Object?>? taskTimings,
 }) => compareTimezoneArtifacts(
   currentBytes: current,
   currentToolchain: _manifest(current),
@@ -69,6 +70,7 @@ Map<String, Object> _compare(
   availabilityZones: availabilityZones,
   dateBookings: dateBookings,
   zonedEvents: zonedEvents,
+  taskTimings: taskTimings,
 );
 
 void main() {
@@ -320,6 +322,93 @@ void main() {
             'endExclusive': '20300103T090000',
             'duration': {'days': 1},
           },
+        ],
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test('projects DATE and zoned task milestones against paired artifacts', () {
+    final old = _artifact([
+      _zone('Test/Alias', [_offset(1), _offset(1)]),
+      _zone('Test/Removed', [_offset(1), _offset(1)]),
+    ]);
+    final candidate = _artifact([
+      _zone('Test/Alias', [
+        _offset(1),
+        _offset(2),
+      ], change: DateTime.utc(2030, 1, 3, 2).millisecondsSinceEpoch),
+    ]);
+    const start = {'zone': 'Test/Alias', 'start': '20300102T090000'};
+    final checks =
+        _compare(
+              old,
+              candidate,
+              taskTimings: [
+                {
+                  'start': '20300102',
+                  'duration': {'days': 1},
+                },
+                {'due': '20300103'},
+                {...start, 'due': '20300103T090000'},
+                {
+                  ...start,
+                  'duration': {'days': 1},
+                },
+                {
+                  ...start,
+                  'duration': {'hours': 24},
+                },
+                {'zone': 'Test/Alias', 'due': '20300103T090000'},
+                {...start, 'zone': 'Test/Removed'},
+                {
+                  ...start,
+                  'start': '20991231T090000',
+                  'duration': {'days': 1},
+                },
+              ],
+            )['taskTimingProjections']!
+            as List;
+    expect(checks[0]['outcome'], 'unchanged');
+    expect(checks[0]['candidate'], {
+      'status': 'civil',
+      'start': '2030-01-02',
+      'due': '2030-01-03',
+    });
+    expect(checks[1]['candidate'], {'status': 'civil', 'due': '2030-01-03'});
+    expect(checks[2]['current']['due'], '2030-01-03T08:00:00.000Z');
+    expect(checks[2]['candidate']['due'], '2030-01-03T07:00:00.000Z');
+    expect(checks[2]['outcome'], 'changed');
+    expect(checks[3], checks[2]);
+    expect(checks[4]['outcome'], 'unchanged');
+    expect(checks[5]['candidate'], {
+      'status': 'projected',
+      'due': '2030-01-03T07:00:00.000Z',
+    });
+    expect(checks[6]['outcome'], 'blocked');
+    expect(checks[6]['candidate'], {'status': 'missing'});
+    expect(checks[7]['outcome'], 'blocked');
+    expect(checks[7]['candidate'], {'status': 'invalidBounds'});
+    expect(
+      () => _compare(
+        old,
+        candidate,
+        taskTimings: [
+          {
+            'start': '20300102',
+            'duration': {'hours': 1},
+          },
+        ],
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => _compare(
+        old,
+        candidate,
+        zonedEvents: List.filled(64, start),
+        taskTimings: [
+          {'due': '20300103'},
         ],
       ),
       throwsFormatException,
