@@ -19,10 +19,12 @@ SCAN = "public.serverpod_calendar_scan_timezone_calendars"
 ABORT = "public.serverpod_calendar_abort_timezone_preparation"
 READ_DATE = "public.serverpod_calendar_read_timezone_date_inputs"
 RECORD_DATE = "public.serverpod_calendar_record_timezone_date_results"
-DATE_PROOF = "public.serverpod_calendar_timezone_date_proof"
+GEOMETRY = "public.serverpod_calendar_timezone_event_geometry"
+READ_GEOMETRY = "public.serverpod_calendar_read_timezone_geometry_inputs"
+RECORD_GEOMETRY = "public.serverpod_calendar_record_timezone_geometry_results"
 
 
-def verify_date_cli(page):
+def verify_geometry_cli(page):
     launcher = shutil.which("dart")
     if launcher is None:
         raise RuntimeError("The pinned Dart SDK is not on PATH.")
@@ -31,7 +33,7 @@ def verify_date_cli(page):
         dart = dart.parent / "cache/dart-sdk/bin/dart.exe"
     command = (
         ROOT / "packages/serverpod_calendar/serverpod_calendar_server/tool"
-        / "timezone_event_date_preflight.dart"
+        / "timezone_event_geometry_preflight.dart"
     )
     encoded = (
         ROOT / "packages/serverpod_calendar_core/lib/src/bounded_timezone_data.dart"
@@ -63,15 +65,20 @@ def verify_date_cli(page):
         report = json.loads(result.stdout)
         geometry = report["entries"][0]
         assert geometry["eventId"] == page["items"][0]["eventId"]
-        assert geometry["eventRevision"] == 1
+        assert geometry["eventRevision"] == page["items"][0]["eventRevision"]
         assert geometry["geometry"]["outcome"] == "unchanged"
-        assert geometry["geometry"]["current"] == {
-            "status": "projected", "start": "2030-01-03T00:00:00.000Z",
-            "endExclusive": "2030-01-05T00:00:00.000Z",
-        }
-        rejected = proof(old)
-        assert rejected.returncode != 0 and not rejected.stdout
-        assert "artifacts do not match the page" in rejected.stderr
+        if page["timingKind"] == "date":
+            assert geometry["geometry"]["current"] == {
+                "status": "projected", "start": "2030-01-03T00:00:00.000Z",
+                "endExclusive": "2030-01-05T00:00:00.000Z",
+            }
+            rejected = proof(old)
+            assert rejected.returncode != 0 and not rejected.stdout
+            assert "artifacts do not match the page" in rejected.stderr
+        else:
+            assert geometry["geometry"]["current"] == {
+                "status": "point", "start": "2030-01-03T08:00:00.000Z",
+            }
         return report
 
 
@@ -103,7 +110,7 @@ def verify(database):
         SELECT ('20000000-0000-4000-8000-00000000000' || n)::uuid,
             CASE WHEN n = 6 THEN '{other}'::uuid ELSE '{calendar}'::uuid END,
             n, CASE WHEN n = 5 THEN now() END
-        FROM generate_series(1,7) AS n;
+        FROM generate_series(1,8) AS n;
         INSERT INTO public.serverpod_calendar_event_data
             ("eventId", "calendarId", "protocolUid", "uidDigest", "importBaseline",
              content, "createdAt", "updatedAt")
@@ -111,12 +118,14 @@ def verify(database):
             '{calendar}', 'synthetic-event-' || n, repeat('b', 64),
             CASE WHEN n = 3 THEN '{{}}'::json END,
             json_build_object('summary', 'Only on the source row',
-                'timing', CASE WHEN n = 1 THEN
+                'timing', CASE n WHEN 1 THEN
                     '{{"kind":"date","start":{{"year":2030,"month":1,"day":3}},"duration":{{"days":2}}}}'::json
+                WHEN 8 THEN
+                    '{{"kind":"zoned","zoneId":"Europe/Stockholm","start":{{"year":2030,"month":1,"day":3,"hour":9}}}}'::json
                 ELSE json_build_object('kind', kind) END,
                 'recurrence', CASE WHEN n = 3 THEN '{{}}'::json END),
             now(), now()
-        FROM (VALUES (1, 'date'), (2, 'utc'), (3, 'zoned'), (7, 'floating')) AS source(n, kind);
+        FROM (VALUES (1, 'date'), (2, 'utc'), (3, 'zoned'), (7, 'floating'), (8, 'zoned')) AS source(n, kind);
         SELECT * FROM {CAPTURE}('{upgrade}', 1, '{timezone["iana"]}',
             '{timezone["tzfSha256"]}', {timezone["profile"]},
             '2026f', '{timezone["tzfSha256"]}', 2);
@@ -131,12 +140,13 @@ def verify(database):
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, page) == "1|f"
     assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10, 4);") == "5|f"
-    assert sql(database, page) == "5|t"
+    assert sql(database, page) == "6|f"
+    assert sql(database, page) == "6|t"
     date_inputs = json.loads(sql(database, inputs))
     assert date_inputs["scopeRevision"] == 9
     assert [item["eventRevision"] for item in date_inputs["items"]] == [1]
     assert "Only on the source row" not in json.dumps(date_inputs)
-    report = verify_date_cli(date_inputs)
+    report = verify_geometry_cli(date_inputs)
 
     def submit(result=report):
         return f"""
@@ -146,10 +156,10 @@ def verify(database):
 
     sql(database, submit({**report, "scopeRevision": 8}), expected_error="does not match the current page")
     sql(database, f"BEGIN; {submit()} ROLLBACK;")
-    assert sql(database, f"SELECT count(*) FROM {DATE_PROOF};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
     assert sql(database, submit()) == "1"
     assert sql(database, submit()) == "0"
-    assert sql(database, f"SELECT outcome FROM {DATE_PROOF};") == "unchanged"
+    assert sql(database, f"SELECT outcome FROM {GEOMETRY};") == "unchanged"
     different = json.loads(json.dumps(report))
     different["entries"][0]["geometry"]["candidate"]["start"] = "2030-01-03T01:00:00.000Z"
     sql(database, submit(different), expected_error="Inconsistent timezone DATE proof outcome")
@@ -166,23 +176,37 @@ def verify(database):
         WHERE id = '20000000-0000-4000-8000-000000000001';
     """)
     sql(database, inputs, expected_error="event or parent changed")
-    assert sql(database, page) == "5|t"
+    assert sql(database, page) == "6|t"
+    zoned_inputs = json.loads(sql(database, f"SELECT {READ_GEOMETRY}('{upgrade}', 1, 10, 'zoned');"))
+    assert [item["eventRevision"] for item in zoned_inputs["items"]] == [8]
+    assert zoned_inputs["items"][0]["zone"] == "Europe/Stockholm"
+    zoned_report = verify_geometry_cli(zoned_inputs)
+    zoned_submit = f"""
+        SELECT {RECORD_GEOMETRY}('{upgrade}', 1, 10, 'zoned', NULL, 64,
+            $result${json.dumps(zoned_report)}$result$::jsonb);
+    """
+    assert sql(database, zoned_submit) == "1"
+    assert sql(database, zoned_submit) == "0"
+    assert sql(database, f"SELECT timing_kind, outcome FROM {GEOMETRY} ORDER BY timing_kind;") == (
+        "date|unchanged\nzoned|unchanged"
+    )
     assert sql(database, f"""
         SELECT event_revision, array_to_string(required_proofs, ',')
         FROM {WORK} ORDER BY event_id;
     """) == (
         "1|dateGeometry\n3|zonedGeometry,recurrenceOrOverrides,retainedSource\n"
-        "4|missingEventData\n7|invalidTiming"
+        "4|missingEventData\n7|invalidTiming\n8|zonedGeometry"
     )
     abort = f"SELECT * FROM {ABORT}('{upgrade}', 1, 1, 2);"
     assert sql(database, abort) == "2|f|1"
     sql(database, page, expected_error="matching closed activation gate")
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
+    assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "1|t|2"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
-    assert sql(database, f"SELECT count(*) FROM {DATE_PROOF};") == "0"
-    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_event;") == "7"
+    assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
+    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_event;") == "8"
 
 
 def main():
