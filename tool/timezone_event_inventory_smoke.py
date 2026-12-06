@@ -156,14 +156,15 @@ def verify(database):
         "future": [{"originalStart": original(5), "replacement": original(6)}],
         "cancelledFrom": original(6),
     }
-    content_rules = [{"originalStart": original(10), "changes": [
+    content_rules = [{"originalStart": original(day), "changes": [
         {"field": "summary", "value": "Private recurring event text"},
-    ]}]
+    ]} for day in (10, 3)]
     period = {**original(10), "duration": {"hours": 1}}
     sql(database, f"""
         UPDATE public.serverpod_calendar_event_data
         SET content = (content::jsonb || $content${json.dumps({
-            "timing": original(3), "recurrence": recurrence, "periods": [period],
+            "timing": {**original(3), "duration": {"days": 1}},
+            "recurrence": recurrence, "periods": [period],
         })}$content$::jsonb)::json,
             "timingOverrides" = $override${json.dumps(overrides)}$override$::json,
             "futureContentRules" = $rules${json.dumps(content_rules)}$rules$::json
@@ -189,7 +190,7 @@ def verify(database):
     assert event_input["eventId"] == recurring_event and event_input["eventRevision"] == 3
     assert "Private recurring event text" not in event_input["recurrenceJson"]
     stored = json.loads(event_input["recurrenceJson"])
-    assert stored["originals"] == [original(day) for day in (4, 5, 6, 10)]
+    assert stored["originals"] == [original(day) for day in (4, 5, 6, 10, 3)]
     assert stored["periodStarts"] == [original(10)]
     proved = proof_cli(original_inputs, mode="--event-originals")
     if proved.returncode:
@@ -198,11 +199,33 @@ def verify(database):
     [entry] = original_report["entries"]
     assert entry["outcome"] == "unchanged" and entry["inputDigest"] == event_input["inputDigest"]
     assert [row["instant"] for row in entry["membership"]["candidate"]["originals"]] == [
-        f"2030-01-{day:02d}T08:00:00.000Z" for day in (4, 5, 6, 10)
+        f"2030-01-{day:02d}T08:00:00.000Z" for day in (4, 5, 6, 10, 3)
+    ]
+    spans_read = f"SELECT {READ_ORIGINALS}('{upgrade}', 1, 10, NULL, true);"
+    spans_input = json.loads(sql(database, spans_read))
+    assert spans_input["proofKind"] == "inheritedEventSpans"
+    [span_item] = spans_input["items"]
+    assert span_item["inputDigest"] != event_input["inputDigest"]
+    assert "Private recurring event text" not in span_item["recurrenceJson"]
+    projected = proof_cli(spans_input, mode="--event-spans")
+    if projected.returncode:
+        raise RuntimeError(projected.stderr)
+    spans_report = json.loads(projected.stdout)
+    [span_entry] = spans_report["entries"]
+    assert span_entry["outcome"] == "blocked"
+    assert span_entry["inheritedGeometry"]["outcome"] == "unchanged"
+    assert span_entry["inheritedGeometry"]["candidate"]["originals"] == [{
+        "original": "2030-01-03T09:00:00",
+        "start": "2030-01-03T08:00:00.000Z",
+        "endExclusive": "2030-01-04T08:00:00.000Z",
+    }]
+    assert [row["reason"] for row in span_entry["otherTiming"]] == [
+        "singleTiming", "futureTiming", "futureTiming", "futureTiming",
     ]
     def record_originals(report=original_report):
         return f"SELECT {RECORD_ORIGINALS}('{upgrade}', 1, 10, NULL, $report${json.dumps(report)}$report$);"
 
+    sql(database, record_originals(spans_report), expected_error="does not match the current page")
     shifted = deepcopy(original_report)
     shifted["entries"][0]["membership"]["candidate"]["originals"].pop()
     sql(database, record_originals(shifted), expected_error="Invalid recurring event membership proof")
