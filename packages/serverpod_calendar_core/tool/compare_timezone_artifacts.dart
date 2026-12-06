@@ -10,6 +10,8 @@ import 'package:timezone/timezone.dart' as tz;
 // ignore: implementation_imports
 import 'package:timezone/src/tzdb.dart' show tzdbDeserialize;
 
+import 'package:serverpod_calendar_core/src/date_event_expansion.dart'
+    show dateEventSpanAt;
 import 'package:serverpod_calendar_core/src/date_event_span.dart'
     show projectDateEventSpan;
 import 'package:serverpod_calendar_core/src/named_zone_resolver.dart'
@@ -25,6 +27,7 @@ import 'package:serverpod_calendar_core/src/timed_value.dart'
     show civilEncoding, timedValueForZoneResolution;
 
 part 'availability_geometry_proof.dart';
+part 'recurring_date_horizon_proof.dart';
 part 'recurring_horizon_proof.dart';
 part 'recurring_membership_proof.dart';
 part 'recurring_span_proof.dart';

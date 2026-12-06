@@ -314,15 +314,17 @@ The [owner-only span recorder](../../packages/serverpod_calendar/serverpod_calen
 rereads the revision-bound timing and ordered originals, validates both
 projections and the reported outcome, and accepts exact retries.
 Bounded abort removes its results. The
-[offline UTC and zoned horizon comparison](../timezone-data.md) proves complete
+[offline event horizon comparison](../timezone-data.md) proves complete
 expansion and retained span geometry under both artifacts when the
 whole series fits the work limit. It reports changed occurrences and
 blocks on incomplete coverage, lost retained originals or exhaustion.
 Call the recurring event reader with `include_geometry` and
 `full_horizon` enabled, then run the offline command with
-`--event-horizon`. The reader includes UTC and zoned recurring events
-in the same ordered horizon pages. UTC geometry is independent of
-timezone offsets; the report still binds both artifact identities.
+`--event-horizon`. The reader includes UTC, zoned and DATE recurring
+events in the same ordered horizon pages. UTC geometry uses an invariant
+expansion. DATE expansion stays civil and projects each span into the
+actual parent calendar availability zone. The report binds both
+artifact identities.
 The [owner-only horizon recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_recurring_event_horizon_v1.sql)
 rechecks the captured row and artifact pair before accepting complete
 proof summaries or blockers. It validates count and digest consistency,
