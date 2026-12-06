@@ -267,7 +267,12 @@ supplies one revision-bound definition per page. The offline command
 with `--availability` verifies the geometry digest and both artifact
 identities. It compares all openings in bounded batches and reports
 their retained identities. Recurrence or opening overrides block this
-proof. Recording availability proof results is a separate step.
+proof. The
+[owner-only availability recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_availability_results_v1.sql)
+rereads the page under the gate, checks the ordered opening identities
+and complete geometry report, and stores the result or blocker. Exact
+retries do not write again. Bounded abort discards the proof evidence
+before removing its source work references.
 
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each
@@ -301,8 +306,8 @@ does not authorize activation. Recurring and retained-source proof
 execution remain open.
 
 The [owner-only abort migration](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_preparation_abort_v1.sql)
-discards the currently supported event work, calendar findings and scope checkpoints
-in pages of at most 64 total rows. Its first committed page fences
+discards proof results, source work, calendar findings and scope
+checkpoints in pages of at most 64 total rows. Its first committed page fences
 capture and scanning. The terminal page clears the candidate identity and
 advances the preparation revision while leaving the active identity,
 activation generation and closed gate intact. An exact retry can read
