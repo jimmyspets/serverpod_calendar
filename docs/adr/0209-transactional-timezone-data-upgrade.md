@@ -293,8 +293,12 @@ captures revision-bound zoned task originals from occurrence rows, history,
 and the cancellation cutoff. The offline command with `--task-originals`
 checks retained keys and compares distinct originals. It charges raw
 history rows before deduplication and reports an explicit blocker on
-overflow. Recording task history results and proving full recurring
-geometry remain open.
+overflow. The
+[owner-only task history recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_original_results_v1.sql)
+rereads the page under the gate, verifies the retained keys and complete
+ordered membership result, and accepts exact retries without another
+write. Bounded abort removes the result before its source work. Full
+recurring geometry and other task timing profiles remain open.
 
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each
