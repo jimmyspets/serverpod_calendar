@@ -2,8 +2,24 @@ part of 'timezone_event_geometry_preflight.dart';
 
 Map<String, Object?> _proveCombinedCalendarCoverage(
   Object? page,
-  List<String> paths,
-) {
+  List<String> paths, {
+  CalendarFreeBusySnapshotGeometry? snapshot,
+}) {
+  return _compareCapturedCalendarCoverage(
+    _decodeCombinedCalendarCoverage(page),
+    paths,
+    snapshot: snapshot,
+  );
+}
+
+typedef _CapturedCalendarCoverage = ({
+  Map request,
+  Map bookingInput,
+  Map availabilityInput,
+  Map<String, Object?> facts,
+});
+
+_CapturedCalendarCoverage _decodeCombinedCalendarCoverage(Object? page) {
   if (page is! Map ||
       page.length != 2 ||
       page['bookings'] is! Map ||
@@ -38,6 +54,20 @@ Map<String, Object?> _proveCombinedCalendarCoverage(
     'bookingInputDigest': bookingDigest,
     'availabilityInputDigest': availabilityDigest,
   };
+  return (
+    request: request,
+    bookingInput: bookingInput,
+    availabilityInput: availabilityInput,
+    facts: facts,
+  );
+}
+
+Map<String, Object?> _compareCapturedCalendarCoverage(
+  _CapturedCalendarCoverage captured,
+  List<String> paths, {
+  CalendarFreeBusySnapshotGeometry? snapshot,
+}) {
+  final (:request, :bookingInput, :availabilityInput, :facts) = captured;
   final (events, bookingFailure) = _decodeCalendarBookingInputs(bookingInput);
   final (rules, availabilityFailure) = _decodeCalendarAvailabilityInputs(
     availabilityInput,
@@ -56,6 +86,7 @@ Map<String, Object?> _proveCombinedCalendarCoverage(
     events: events,
     rules: rules,
     fallbackUnavailable: availabilityInput['fallback'] == 'unavailable',
+    snapshot: snapshot,
   );
   _requireRecurringArtifacts(request, report);
   return {
