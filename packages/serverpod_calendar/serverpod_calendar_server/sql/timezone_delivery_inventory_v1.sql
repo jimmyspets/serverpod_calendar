@@ -119,7 +119,8 @@ REVOKE ALL ON FUNCTION public.serverpod_calendar_timezone_delivery_families() FR
 
 CREATE FUNCTION public.serverpod_calendar_read_timezone_delivery_inventory(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
-    requested_family text, after_delivery uuid DEFAULT NULL, page_size integer DEFAULT 64
+    requested_family text, after_delivery uuid DEFAULT NULL, page_size integer DEFAULT 64,
+    requested_delivery uuid DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -139,6 +140,7 @@ DECLARE
 BEGIN
     IF requested_upgrade IS NULL OR requested_scope IS NULL OR requested_scope <= 0
         OR page_size IS NULL OR page_size NOT BETWEEN 1 AND 64 OR requested_family IS NULL
+        OR (requested_delivery IS NOT NULL AND (after_delivery IS NOT NULL OR page_size <> 1))
         OR NOT (requested_family = ANY(public.serverpod_calendar_timezone_delivery_families()))
     THEN
         RAISE EXCEPTION 'Invalid timezone delivery inventory parameters';
@@ -177,8 +179,8 @@ BEGIN
             active_states := ARRAY['pending'];
             terminal_states := ARRAY['accepted', 'expired', 'suppressed'];
         WHEN requested_family = 'freeBusy' THEN
-            active_states := ARRAY['queued', 'submitting', 'uncertain'];
-            terminal_states := ARRAY['accepted', 'failed', 'expired', 'superseded', 'withdrawn', 'unavailable'];
+            active_states := ARRAY['queued', 'submitting', 'uncertain', 'unavailable'];
+            terminal_states := ARRAY['accepted', 'failed', 'expired', 'superseded', 'withdrawn'];
         WHEN requested_family IN ('attendeeResponse', 'attendeeSuffixResponse', 'attendeeRefresh', 'attendeeCounter') THEN
             active_states := ARRAY['queued', 'retrying', 'claimed'];
             terminal_states := ARRAY['accepted', 'withdrawn', 'expired', 'failed'];
@@ -191,6 +193,7 @@ BEGIN
         SELECT work.* FROM public.serverpod_calendar_timezone_delivery_sources AS work
         WHERE work.scope_key = captured_scope_key AND work.family = requested_family
             AND (after_delivery IS NULL OR work.id > after_delivery)
+            AND (requested_delivery IS NULL OR work.id = requested_delivery)
         ORDER BY work.id LIMIT page_size + 1
     LOOP
         IF jsonb_array_length(items) = page_size THEN
@@ -237,7 +240,7 @@ BEGIN
 END;
 $read$;
 
-REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_delivery_inventory(uuid, bigint, bigint, text, uuid, integer)
+REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_delivery_inventory(uuid, bigint, bigint, text, uuid, integer, uuid)
 FROM PUBLIC;
 
 COMMIT;

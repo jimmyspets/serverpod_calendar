@@ -154,6 +154,17 @@ replay the last committed result. Bounded abort removes the work before
 its checkpoint. A finished scan can still contain unresolved work.
 Disposition evidence and staged reconciliation remain open.
 
+The [free/busy delivery evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_delivery_evidence_v1.sql)
+rechecks a captured unresolved delivery against the completed checkpoint.
+It validates the saved command payload digest and binds bounded attempt
+observations to that command. It identifies deliveries requiring
+transport review separately from deliveries with no recorded attempt.
+A free/busy `unavailable` row without a terminal timestamp remains work.
+Publish and share need snapshot proof. Request and refusal need source
+and route proof. The result carries those requirements and digests.
+Candidate projection, current host authority and a recorded disposition
+are still required before activation.
+
 ## Database activation model under review
 
 | Private record | Proposed fields and keys |
