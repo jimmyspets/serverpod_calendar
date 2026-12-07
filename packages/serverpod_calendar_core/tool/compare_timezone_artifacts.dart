@@ -43,6 +43,7 @@ part 'recurring_horizon_proof.dart';
 part 'recurring_membership_proof.dart';
 part 'recurring_span_proof.dart';
 part 'recurring_timed_task_horizon_proof.dart';
+part 'retained_source_zone_proof.dart';
 part 'task_timing_proof.dart';
 part 'zoned_event_proof.dart';
 

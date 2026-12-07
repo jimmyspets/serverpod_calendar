@@ -35,7 +35,7 @@ READ_ORIGINALS = "public.serverpod_calendar_read_timezone_event_originals"
 RECORD_GEOMETRY = "public.serverpod_calendar_record_timezone_geometry_results"
 
 
-def proof_cli(page, *, use_candidate=True, mode=None):
+def proof_cli(page, *, use_candidate=True, mode=None, retained_source=False):
     launcher = shutil.which("dart")
     if launcher is None:
         raise RuntimeError("The pinned Dart SDK is not on PATH.")
@@ -44,7 +44,8 @@ def proof_cli(page, *, use_candidate=True, mode=None):
         dart = dart.parent / "cache/dart-sdk/bin/dart.exe"
     command = (
         ROOT / "packages/serverpod_calendar/serverpod_calendar_server/tool"
-        / "timezone_event_geometry_preflight.dart"
+        / ("timezone_retained_import_source_proof.dart" if retained_source
+           else "timezone_event_geometry_preflight.dart")
     )
     encoded = (
         ROOT / "packages/serverpod_calendar_core/lib/src/bounded_timezone_data.dart"
@@ -61,12 +62,15 @@ def proof_cli(page, *, use_candidate=True, mode=None):
         artifact.write_bytes(data)
         old.write_text(json.dumps(old_manifest), encoding="utf-8")
         new.write_text(json.dumps(new_manifest), encoding="utf-8")
-        inputs.write_text(json.dumps(page), encoding="utf-8")
+        page_json = json.dumps(page)
+        if not retained_source:
+            inputs.write_text(page_json, encoding="utf-8")
 
         return subprocess.run(
             [str(dart), "run", str(command), *([mode] if mode else []),
              str(artifact), str(old), str(artifact),
-             str(new if use_candidate else old), str(inputs)],
+             str(new if use_candidate else old), *([] if retained_source else [str(inputs)])],
+            input=page_json if retained_source else None,
             text=True, capture_output=True, encoding="utf-8", cwd=ROOT, timeout=120,
         )
 
