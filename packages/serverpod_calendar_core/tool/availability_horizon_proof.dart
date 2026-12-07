@@ -55,8 +55,8 @@ Map<String, Object> compareAvailabilityHorizonFiles(
 }
 
 /// Compare all openings of one rule using one bounded work budget. The
-/// envelope and the raw opening spans are independent evidence. The result
-/// does not model availability contributions after clipping or precedence.
+/// envelope, raw spans and effective opening coverage are separate evidence.
+/// Coverage applies cancellations and envelope clipping within one rule.
 Map<String, Object> compareAvailabilityHorizon({
   required Uint8List currentBytes,
   required Object? currentToolchain,
@@ -92,6 +92,8 @@ Map<String, Object> compareAvailabilityHorizon({
   final work = RecurrenceWorkBudget(maxWork: 200000);
   final currentSpans = <String, _RecurringUtcSpan>{};
   final candidateSpans = <String, _RecurringUtcSpan>{};
+  final currentOpenings = <UtcWindow>[];
+  final candidateOpenings = <UtcWindow>[];
 
   Map<String, Object> report(
     _RecurringSpanProjection before,
@@ -186,12 +188,29 @@ Map<String, Object> compareAvailabilityHorizon({
         blockedOpening: id,
       );
     }
-    for (final entry in before.spans!.entries) {
-      currentSpans[jsonEncode([id, entry.key])] = entry.value;
+    final cancelled = opening.cancelledOriginals
+        .map((value) => value.toString())
+        .toSet();
+    void accumulate(
+      Map<String, _RecurringUtcSpan> target,
+      List<UtcWindow> effective,
+      Map<String, _RecurringUtcSpan> spans,
+    ) {
+      for (final entry in spans.entries) {
+        target[jsonEncode([id, entry.key])] = entry.value;
+        if (!cancelled.contains(entry.key)) {
+          effective.add(
+            UtcWindow(
+              start: DateTime.parse(entry.value.start!),
+              end: DateTime.parse(entry.value.endExclusive!),
+            ),
+          );
+        }
+      }
     }
-    for (final entry in after.spans!.entries) {
-      candidateSpans[jsonEncode([id, entry.key])] = entry.value;
-    }
+
+    accumulate(currentSpans, currentOpenings, before.spans!);
+    accumulate(candidateSpans, candidateOpenings, after.spans!);
   }
 
   if (envelope['outcome'] == 'blocked') {
@@ -200,10 +219,67 @@ Map<String, Object> compareAvailabilityHorizon({
       (status: 'envelopeBlocked', spans: null),
     );
   }
-  return report(
-    (status: 'projected', spans: currentSpans),
-    (status: 'projected', spans: candidateSpans),
+  final currentCoverage = _effectiveOpeningCoverage(
+    envelope['current'] as Map<String, Object>,
+    currentOpenings,
   );
+  final candidateCoverage = _effectiveOpeningCoverage(
+    envelope['candidate'] as Map<String, Object>,
+    candidateOpenings,
+  );
+  return {
+    ...report(
+      (status: 'projected', spans: currentSpans),
+      (status: 'projected', spans: candidateSpans),
+    ),
+    'openingCoverage': {
+      'current': currentCoverage,
+      'candidate': candidateCoverage,
+      'outcome': currentCoverage['digest'] == candidateCoverage['digest']
+          ? 'unchanged'
+          : 'changed',
+    },
+  };
+}
+
+Map<String, Object> _effectiveOpeningCoverage(
+  Map<String, Object> envelope,
+  List<UtcWindow> openings,
+) {
+  DateTime? bound(String key) {
+    final value = envelope[key];
+    return value == null ? null : DateTime.parse(value as String);
+  }
+
+  final intervals = composeAvailability(
+    window: UtcWindow(
+      start: DateTime.fromMillisecondsSinceEpoch(_startMs, isUtc: true),
+      end: DateTime.fromMillisecondsSinceEpoch(_endMs, isUtc: true),
+    ),
+    definitions: [
+      AvailabilityDefinition(
+        start: bound('start'),
+        end: bound('endExclusive'),
+        openings: openings,
+      ),
+    ],
+    fallbackUnavailable: true,
+    maxDefinitions: 1,
+    maxOpenings: 10000,
+    maxOutputIntervals: 20001,
+  );
+  final open = [
+    for (final interval in intervals)
+      if (interval.kind == AvailabilityKind.free)
+        [
+          interval.window.start.toIso8601String(),
+          interval.window.end.toIso8601String(),
+        ],
+  ];
+  return {
+    'intervals': open.length,
+    'digest': sha256.convert(utf8.encode(jsonEncode(open))).toString(),
+  };
 }
 
 _RecurringSpanProjection _limitOpeningSpans(
