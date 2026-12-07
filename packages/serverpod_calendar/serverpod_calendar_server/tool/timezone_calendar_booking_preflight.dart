@@ -1,6 +1,10 @@
 part of 'timezone_event_geometry_preflight.dart';
 
-Map<String, Object?> _proveCalendarBooking(Object? page, List<String> paths) {
+Map<String, Object?> _proveCalendarBooking(
+  Object? page,
+  List<String> paths, {
+  required bool overlaps,
+}) {
   final (request, input, report) = _decodeCalendarProofPage(page);
 
   final (events, failure) = _decodeCalendarBookingInputs(input);
@@ -9,7 +13,9 @@ Map<String, Object?> _proveCalendarBooking(Object? page, List<String> paths) {
     return {...report, ...failure};
   }
 
-  final compared = compareCalendarBookingCoverageFiles(paths, events: events);
+  final compared = overlaps
+      ? compareCalendarBookingOverlapsFiles(paths, events: events)
+      : compareCalendarBookingCoverageFiles(paths, events: events);
   _requireRecurringArtifacts(request, compared);
   return {
     ...report,
@@ -18,9 +24,12 @@ Map<String, Object?> _proveCalendarBooking(Object? page, List<String> paths) {
       'reason',
       'blockedEvent',
       'changedBookingEvents',
+      'currentPairs',
+      'candidatePairs',
+      'changedPairs',
     ])
       if (compared.containsKey(key)) key: compared[key],
-    if (compared['outcome'] != 'blocked')
+    if (!overlaps && compared['outcome'] != 'blocked')
       'partition': {
         'current': compared['current'],
         'candidate': compared['candidate'],

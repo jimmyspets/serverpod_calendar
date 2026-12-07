@@ -20,6 +20,7 @@ import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
         DateBookingHorizon,
         TimedBookingHorizon,
         compareCalendarBookingCoverageFiles,
+        compareCalendarBookingOverlapsFiles,
         compareCombinedCalendarCoverageFiles,
         compareCalendarAvailabilityCoverageFiles,
         compareAvailabilityHorizonFiles,
@@ -55,7 +56,9 @@ final _digest = RegExp(r'^[0-9a-f]{64}$');
 
 void main(List<String> args) {
   final calendarAvailability = args.firstOrNull == '--calendar-availability';
-  final calendarBooking = args.firstOrNull == '--calendar-bookings';
+  final bookingOverlaps = args.firstOrNull == '--calendar-booking-overlaps';
+  final calendarBooking =
+      args.firstOrNull == '--calendar-bookings' || bookingOverlaps;
   final calendarCombined = args.firstOrNull == '--calendar-coverage';
   final tasks = args.firstOrNull == '--tasks';
   final availabilityHorizon = args.firstOrNull == '--availability-horizon';
@@ -79,7 +82,7 @@ void main(List<String> args) {
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-coverage|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--calendar-coverage|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
@@ -112,7 +115,7 @@ void main(List<String> args) {
         : calendarAvailability
         ? _proveCalendarAvailability(page, paths)
         : calendarBooking
-        ? _proveCalendarBooking(page, paths)
+        ? _proveCalendarBooking(page, paths, overlaps: bookingOverlaps)
         : eventOriginals || taskOriginals || eventSpans
         ? _proveOriginalsPage(
             page,
