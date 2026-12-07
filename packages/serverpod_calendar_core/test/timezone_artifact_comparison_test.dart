@@ -941,6 +941,87 @@ void main() {
     expect(blocked['current'], {'status': 'originalMissing'});
   });
 
+  test('compares timed task due milestones with each artifact', () {
+    final old = _artifact([
+      _zone('Test/Changed', [_offset(1), _offset(1)]),
+    ]);
+    final next = _artifact([
+      _zone('Test/Changed', [
+        _offset(1),
+        _offset(2),
+      ], change: DateTime.utc(2030, 1, 3, 2).millisecondsSinceEpoch),
+    ]);
+    CivilDateTime local(int day, {int hour = 9}) => CivilDateTime(
+      date: CalendarDate(year: 2030, month: 1, day: day),
+      hour: hour,
+      minute: 0,
+    );
+    Map<String, Object> compare(
+      TimedTaskHorizonTiming timing, {
+      String? zone = 'Test/Changed',
+      List<CivilDateTime> retained = const [],
+      Map<CivilDateTime, TimedTaskHorizonTiming> future = const {},
+    }) => compareTimedTaskHorizon(
+      currentBytes: old,
+      currentToolchain: _manifest(old),
+      candidateBytes: next,
+      candidateToolchain: _manifest(next, release: '2026f'),
+      zoneId: zone,
+      master: timing,
+      rule: TimedRecurrenceRule(
+        frequency: TimedRecurrenceFrequency.daily,
+        count: 3,
+      ),
+      retainedOriginals: retained,
+      future: future,
+    );
+    final explicit = compare((start: local(2), due: local(3), duration: null));
+    final nominal = compare((
+      start: local(2),
+      due: null,
+      duration: CalendarDuration(days: 1),
+    ));
+    expect(explicit['outcome'], 'changed');
+    expect(nominal['outcome'], 'changed');
+    expect(explicit['current'], nominal['current']);
+    final expectedCandidate = [
+      [
+        '2030-01-02T09:00:00',
+        '2030-01-02T08:00:00.000Z',
+        '2030-01-03T07:00:00.000Z',
+      ],
+      [
+        '2030-01-03T09:00:00',
+        '2030-01-03T07:00:00.000Z',
+        '2030-01-04T06:00:00.000Z',
+      ],
+      [
+        '2030-01-04T09:00:00',
+        '2030-01-04T07:00:00.000Z',
+        '2030-01-05T06:00:00.000Z',
+      ],
+    ];
+    expect(
+      (explicit['candidate'] as Map)['milestoneDigest'],
+      sha256.convert(utf8.encode(jsonEncode(expectedCandidate))).toString(),
+    );
+    final utc = compare(
+      (start: local(2), due: null, duration: null),
+      zone: null,
+      future: {
+        local(3): (start: local(3, hour: 10), due: local(4), duration: null),
+      },
+    );
+    expect(utc['outcome'], 'unchanged');
+    expect(utc['current'], utc['candidate']);
+    final blocked = compare(
+      (start: local(2), due: null, duration: null),
+      retained: [local(7)],
+    );
+    expect(blocked['outcome'], 'blocked');
+    expect(blocked['current'], {'status': 'originalMissing'});
+  });
+
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
       _zone('Test/A', [_offset(1), _offset(1)]),
