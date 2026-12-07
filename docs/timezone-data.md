@@ -165,7 +165,15 @@ For combined background and booking coverage, pass the paired page from
 budget. The proof uses the runtime overlay order, produces no partition
 when either source set is blocked, and keeps changed booking identities
 for review. The recorder rechecks both input digests under the closed
-gate. Host conflict decisions and authorized free/busy remain separate.
+gate.
+
+Pass the same bound booking page to `--calendar-booking-overlaps` to
+compare intersections between distinct events. The offline result
+carries both artifact identities, the booking input digest and a
+bounded list of changed event pairs with interval count and digest per
+artifact. A shared 50,000-comparison cap and 512-change limit apply.
+Host resource mapping, recording review decisions, and authorized
+free/busy require separate evidence.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.

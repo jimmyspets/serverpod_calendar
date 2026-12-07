@@ -35,6 +35,7 @@ part 'availability_geometry_proof.dart';
 part 'availability_horizon_proof.dart';
 part 'calendar_availability_coverage_proof.dart';
 part 'calendar_booking_coverage_proof.dart';
+part 'calendar_booking_overlap_proof.dart';
 part 'calendar_combined_coverage_proof.dart';
 part 'recurring_date_horizon_proof.dart';
 part 'recurring_date_task_horizon_proof.dart';
