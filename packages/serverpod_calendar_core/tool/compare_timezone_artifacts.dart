@@ -32,6 +32,7 @@ import 'package:serverpod_calendar_core/src/utc_arithmetic.dart'
     show utcMicroseconds;
 
 part 'availability_geometry_proof.dart';
+part 'availability_horizon_proof.dart';
 part 'recurring_date_horizon_proof.dart';
 part 'recurring_date_task_horizon_proof.dart';
 part 'recurring_horizon_proof.dart';

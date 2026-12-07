@@ -53,37 +53,14 @@ Map<String, Object> compareRecurringEventHorizon({
   List<CivilDateTime> retainedOriginals = const [],
   ZonedRecurringTimingChanges? timingChanges,
 }) {
-  if (zoneId != null) _availabilityZoneKeys([zoneId]);
-  if (additions.length + exclusions.length > 256 ||
-      retainedOriginals.length > 256 ||
-      (timingChanges != null &&
-          (timingChanges.singles.length + timingChanges.future.length > 128 ||
-              timingChanges.periods.length > 256 ||
-              timingChanges.singles.keys.any(
-                timingChanges.future.containsKey,
-              ) ||
-              timingChanges.periods.entries.any(
-                (item) =>
-                    item.key != item.value.start ||
-                    !additions.contains(item.key) ||
-                    (item.value.endExclusive == null &&
-                        item.value.duration == null),
-              )))) {
-    throw const FormatException('Invalid recurring horizon proof bounds.');
-  }
-
-  final retained = {
-    ...retainedOriginals,
-    ...?timingChanges?.singles.keys,
-    ...?timingChanges?.future.keys,
-  };
-  if (retained.length > 256) {
-    throw const FormatException('Invalid retained original count.');
-  }
-  for (final value in [start, ...retained, ...additions, ...exclusions]) {
-    value.date.requireOrdinary();
-  }
-
+  final retained = _validateRecurringHorizonInputs(
+    zoneId,
+    start,
+    additions,
+    exclusions,
+    retainedOriginals,
+    timingChanges,
+  );
   final current = _artifact(currentBytes, currentToolchain, 'Current');
   final candidate = _artifact(candidateBytes, candidateToolchain, 'Candidate');
   final work = RecurrenceWorkBudget(maxWork: 200000);
@@ -127,6 +104,47 @@ Map<String, Object> compareRecurringEventHorizon({
     before: before,
     after: after,
   );
+}
+
+Set<CivilDateTime> _validateRecurringHorizonInputs(
+  String? zoneId,
+  CivilDateTime start,
+  List<CivilDateTime> additions,
+  List<CivilDateTime> exclusions,
+  List<CivilDateTime> retainedOriginals,
+  ZonedRecurringTimingChanges? timingChanges,
+) {
+  if (zoneId != null) _availabilityZoneKeys([zoneId]);
+  if (additions.length + exclusions.length > 256 ||
+      retainedOriginals.length > 256 ||
+      (timingChanges != null &&
+          (timingChanges.singles.length + timingChanges.future.length > 128 ||
+              timingChanges.periods.length > 256 ||
+              timingChanges.singles.keys.any(
+                timingChanges.future.containsKey,
+              ) ||
+              timingChanges.periods.entries.any(
+                (item) =>
+                    item.key != item.value.start ||
+                    !additions.contains(item.key) ||
+                    (item.value.endExclusive == null &&
+                        item.value.duration == null),
+              )))) {
+    throw const FormatException('Invalid recurring horizon proof bounds.');
+  }
+
+  final retained = {
+    ...retainedOriginals,
+    ...?timingChanges?.singles.keys,
+    ...?timingChanges?.future.keys,
+  };
+  if (retained.length > 256) {
+    throw const FormatException('Invalid retained original count.');
+  }
+  for (final value in [start, ...retained, ...additions, ...exclusions]) {
+    value.date.requireOrdinary();
+  }
+  return retained;
 }
 
 Map<String, Object> _recurringHorizonReport({

@@ -13,6 +13,8 @@ import 'package:serverpod_calendar_server/src/task_recurrence_values.dart'
 
 import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
     show
+        AvailabilityOpeningHorizon,
+        compareAvailabilityHorizonFiles,
         compareDateRecurringHorizonFiles,
         compareDateTaskHorizonFiles,
         compareTimedTaskHorizonFiles,
@@ -25,6 +27,7 @@ import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
         ZonedRecurringTimingChanges;
 
 part 'timezone_availability_geometry_preflight.dart';
+part 'timezone_availability_horizon_preflight.dart';
 part 'timezone_date_event_horizon_preflight.dart';
 part 'timezone_date_task_horizon_preflight.dart';
 part 'timezone_event_originals_preflight.dart';
@@ -41,7 +44,9 @@ final _digest = RegExp(r'^[0-9a-f]{64}$');
 
 void main(List<String> args) {
   final tasks = args.firstOrNull == '--tasks';
-  final availability = args.firstOrNull == '--availability';
+  final availabilityHorizon = args.firstOrNull == '--availability-horizon';
+  final availability =
+      args.firstOrNull == '--availability' || availabilityHorizon;
   final taskHorizon = args.firstOrNull == '--task-horizon';
   final horizon = args.firstOrNull == '--event-horizon' || taskHorizon;
   final eventSpans = args.firstOrNull == '--event-spans' || horizon;
@@ -53,7 +58,7 @@ void main(List<String> args) {
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
@@ -90,6 +95,7 @@ void main(List<String> args) {
               paths,
               availabilityGeometry: inputs,
             ),
+            horizonPaths: availabilityHorizon ? paths : null,
           )
         : _proveTimingPage(
             page,
