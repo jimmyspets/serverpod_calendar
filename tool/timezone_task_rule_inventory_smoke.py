@@ -21,6 +21,9 @@ READ = "public.serverpod_calendar_read_timezone_task_inputs"
 RECORD_RULE = "public.serverpod_calendar_record_timezone_availability_results"
 AVAILABILITY_HORIZON = "public.serverpod_calendar_timezone_availability_horizon"
 RECORD_AVAILABILITY_HORIZON = "public.serverpod_calendar_record_timezone_availability_horizon"
+COMBINED_COVERAGE = "public.serverpod_calendar_timezone_combined_coverage"
+READ_COMBINED = "public.serverpod_calendar_read_timezone_combined_coverage"
+RECORD_COMBINED = "public.serverpod_calendar_record_timezone_combined_coverage"
 CALENDAR_AVAILABILITY = "public.serverpod_calendar_timezone_calendar_availability"
 RECORD_CALENDAR_AVAILABILITY = "public.serverpod_calendar_record_timezone_calendar_availability"
 GEOMETRY = "public.serverpod_calendar_timezone_availability_geometry"
@@ -69,6 +72,15 @@ def verify(database):
             ("calendarId", "displayName", "availabilityZoneId", "noRuleFallback",
              "createdAt", "updatedAt")
         VALUES ('{calendar}', 'Synthetic calendar', 'Etc/UTC', 'free', now(), now());
+        INSERT INTO public.serverpod_calendar_event (id, "calendarId", revision)
+        VALUES ('50000000-0000-4000-8000-000000000001', '{calendar}', 1);
+        INSERT INTO public.serverpod_calendar_event_data
+            ("eventId", "calendarId", "protocolUid", "uidDigest", content, "createdAt", "updatedAt")
+        VALUES ('50000000-0000-4000-8000-000000000001', '{calendar}', 'synthetic-booking',
+            repeat('e', 64), '{{"summary":"Private booking text","status":"tentative","timing":{{
+                "kind":"utc","start":{{"year":2030,"month":1,"day":4,"hour":9}},
+                "duration":{{"hours":1}}
+            }}}}', now(), now());
         INSERT INTO public.serverpod_calendar_task (id, "calendarId", revision, "deletedAt")
         SELECT ('20000000-0000-4000-8000-00000000000' || n)::uuid,
             CASE WHEN n = 4 THEN '{other}'::uuid ELSE '{calendar}'::uuid END,
@@ -185,8 +197,8 @@ def verify(database):
     history_read = f"SELECT {READ_TASK_ORIGINALS}('{upgrade}', 1, 10);"
     sql(database, page("task"), expected_error="requires a completed event inventory")
     sql(database, f"SELECT * FROM {CALENDARS}('{upgrade}', 1, 10, $proof${report}$proof$);")
-    assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10);") == "0|f"
-    assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10);") == "0|t"
+    assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10);") == "1|f"
+    assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10);") == "1|t"
     sql(database, task_inputs("zoned"), expected_error="requires a completed task inventory")
     sql(database, history_read, expected_error="requires a completed task inventory")
     sql(database, rule_inputs(), expected_error="requires a completed availability inventory")
@@ -267,8 +279,11 @@ def verify(database):
             "timingOverrides" = NULL
         WHERE "availabilityId" = '{rule_id}';
         UPDATE public.serverpod_calendar_availability_data
-        SET content = jsonb_set(content::jsonb, '{{openings}}',
-            jsonb_build_array(content::jsonb->'openings'->0))::json
+        SET content = jsonb_build_object(
+            'openings', jsonb_build_array(content::jsonb->'openings'->0),
+            'validFrom', $rule${json.dumps(calendar_rule["validFrom"])}$rule$::jsonb,
+            'validUntil', $rule${json.dumps(calendar_rule["validUntil"])}$rule$::jsonb
+        )::json
         WHERE "availabilityId" = '{many_rule["ruleId"]}';
     '''
     calendar_page = json.loads(sql(database, f'''
@@ -305,6 +320,50 @@ def verify(database):
     assert sql(database, f"SELECT count(*) FROM {CALENDAR_AVAILABILITY};") == "0"
     lose_session(database, missing_stmt, committed=True, function_name=RECORD_CALENDAR_AVAILABILITY)
     assert sql(database, missing_stmt) == "0"
+
+    combined_read = f"SELECT {READ_COMBINED}('{upgrade}', 1, 10, '{calendar}');"
+    blocked_pair = json.loads(sql(database, combined_read))
+    blocked_result = proof_cli(blocked_pair, mode="--calendar-coverage")
+    assert blocked_result.returncode == 0, blocked_result.stderr
+    combined_blocker = json.loads(blocked_result.stdout)
+    assert combined_blocker["blockedFamily"] == "availability"
+    assert combined_blocker["reason"] == "unavailableRule" and "partition" not in combined_blocker
+    paired = json.loads(sql(database, f"BEGIN; {two_rules} {combined_read} ROLLBACK;").splitlines()[-2])
+    assert "Private" not in paired["bookings"]["calendarInputJson"]
+    assert "Private" not in paired["availability"]["calendarInputJson"]
+    result = proof_cli(paired, mode="--calendar-coverage")
+    assert result.returncode == 0, result.stderr
+    combined = json.loads(result.stdout)
+    assert combined["bookingInputDigest"] == paired["bookings"]["inputDigest"]
+    assert combined["availabilityInputDigest"] == paired["availability"]["inputDigest"]
+    assert combined["partition"]["current"] == combined["partition"]["candidate"]
+    assert combined["partition"]["current"]["intervals"] == 5
+    assert combined["changedBookingEvents"] == [] and combined["outcome"] == "unchanged"
+
+    def submit_combined(report):
+        return f'''
+            SELECT * FROM {RECORD_COMBINED}(
+                '{upgrade}', 1, 10, '{calendar}', $coverage${json.dumps(report)}$coverage$
+            );
+        '''
+
+    statement = submit_combined(combined)
+    result = sql(database, f"BEGIN; {two_rules} {statement} {statement} ROLLBACK;")
+    assert result.splitlines()[-3:-1] == ["1", "0"]
+    bad_combined = deepcopy(combined)
+    bad_combined["partition"]["current"]["intervals"] = 30260
+    sql(database, f"BEGIN; {two_rules} {submit_combined(bad_combined)} ROLLBACK;",
+        expected_error="exceeds its interval limit")
+    sql(database, statement, expected_error="does not match the current page")
+    mismatched = deepcopy(paired)
+    mismatched["bookings"]["scopeRevision"] += 1
+    result = proof_cli(mismatched, mode="--calendar-coverage")
+    assert result.returncode != 0 and "do not share one captured identity" in result.stderr
+    blocked_stmt = submit_combined(combined_blocker)
+    lose_session(database, blocked_stmt, committed=False, function_name=RECORD_COMBINED)
+    assert sql(database, f"SELECT count(*) FROM {COMBINED_COVERAGE};") == "0"
+    lose_session(database, blocked_stmt, committed=True, function_name=RECORD_COMBINED)
+    assert sql(database, blocked_stmt) == "0"
 
     tampered_page = deepcopy(calendar_page)
     tampered_page["inputDigest"] = "0" * 64
@@ -714,7 +773,8 @@ def verify(database):
     for _ in range(10):
         assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "1|t|2"
+    assert sql(database, abort) == "2|t|2"
+    assert sql(database, f"SELECT count(*) FROM {COMBINED_COVERAGE};") == "0"
     assert sql(database, f"SELECT count(*) FROM {TIMING};") == "0"
     assert sql(database, f"SELECT count(*) FROM {TASK_MEMBERSHIP};") == "0"
     assert sql(database, f"SELECT count(*) FROM {TASK_HORIZON};") == "0"
@@ -743,6 +803,7 @@ def main():
                 "timezone_event_original_results_v1.sql", "timezone_task_original_results_v1.sql",
                 "timezone_recurring_event_horizon_v1.sql", "timezone_recurring_task_horizon_v1.sql",
                 "timezone_availability_horizon_v1.sql", "timezone_calendar_availability_v1.sql",
+                "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))

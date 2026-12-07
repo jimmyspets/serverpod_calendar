@@ -315,8 +315,16 @@ identifies events with changed occupancy even where overlaps preserve
 the same calendar partition. The
 [owner-only booking recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_calendar_booking_results_v1.sql)
 rereads the input under the gate, validates the summary and changed IDs,
-and supports exact retries and abort cleanup. Combining booking coverage
-with background rules and reviewing resource conflicts remain open.
+and supports exact retries and abort cleanup.
+
+The [combined reader and recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_combined_coverage_v1.sql)
+pair both complete inputs under the same captured revision, gate and
+artifacts. The `--calendar-coverage` command projects both source sets
+under one work cap and overlays the non-free rule background and event
+bookings with the runtime partitioner. A blocker in either family
+suppresses the entire partition. Evidence binds both input digests and
+retains changed booking IDs even when the background masks their effect.
+Host review of resource conflicts and unresolved changes remains open.
 
 The [paired-artifact recurring membership comparison](../timezone-data.md)
 checks explicit original wall identities against one zoned rule and its
