@@ -5,7 +5,8 @@ CREATE FUNCTION public.serverpod_calendar_read_timezone_availability_inputs(
     requested_upgrade uuid,
     admitted_generation bigint,
     requested_scope bigint,
-    after_rule uuid DEFAULT NULL
+    after_rule uuid DEFAULT NULL,
+    full_horizon boolean DEFAULT false
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -22,7 +23,7 @@ DECLARE
     last_rule uuid;
     next_after uuid;
 BEGIN
-    IF requested_upgrade IS NULL OR requested_scope IS NULL OR requested_scope <= 0
+    IF requested_upgrade IS NULL OR requested_scope IS NULL OR requested_scope <= 0 OR full_horizon IS NULL
     THEN
         RAISE EXCEPTION 'Invalid timezone availability proof page parameters';
     END IF;
@@ -88,7 +89,7 @@ BEGIN
         END IF;
 
         -- The offline proof needs geometry and opening identity only.
-        -- Retain array order and flag dependent state without exporting it.
+        -- Retain array order. Export recurrence timing only for horizon proofs.
         geometry := jsonb_build_object(
             'validFrom', content->'validFrom',
             'validUntil', content->'validUntil',
@@ -100,10 +101,16 @@ BEGIN
                     'timing', opening->'timing',
                     'hasRecurrence', coalesce(opening->'recurrence', 'null'::jsonb) <> 'null'::jsonb
                         OR coalesce(opening->'periods', 'null'::jsonb) NOT IN ('null'::jsonb, '[]'::jsonb)
-                ) ORDER BY position), '[]'::jsonb)
+                ) || CASE WHEN full_horizon THEN jsonb_build_object(
+                    'recurrence', opening->'recurrence',
+                    'periods', opening->'periods'
+                ) ELSE '{}'::jsonb END ORDER BY position), '[]'::jsonb)
                 FROM jsonb_array_elements(content->'openings') WITH ORDINALITY AS entry(opening, position)
             )
         );
+        IF full_horizon THEN
+            geometry := geometry || jsonb_build_object('proofKind', 'availabilityHorizon');
+        END IF;
         IF octet_length(geometry::text) > 65536 THEN
             RAISE EXCEPTION 'Timezone availability proof exceeds the geometry size limit';
         END IF;
@@ -130,7 +137,7 @@ END;
 $read$;
 
 REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_availability_inputs(
-    uuid, bigint, bigint, uuid
+    uuid, bigint, bigint, uuid, boolean
 ) FROM PUBLIC;
 
 COMMIT;

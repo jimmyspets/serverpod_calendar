@@ -1022,6 +1022,182 @@ void main() {
     expect(blocked['current'], {'status': 'originalMissing'});
   });
 
+  test(
+    'compares a mixed rule across artifacts with stable opening identities',
+    () {
+      final old = _artifact([
+        _zone('Test/Changed', [_offset(1), _offset(1)]),
+      ]);
+      final next = _artifact([
+        _zone('Test/Changed', [
+          _offset(1),
+          _offset(2),
+        ], change: DateTime.utc(2030, 1, 3, 2).millisecondsSinceEpoch),
+      ]);
+      CivilDateTime local(int day) => CivilDateTime(
+        date: CalendarDate(year: 2030, month: 1, day: day),
+        hour: 9,
+        minute: 0,
+      );
+      final geometry = (
+        endExclusive: null,
+        duration: CalendarDuration(hours: 1),
+      );
+      final zoned = AvailabilityOpeningHorizon(
+        start: local(2),
+        zoneId: 'Test/Changed',
+        geometry: geometry,
+        rule: TimedRecurrenceRule(
+          frequency: TimedRecurrenceFrequency.daily,
+          count: 3,
+        ),
+        additions: [local(7)],
+        exclusions: [local(4)],
+        periods: {
+          local(7): (
+            start: local(7),
+            endExclusive: null,
+            duration: CalendarDuration(hours: 2),
+          ),
+        },
+      );
+      final utc = AvailabilityOpeningHorizon(
+        start: local(2),
+        geometry: geometry,
+      );
+      Map<String, Object> compare(
+        Map<String, AvailabilityOpeningHorizon> openings,
+      ) => compareAvailabilityHorizon(
+        currentBytes: old,
+        currentToolchain: _manifest(old),
+        candidateBytes: next,
+        candidateToolchain: _manifest(next, release: '2026f'),
+        openings: openings,
+        envelopeBounds: {
+          'start': {'local': '20300103T090000', 'zone': 'Test/Changed'},
+        },
+      );
+      final result = compare({'a': zoned, 'b': utc});
+      expect(result['outcome'], 'changed');
+      expect(result['changedSpans'], 2);
+      expect((result['envelope'] as Map)['outcome'], 'changed');
+      expect((result['candidate'] as Map)['occurrences'], 4);
+      final expectedCandidate = [
+        [
+          '["a","2030-01-02T09:00:00"]',
+          '2030-01-02T08:00:00.000Z',
+          '2030-01-02T09:00:00.000Z',
+        ],
+        [
+          '["a","2030-01-03T09:00:00"]',
+          '2030-01-03T07:00:00.000Z',
+          '2030-01-03T08:00:00.000Z',
+        ],
+        [
+          '["a","2030-01-07T09:00:00"]',
+          '2030-01-07T07:00:00.000Z',
+          '2030-01-07T09:00:00.000Z',
+        ],
+        [
+          '["b","2030-01-02T09:00:00"]',
+          '2030-01-02T09:00:00.000Z',
+          '2030-01-02T10:00:00.000Z',
+        ],
+      ];
+      expect(
+        (result['candidate'] as Map)['spanDigest'],
+        sha256.convert(utf8.encode(jsonEncode(expectedCandidate))).toString(),
+      );
+      expect(compare({'b': utc, 'a': zoned}), result);
+      final blocked = compare({
+        'a': zoned,
+        'c': AvailabilityOpeningHorizon(
+          start: local(2),
+          geometry: geometry,
+          zoneId: 'Test/Missing',
+        ),
+      });
+      expect(blocked['outcome'], 'blocked');
+      expect(blocked['blockedOpening'], 'c');
+      expect(blocked['current'], {'status': 'missing'});
+      expect(blocked['candidate'], {'status': 'missing'});
+      expect(blocked.containsKey('changedSpans'), isFalse);
+    },
+  );
+
+  test('blocks aggregate opening spans above the rule limit', () {
+    final artifact = _artifact([
+      _zone('Test/Fixed', [_offset(1), _offset(1)]),
+    ]);
+    final opening = AvailabilityOpeningHorizon(
+      start: CivilDateTime(
+        date: CalendarDate(year: 2030, month: 1, day: 2),
+        hour: 9,
+        minute: 0,
+      ),
+      geometry: (endExclusive: null, duration: CalendarDuration(hours: 1)),
+      rule: TimedRecurrenceRule(
+        frequency: TimedRecurrenceFrequency.daily,
+        count: 6000,
+      ),
+    );
+    final result = compareAvailabilityHorizon(
+      currentBytes: artifact,
+      currentToolchain: _manifest(artifact),
+      candidateBytes: artifact,
+      candidateToolchain: _manifest(artifact),
+      openings: {'a': opening, 'b': opening},
+    );
+    expect(result['outcome'], 'blocked');
+    expect(result['blockedOpening'], 'b');
+    expect(result['current'], {'status': 'workLimit'});
+    expect(result['candidate'], {'status': 'workLimit'});
+  });
+
+  test('checks both aggregate limits after reusing a UTC expansion', () {
+    final old = _artifact([
+      _zone('Test/Changed', [_offset(1), _offset(1)]),
+    ]);
+    final next = _artifact([
+      _zone('Test/Changed', [_offset(2), _offset(2)]),
+    ]);
+    final start = CivilDateTime(
+      date: CalendarDate(year: 2030, month: 1, day: 1),
+      hour: 9,
+      minute: 0,
+    );
+    final geometry = (endExclusive: null, duration: CalendarDuration(hours: 1));
+    final result = compareAvailabilityHorizon(
+      currentBytes: old,
+      currentToolchain: _manifest(old),
+      candidateBytes: next,
+      candidateToolchain: _manifest(next, release: '2026f'),
+      openings: {
+        'a': AvailabilityOpeningHorizon(
+          start: start,
+          geometry: geometry,
+          zoneId: 'Test/Changed',
+          rule: TimedRecurrenceRule(
+            frequency: TimedRecurrenceFrequency.daily,
+            until: DateTime.utc(2030, 1, 2, 7, 30),
+          ),
+        ),
+        'b': AvailabilityOpeningHorizon(
+          start: start,
+          geometry: geometry,
+          rule: TimedRecurrenceRule(
+            frequency: TimedRecurrenceFrequency.daily,
+            count: 9999,
+          ),
+        ),
+      },
+    );
+    expect(result['outcome'], 'blocked');
+    expect(result['blockedOpening'], 'b');
+    expect(result['current'], {'status': 'incomplete'});
+    expect(result['candidate'], {'status': 'workLimit'});
+  });
+
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
       _zone('Test/A', [_offset(1), _offset(1)]),
