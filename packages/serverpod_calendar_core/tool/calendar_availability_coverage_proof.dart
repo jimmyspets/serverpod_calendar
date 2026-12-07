@@ -139,6 +139,12 @@ Map<String, Object> _calendarAvailabilityPartition(
     // At most two endpoints per rule or opening plus the window endpoints.
     maxOutputIntervals: 10129,
   );
+  return _coveragePartitionSummary(intervals);
+}
+
+Map<String, Object> _coveragePartitionSummary(
+  List<AvailabilityInterval> intervals,
+) {
   final rows = [
     for (final interval in intervals)
       [

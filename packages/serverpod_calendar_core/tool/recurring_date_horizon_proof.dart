@@ -71,50 +71,62 @@ Map<String, Object> compareDateRecurringHorizon({
     future,
     work,
   );
-  _RecurringSpanProjection project(tz.Location? zone, _ZoneProfile? profile) {
-    if (spans == null) return (status: status, spans: null);
-    if (zone == null || profile == null) {
-      return (status: 'missing', spans: null);
-    }
-    if (profile.offsets.any((step) => step.value == null)) {
-      return (status: 'unknown', spans: null);
-    }
-    try {
-      final result = <String, _RecurringUtcSpan>{};
-      for (final entry in spans.entries) {
-        work.charge();
-        final window = projectDateEventSpan(
-          entry.value,
-          (date) => resolveDateBoundaryForArtifact(date, zone),
-        );
-        result[entry.key.toString()] = (
-          start: window?.start.toIso8601String(),
-          endExclusive: window?.end.toIso8601String(),
-        );
-      }
-      return (status: 'projected', spans: result);
-    } on ZoneCoverageException {
-      return (status: 'unknown', spans: null);
-    } on RecurrenceLimitException {
-      return (status: 'workLimit', spans: null);
-    } on ArgumentError {
-      return (status: 'invalidBounds', spans: null);
-    }
-  }
-
   return _recurringHorizonReport(
     current: (iana: current.iana, sha256: current.digest),
     candidate: (iana: candidate.iana, sha256: candidate.digest),
     zoneId: availabilityZone,
-    before: project(
+    before: _projectRetainedDateSpans(
+      status,
+      spans,
       current.locations[availabilityZone],
       current.zones[availabilityZone],
+      work,
     ),
-    after: project(
+    after: _projectRetainedDateSpans(
+      status,
+      spans,
       candidate.locations[availabilityZone],
       candidate.zones[availabilityZone],
+      work,
     ),
   );
+}
+
+_RecurringSpanProjection _projectRetainedDateSpans(
+  String status,
+  Map<CalendarDate, DateEventSpan>? spans,
+  tz.Location? zone,
+  _ZoneProfile? profile,
+  RecurrenceWorkBudget work,
+) {
+  if (spans == null) return (status: status, spans: null);
+  if (zone == null || profile == null) {
+    return (status: 'missing', spans: null);
+  }
+  if (profile.offsets.any((step) => step.value == null)) {
+    return (status: 'unknown', spans: null);
+  }
+  try {
+    final result = <String, _RecurringUtcSpan>{};
+    for (final entry in spans.entries) {
+      work.charge();
+      final window = projectDateEventSpan(
+        entry.value,
+        (date) => resolveDateBoundaryForArtifact(date, zone),
+      );
+      result[entry.key.toString()] = (
+        start: window?.start.toIso8601String(),
+        endExclusive: window?.end.toIso8601String(),
+      );
+    }
+    return (status: 'projected', spans: result);
+  } on ZoneCoverageException {
+    return (status: 'unknown', spans: null);
+  } on RecurrenceLimitException {
+    return (status: 'workLimit', spans: null);
+  } on ArgumentError {
+    return (status: 'invalidBounds', spans: null);
+  }
 }
 
 (String, Map<CalendarDate, DateEventSpan>?) _retainedDateSpans(

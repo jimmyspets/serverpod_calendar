@@ -146,8 +146,19 @@ share 200,000 units of recurrence work across both artifacts. Each
 artifact has a 5,000 projected opening limit. Missing or unprovable rule
 inputs block the entire partition. The
 `serverpod_calendar_record_timezone_calendar_availability` function
-rechecks the page and stores the result or blocker. Booking and
-authorized free/busy coverage require separate evidence.
+rechecks the page and stores the result or blocker.
+
+The owner-only `serverpod_calendar_read_timezone_calendar_bookings`
+function binds a complete calendar event input to the captured scope,
+calendar, event revisions and artifact pair. Pass the page to
+`--calendar-bookings`. The booking partition covers DATE, UTC and named
+timing, recurrence, overrides and native blocking status. The report
+includes changed event IDs even if overlapping bookings mask a change
+in the partition. One 200,000-unit expansion budget covers both artifacts
+and the entire page. The limits are 256 events and 5,000 occupied intervals
+per artifact. The recorder rechecks the input and stores the result or
+blocker. Composed rule and booking coverage, host conflict decisions and
+authorized free/busy remain separate.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
