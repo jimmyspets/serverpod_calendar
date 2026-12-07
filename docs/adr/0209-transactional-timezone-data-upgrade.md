@@ -179,6 +179,17 @@ codes. Exact retries are idempotent and abort removes the proof.
 Current source and route authorization, unresolved transport and the
 final delivery disposition remain separate.
 
+The [source-reference input reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_source_refs_v1.sql)
+uses the same closed gate to compare the saved publish or share
+command's complete set of source references with the paired calendar
+inventories. It checks each reference's identity, revision and scope.
+The offline `--freebusy-source-refs` check validates the captured
+source values with the old artifact and recomputes their fingerprints
+using the current delivery worker's digest functions. The result binds
+the command and calendar inputs and reports counts or a blocker.
+Recording this evidence, current host authorization and delivery
+disposition remain open.
+
 ## Database activation model under review
 
 | Private record | Proposed fields and keys |

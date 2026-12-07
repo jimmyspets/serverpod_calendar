@@ -289,11 +289,8 @@ extension on CalendarService {
           : 'event:${e.eventId}';
       final reference = map[key];
       final fingerprint = e != null
-          ? _fbDigest([e.content.toJson(), e.timingOverrides?.toJson()])
-          : _fbDigest([
-              a!.content.toJson(),
-              a.timingOverrides?.map((v) => v.toJson()).toList(),
-            ]);
+          ? freeBusyEventSourceDigest(e.content, e.timingOverrides)
+          : freeBusyAvailabilitySourceDigest(a!.content, a.timingOverrides);
       if (reference == null ||
           reference.scopeKey != command.scopeKey ||
           reference.ownerKey != command.ownerKey ||

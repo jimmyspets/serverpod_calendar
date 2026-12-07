@@ -57,20 +57,24 @@ final _uuidPattern = RegExp(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$');
 bool _isUuid(Object? value) =>
     value is String && _uuidPattern.firstMatch(value)?.end == value.length;
 
+void requireCompiledCurrentArtifact(RetainedSourceZoneProof artifacts) {
+  final version = NamedZoneResolver.dataVersion;
+  final compiled = base64Decode(
+    NamedZoneResolver.dataIdentityMaterial.substring(version.length + 1),
+  );
+  if (!version.startsWith('iana-${artifacts.currentIana}/') ||
+      artifacts.currentDigest != sha256.convert(compiled).toString()) {
+    throw const FormatException(
+      'Current artifact must match the proof tool build.',
+    );
+  }
+}
+
 /// Private maintenance evaluation of a captured event or availability data row.
 /// The caller supplies authoritative rows from the frozen old database.
 final class RetainedImportSourceProof {
   RetainedImportSourceProof(this._artifacts) {
-    final version = NamedZoneResolver.dataVersion;
-    final compiled = base64Decode(
-      NamedZoneResolver.dataIdentityMaterial.substring(version.length + 1),
-    );
-    if (!version.startsWith('iana-${_artifacts.currentIana}/') ||
-        _artifacts.currentDigest != sha256.convert(compiled).toString()) {
-      throw const FormatException(
-        'Current artifact must match the proof tool build.',
-      );
-    }
+    requireCompiledCurrentArtifact(_artifacts);
   }
 
   final RetainedSourceZoneProof _artifacts;

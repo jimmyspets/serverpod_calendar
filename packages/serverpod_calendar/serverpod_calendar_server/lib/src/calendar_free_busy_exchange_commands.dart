@@ -577,11 +577,11 @@ extension CalendarFreeBusyExchangeCommands on CalendarService {
             availabilityId: a?.availabilityId,
             revision: e?.revision ?? a!.revision,
             contentDigest: e != null
-                ? _fbDigest([e.content.toJson(), e.timingOverrides?.toJson()])
-                : _fbDigest([
-                    a!.content.toJson(),
-                    a.timingOverrides?.map((v) => v.toJson()).toList(),
-                  ]),
+                ? freeBusyEventSourceDigest(e.content, e.timingOverrides)
+                : freeBusyAvailabilitySourceDigest(
+                    a!.content,
+                    a.timingOverrides,
+                  ),
           ),
           transaction: tx,
         );
