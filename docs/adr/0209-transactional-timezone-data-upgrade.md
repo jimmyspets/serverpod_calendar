@@ -293,8 +293,17 @@ their spans in the proof. The separate opening coverage summary suppresses
 cancelled originals, clips surviving spans to the projected envelope and
 merges overlapping or adjacent openings using the runtime composer. The
 recorder binds the interval count and digest for each artifact to the same
-input. Calendar-wide rule precedence, fallback and booking coverage remain
-open.
+input. The same reader can bind a complete calendar availability input to the
+captured scope, active calendar revision and all live rule revisions. It
+includes fallback, priority and closed-time kind. Missing inventory or
+rule data blocks the whole calendar. The offline `--calendar-availability`
+command compares the composed partition using the runtime rule priority,
+equal-priority union, closed-time precedence and fallback. Both artifacts
+share the proof budget. The
+[owner-only calendar availability recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_calendar_availability_v1.sql)
+rereads the input under the gate, stores the bounded partition summary or
+blocker, and supports exact retries and abort cleanup. Booking coverage
+and host review of changed or unresolved cases remain open.
 
 The [paired-artifact recurring membership comparison](../timezone-data.md)
 checks explicit original wall identities against one zoned rule and its
