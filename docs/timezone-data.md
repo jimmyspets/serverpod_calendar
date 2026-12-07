@@ -192,6 +192,14 @@ only revisions, digests, the validated profile and a bounded outcome.
 blocked and equivalent results by family after source inventory
 completion. The proof and recorder leave the live baseline in place.
 
+The owner-only `serverpod_calendar_read_timezone_delivery_inventory`
+function reads bounded worker-state pages for a captured scope. The
+family and cursor must match the captured scope and active preparation.
+Returned observations include state, attempt count, lease presence and
+proof classification. A past lease expiry never by itself establishes
+that a delivery can be retried. The read-only page is preparation input
+for the subsequent disposition and reconciliation workflows.
+
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
 It applies the runtime recurrence rule to each artifact with a shared

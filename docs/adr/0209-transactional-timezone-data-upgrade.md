@@ -137,6 +137,16 @@ wire payloads subject to existing retention and deletion policies.
 Previously accepted external delivery and downloaded files cannot be
 recalled by changing the active timezone data.
 
+The [owner-only delivery inventory reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_delivery_inventory_v1.sql)
+reads at most 64 scheduling, free/busy or alarm rows from one captured
+scope and delivery family. It records no mutations. The page carries
+bounded state and lease facts without routing data, lease tokens, wire
+payloads or provider receipts. Expired claims, uncertain submissions,
+and otherwise pending work with prior attempts require reconciliation.
+Terminal states and current alarms stay in place. These pages support
+review of the pending work. Durable scan completion, disposition
+evidence and staged reconciliation remain open.
+
 ## Database activation model under review
 
 | Private record | Proposed fields and keys |
