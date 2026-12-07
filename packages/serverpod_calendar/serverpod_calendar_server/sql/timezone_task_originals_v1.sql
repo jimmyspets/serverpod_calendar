@@ -5,7 +5,8 @@ CREATE FUNCTION public.serverpod_calendar_read_timezone_task_originals(
     requested_upgrade uuid,
     admitted_generation bigint,
     requested_scope bigint,
-    after_task uuid DEFAULT NULL
+    after_task uuid DEFAULT NULL,
+    full_horizon boolean DEFAULT false
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -25,6 +26,7 @@ DECLARE
     next_after uuid;
 BEGIN
     IF requested_upgrade IS NULL OR requested_scope IS NULL OR requested_scope <= 0
+        OR full_horizon IS NULL
     THEN
         RAISE EXCEPTION 'Invalid timezone recurring task proof page parameters';
     END IF;
@@ -59,7 +61,8 @@ BEGIN
         WHERE upgrade_id = requested_upgrade AND scope_id = requested_scope
             AND source_id = after_task
             AND family = 'task'
-            AND required_proofs @> ARRAY['zonedTaskTiming', 'taskRecurrenceOrHistory']::text[]
+            AND 'taskRecurrenceOrHistory' = ANY(required_proofs)
+            AND (CASE WHEN full_horizon THEN 'dateTaskTiming' ELSE 'zonedTaskTiming' END) = ANY(required_proofs)
     ) THEN
         RAISE EXCEPTION 'Timezone recurring task proof cursor does not belong to this inventory';
     END IF;
@@ -68,7 +71,8 @@ BEGIN
         SELECT source_id, source_revision FROM public.serverpod_calendar_timezone_source_work
         WHERE upgrade_id = requested_upgrade AND scope_id = requested_scope
             AND family = 'task'
-            AND required_proofs @> ARRAY['zonedTaskTiming', 'taskRecurrenceOrHistory']::text[]
+            AND 'taskRecurrenceOrHistory' = ANY(required_proofs)
+            AND (CASE WHEN full_horizon THEN 'dateTaskTiming' ELSE 'zonedTaskTiming' END) = ANY(required_proofs)
             AND (after_task IS NULL OR source_id > after_task)
         ORDER BY source_id LIMIT 2
     LOOP
@@ -85,7 +89,7 @@ BEGIN
         WHERE task.id = work.source_id AND task.revision = work.source_revision
             AND task."deletedAt" IS NULL AND calendar."deletedAt" IS NULL
             AND calendar."scopeKey" = scope_key
-            AND data.content::jsonb #>> '{timing,kind}' = 'zoned';
+            AND data.content::jsonb #>> '{timing,kind}' = (CASE WHEN full_horizon THEN 'date' ELSE 'zoned' END);
         IF NOT FOUND THEN
             RAISE EXCEPTION 'Timezone recurring task proof task or parent changed or could not be read';
         END IF;
@@ -93,15 +97,16 @@ BEGIN
         -- Charge raw occurrence and history records before deduplicating
         -- identities. The history index starts with task ID and revision.
         WITH dependencies AS (
-            SELECT 'occurrence' AS family, id, "originalKey" AS key, "originalStart"::jsonb AS original
+            SELECT 'occurrence' AS family, id, "originalKey" AS key, "originalStart"::jsonb AS original,
+                "replacementTiming"::jsonb AS replacement, "futureTiming"::jsonb AS future
             FROM (
-                SELECT id, "originalKey", "originalStart"
+                SELECT id, "originalKey", "originalStart", "replacementTiming", "futureTiming"
                 FROM public.serverpod_calendar_task_occurrence
                 WHERE "taskId" = work.source_id
                 ORDER BY "originalKey" LIMIT 257
             ) AS occurrences
             UNION ALL
-            SELECT 'history', revision, "originalKey", "originalStart"::jsonb
+            SELECT 'history', revision, "originalKey", "originalStart"::jsonb, NULL, NULL
             FROM (
                 SELECT revision, "originalKey", "originalStart"
                 FROM public.serverpod_calendar_task_history
@@ -109,12 +114,14 @@ BEGIN
                 ORDER BY revision LIMIT 257
             ) AS history
             UNION ALL
-            SELECT 'cutoff', 0, NULL, cutoff WHERE cutoff IS NOT NULL AND cutoff <> 'null'::jsonb
+            SELECT 'cutoff', 0, NULL, cutoff, NULL, NULL WHERE cutoff IS NOT NULL AND cutoff <> 'null'::jsonb
         )
         SELECT count(*) > 256,
             coalesce(jsonb_agg(jsonb_build_object(
                 'family', family, 'reference', id, 'key', key, 'original', original
-            ) ORDER BY family, id), '[]'::jsonb)
+            ) || CASE WHEN full_horizon THEN jsonb_build_object(
+                'replacementTiming', replacement, 'futureTiming', future
+            ) ELSE '{}'::jsonb END ORDER BY family, id), '[]'::jsonb)
         INTO too_many, anchors
         FROM (SELECT * FROM dependencies ORDER BY family, id LIMIT 257) AS bounded;
 
@@ -124,7 +131,8 @@ BEGIN
             'recurrence', content->'recurrence',
             'periodStarts', '[]'::jsonb,
             'dependencies', anchors
-        ) END;
+        ) || CASE WHEN full_horizon THEN jsonb_build_object('masterTiming', content->'timing')
+            ELSE '{}'::jsonb END END;
         IF octet_length(proof_input::text) > 98304 THEN
             RAISE EXCEPTION 'Timezone recurring task proof exceeds the bounded input size';
         END IF;
@@ -146,12 +154,13 @@ BEGIN
                                       'sha256', activation."candidateArtifactDigest"),
         'profile', activation."activeCalculationProfile",
         'items', items, 'afterTask', after_task, 'nextAfter', next_after
-    );
+    ) || CASE WHEN full_horizon THEN jsonb_build_object('proofKind', 'recurringDateTaskHorizon')
+        ELSE '{}'::jsonb END;
 END;
 $read$;
 
 REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_task_originals(
-    uuid, bigint, bigint, uuid
+    uuid, bigint, bigint, uuid, boolean
 ) FROM PUBLIC;
 
 COMMIT;
