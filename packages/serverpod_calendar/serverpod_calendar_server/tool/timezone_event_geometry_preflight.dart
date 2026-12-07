@@ -15,6 +15,11 @@ import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
     show
         AvailabilityOpeningHorizon,
         AvailabilityRuleHorizon,
+        BookingHorizon,
+        BookingHorizonStatus,
+        DateBookingHorizon,
+        TimedBookingHorizon,
+        compareCalendarBookingCoverageFiles,
         compareCalendarAvailabilityCoverageFiles,
         compareAvailabilityHorizonFiles,
         compareDateRecurringHorizonFiles,
@@ -31,6 +36,7 @@ import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
 part 'timezone_availability_geometry_preflight.dart';
 part 'timezone_availability_horizon_preflight.dart';
 part 'timezone_calendar_availability_preflight.dart';
+part 'timezone_calendar_booking_preflight.dart';
 part 'timezone_date_event_horizon_preflight.dart';
 part 'timezone_date_task_horizon_preflight.dart';
 part 'timezone_event_originals_preflight.dart';
@@ -47,6 +53,7 @@ final _digest = RegExp(r'^[0-9a-f]{64}$');
 
 void main(List<String> args) {
   final calendarAvailability = args.firstOrNull == '--calendar-availability';
+  final calendarBooking = args.firstOrNull == '--calendar-bookings';
   final tasks = args.firstOrNull == '--tasks';
   final availabilityHorizon = args.firstOrNull == '--availability-horizon';
   final availability =
@@ -57,6 +64,7 @@ void main(List<String> args) {
   final eventOriginals = args.firstOrNull == '--event-originals';
   final taskOriginals = args.firstOrNull == '--task-originals';
   if (calendarAvailability ||
+      calendarBooking ||
       tasks ||
       availability ||
       eventOriginals ||
@@ -67,7 +75,7 @@ void main(List<String> args) {
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
@@ -75,7 +83,11 @@ void main(List<String> args) {
   }
   try {
     final pageLimit =
-        calendarAvailability || eventOriginals || taskOriginals || eventSpans
+        calendarAvailability ||
+            calendarBooking ||
+            eventOriginals ||
+            taskOriginals ||
+            eventSpans
         ? 256 * 1024
         : _pageBytes;
     final file = File(args[4]).openSync();
@@ -92,6 +104,8 @@ void main(List<String> args) {
     final paths = args.take(4).toList();
     final result = calendarAvailability
         ? _proveCalendarAvailability(page, paths)
+        : calendarBooking
+        ? _proveCalendarBooking(page, paths)
         : eventOriginals || taskOriginals || eventSpans
         ? _proveOriginalsPage(
             page,
