@@ -284,9 +284,13 @@ and both artifacts, and an incomplete opening blocks the rule. The
 rereads the input under the gate, verifies the envelope and span summary,
 and stores the result or blocker. Updates to the proof input invalidate
 the old report, exact retries are idempotent and bounded abort removes
-horizon evidence before its source work. Retained opening overrides and
-availability contribution after envelope clipping and rule precedence
-remain open.
+horizon evidence before its source work. The reader also pins retained
+single and future timing changes and individual cancellation anchors to
+their opening UIDs. It exposes timing and cancellation fields and withholds
+dependent content. The comparator verifies membership under both artifacts
+and uses the stored replacement precedence. Cancelled originals retain
+their spans in the proof. Availability contribution after cancellation,
+envelope clipping and rule precedence remains open.
 
 The [paired-artifact recurring membership comparison](../timezone-data.md)
 checks explicit original wall identities against one zoned rule and its

@@ -1198,6 +1198,39 @@ void main() {
     expect(result['candidate'], {'status': 'workLimit'});
   });
 
+  test('an excluded cancelled opening original blocks the whole proof', () {
+    final artifact = _artifact([
+      _zone('Test/Fixed', [_offset(1), _offset(1)]),
+    ]);
+    CivilDateTime local(int day) => CivilDateTime(
+      date: CalendarDate(year: 2030, month: 1, day: day),
+      hour: 9,
+      minute: 0,
+    );
+    final result = compareAvailabilityHorizon(
+      currentBytes: artifact,
+      currentToolchain: _manifest(artifact),
+      candidateBytes: artifact,
+      candidateToolchain: _manifest(artifact),
+      openings: {
+        'opening': AvailabilityOpeningHorizon(
+          start: local(1),
+          geometry: (endExclusive: null, duration: CalendarDuration(hours: 1)),
+          rule: TimedRecurrenceRule(
+            frequency: TimedRecurrenceFrequency.daily,
+            count: 3,
+          ),
+          exclusions: [local(2)],
+          cancelledOriginals: {local(2)},
+        ),
+      },
+    );
+    expect(result['outcome'], 'blocked');
+    expect(result['blockedOpening'], 'opening');
+    expect(result['current'], {'status': 'originalMissing'});
+    expect(result['candidate'], {'status': 'originalMissing'});
+  });
+
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
       _zone('Test/A', [_offset(1), _offset(1)]),

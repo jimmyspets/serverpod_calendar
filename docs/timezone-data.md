@@ -125,7 +125,10 @@ Each digest binds opening UIDs to original civil identities and projected
 spans. All openings and both artifacts share a 200,000-unit work cap and
 each artifact has a 10,000-span aggregate bound. Missing coverage or
 exhausted work yields a blocker without partial span counts or digests.
-Pages with retained opening overrides are blocked. The separate
+Retained single and future timing changes and individual cancellations
+require their original identities to survive under both artifacts.
+The report includes retained spans for cancelled originals. Unsupported
+override state blocks the rule. The separate
 `serverpod_calendar_record_timezone_availability_horizon` function records
 the horizon report after rebinding it to the current page under the gate.
 Horizon evidence describes geometry before envelope clipping and rule
