@@ -198,6 +198,64 @@ def verify(database):
     date_task_read = f"SELECT {READ_TASK_ORIGINALS}('{upgrade}', 1, 10, NULL, true);"
     history_read = f"SELECT {READ_TASK_ORIGINALS}('{upgrade}', 1, 10);"
     sql(database, page("task"), expected_error="requires a completed event inventory")
+    delivery_inventory = "public.serverpod_calendar_read_timezone_delivery_inventory"
+
+    def delivery_page(family, after="NULL", size=64, generation=1):
+        return f"SELECT {delivery_inventory}('{upgrade}', {generation}, 10, '{family}', {after}, {size});"
+
+    sql(database, delivery_page("freeBusy", generation=2), expected_error="matching closed activation gate")
+    sql(database, delivery_page("freeBusy", size=65), expected_error="Invalid timezone delivery inventory parameters")
+    delivery_prefix = "60000000-0000-4000-8000-00000000000"
+    commands = "serverpod_calendar_fb_command"
+    deliveries = "serverpod_calendar_fb_delivery"
+    sql(database, f'''
+        INSERT INTO public.{commands} (id, "scopeKey", "ownerKey", "commandId", "criteriaDigest",
+            method, action, stamp, payload, "payloadDigest", "byteCount", generation, receipt, "createdAt", "expiresAt")
+        SELECT ('61000000-0000-4000-8000-00000000000' || n)::uuid, scope,
+            'Synthetic private owner', gen_random_uuid(), repeat('a',64), 'request', 'share',
+            now(), 'Synthetic private wire', repeat('b',64), 1, 1, 'Synthetic private receipt', now(), now()
+        FROM (VALUES (1, 'synthetic-source-inventory'), (2, 'synthetic-other')) AS inputs(n, scope);
+        INSERT INTO public.{deliveries} (id, "scopeKey", "ownerKey", "commandId",
+            "recipientAddress", "routeRef", generation, state, "attemptCount", "nextAttemptAt",
+            "leaseUntil", "createdAt", "expiresAt", "terminalAt", "providerReceipt")
+        SELECT ('{delivery_prefix}' || n)::uuid, scope, 'Synthetic private owner',
+            ('61000000-0000-4000-8000-00000000000' || command)::uuid,
+            'hidden@example.invalid', 'Synthetic private route', 1, state, attempts, now(),
+            CASE WHEN n = 2 THEN now() - interval '1 minute' END, now(), now(),
+            CASE WHEN n IN (3, 5) THEN now() END, CASE WHEN n = 3 THEN 'Synthetic receipt' END
+        FROM (VALUES
+            (1, 'synthetic-source-inventory', 1, 'queued', 0),
+            (2, 'synthetic-source-inventory', 1, 'submitting', 1),
+            (3, 'synthetic-source-inventory', 1, 'accepted', 1),
+            (4, 'synthetic-source-inventory', 1, 'unknown-private-state', 0),
+            (5, 'synthetic-source-inventory', 1, 'uncertain', 1),
+            (6, 'synthetic-source-inventory', 1, 'queued', 1),
+            (7, 'synthetic-other', 2, 'queued', 0)
+        ) AS inputs(n, scope, command, state, attempts);
+    ''')
+    page_json = sql(database, delivery_page("freeBusy", size=2))
+    first = json.loads(page_json)
+    assert first["nextAfter"] == delivery_prefix + "2"
+    assert first["scopeRevision"] == 9 and first["afterDelivery"] is None
+    assert [row["classification"] for row in first["items"]] == [
+        "pendingRequiresProof", "claimRequiresReview",
+    ]
+    assert [row["hasClaim"] for row in first["items"]] == [False, True]
+    assert all(len(row["inputDigest"]) == 64 for row in first["items"])
+    assert "private" not in page_json.lower() and "hidden@example.invalid" not in page_json
+    assert json.loads(sql(database, delivery_page("freeBusy", size=2))) == first
+    rest = json.loads(sql(database, delivery_page("freeBusy", f"'{first['nextAfter']}'")))
+    assert rest["nextAfter"] is None and len(rest["items"]) == 4
+    assert [row["classification"] for row in rest["items"]] == [
+        "terminal", "unknownState", "claimRequiresReview", "claimRequiresReview",
+    ]
+    assert rest["items"][0]["hasReceipt"] is True and rest["items"][1]["state"] is None
+    sql(database, delivery_page("alarmFiring", f"'{first['nextAfter']}'"),
+        expected_error="does not belong to this family and scope")
+    sql(database, delivery_page("freeBusy", f"'{delivery_prefix}7'"),
+        expected_error="does not belong to this family and scope")
+    assert json.loads(sql(database, delivery_page("alarmFiring")))["items"] == []
+
     sql(database, f"SELECT * FROM {CALENDARS}('{upgrade}', 1, 10, $proof${report}$proof$);")
     assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10);") == "1|f"
     assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10);") == "1|t"
@@ -867,6 +925,7 @@ def verify(database):
     sql(database, page("task"), expected_error="scope revision changed")
     sql(database, task_inputs("zoned"), expected_error="scope revision changed")
     sql(database, rule_inputs(), expected_error="scope revision changed")
+    sql(database, delivery_page("freeBusy"), expected_error="scope revision changed")
     sql(database, retained_status, expected_error="scope revision changed")
     abort = f"SELECT * FROM {ABORT}('{upgrade}', 1, 1, 2);"
     assert sql(database, abort) == "2|f|1"
@@ -887,6 +946,7 @@ def verify(database):
     assert sql(database, f"SELECT count(*) FROM {AVAILABILITY_HORIZON};") == "0"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {CURSORS};") == "0"
+    assert sql(database, f"SELECT count(*) FROM public.{deliveries};") == "7"
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_task;") == "9"
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_availability;") == "4"
 
@@ -909,6 +969,7 @@ def main():
                 "timezone_availability_horizon_v1.sql", "timezone_calendar_availability_v1.sql",
                 "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
+                "timezone_delivery_inventory_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
