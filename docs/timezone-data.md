@@ -133,10 +133,21 @@ override state blocks the rule. The separate
 the horizon report after rebinding it to the current page under the gate.
 The separate `openingCoverage` summary compares the union of surviving
 openings after clipping to the projected validity envelope. Its count and
-digest describe one rule. Calendar-wide precedence, fallback and booking
-effects require additional evidence. Use fresh horizon input pages with
-the coverage preflight and recorder because the input digest includes
-the proof kind.
+digest describe one rule. Use fresh horizon input pages with the
+coverage preflight and recorder because the input digest includes the
+proof kind.
+
+For calendar-wide availability, pass the active calendar UUID as the
+sixth argument, with a null rule cursor and the fifth argument set to
+`true`. Pass the bound page to `--calendar-availability`. The command
+compares the complete background partition using all captured definitions
+and the stored fallback. At most 64 rules and 64 configured openings
+share 200,000 units of recurrence work across both artifacts. Each
+artifact has a 5,000 projected opening limit. Missing or unprovable rule
+inputs block the entire partition. The
+`serverpod_calendar_record_timezone_calendar_availability` function
+rechecks the page and stores the result or blocker. Booking and
+authorized free/busy coverage require separate evidence.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.

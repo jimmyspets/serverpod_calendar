@@ -21,6 +21,8 @@ READ = "public.serverpod_calendar_read_timezone_task_inputs"
 RECORD_RULE = "public.serverpod_calendar_record_timezone_availability_results"
 AVAILABILITY_HORIZON = "public.serverpod_calendar_timezone_availability_horizon"
 RECORD_AVAILABILITY_HORIZON = "public.serverpod_calendar_record_timezone_availability_horizon"
+CALENDAR_AVAILABILITY = "public.serverpod_calendar_timezone_calendar_availability"
+RECORD_CALENDAR_AVAILABILITY = "public.serverpod_calendar_record_timezone_calendar_availability"
 GEOMETRY = "public.serverpod_calendar_timezone_availability_geometry"
 TASK_HORIZON = "public.serverpod_calendar_timezone_recurring_task_horizon"
 RECORD_TASK_HORIZON = "public.serverpod_calendar_record_timezone_recurring_task_horizon"
@@ -240,6 +242,75 @@ def verify(database):
     assert many_rule["ruleRevision"] == 4
     many_openings = json.loads(many_rule["geometryJson"])["openings"]
     assert len(many_openings) == 128 and all(not item["hasRecurrence"] for item in many_openings)
+    calendar_read = f"SELECT {READ_RULE}('{upgrade}', 1, 10, NULL, true, '{calendar}');"
+    missing_page = json.loads(sql(database, calendar_read))
+    missing_input = json.loads(missing_page["calendarInputJson"])
+    assert missing_input["rules"] == [] and missing_input["inputBlocker"] == "unavailableRule"
+    missing_report = proof_cli(missing_page, mode="--calendar-availability")
+    assert missing_report.returncode == 0, missing_report.stderr
+    assert json.loads(missing_report.stdout)["reason"] == "unavailableRule"
+    sql(database, f"SELECT {READ_RULE}('{upgrade}', 1, 10, NULL, true, '{other}');",
+        expected_error="calendar cannot be read in this scope")
+
+    # Temporarily give the calendar exactly two readable definitions.
+    calendar_rule = {
+        "priority": 1, "closedKind": "busy", "summary": "Private rule text",
+        "validFrom": {"kind": "utc", "start": {"year": 2030, "month": 1, "day": 3}},
+        "validUntil": {"kind": "utc", "start": {"year": 2030, "month": 1, "day": 4}},
+        "openings": [],
+    }
+    two_rules = f'''
+        UPDATE public.serverpod_calendar_availability SET "deletedAt" = now()
+        WHERE id = '30000000-0000-4000-8000-000000000002';
+        UPDATE public.serverpod_calendar_availability_data
+        SET content = $calendar_rule${json.dumps(calendar_rule)}$calendar_rule$::json,
+            "timingOverrides" = NULL
+        WHERE "availabilityId" = '{rule_id}';
+        UPDATE public.serverpod_calendar_availability_data
+        SET content = jsonb_set(content::jsonb, '{{openings}}',
+            jsonb_build_array(content::jsonb->'openings'->0))::json
+        WHERE "availabilityId" = '{many_rule["ruleId"]}';
+    '''
+    calendar_page = json.loads(sql(database, f'''
+        BEGIN;
+        {two_rules}
+        {calendar_read}
+        ROLLBACK;
+    ''').splitlines()[-2])
+    coverage_input = json.loads(calendar_page["calendarInputJson"])
+    assert coverage_input["calendarId"] == calendar and len(coverage_input["rules"]) == 2
+    assert coverage_input["rules"][0]["priority"] == 1
+    assert "Private rule text" not in calendar_page["calendarInputJson"]
+    coverage_report = proof_cli(calendar_page, mode="--calendar-availability")
+    assert coverage_report.returncode == 0, coverage_report.stderr
+    coverage = json.loads(coverage_report.stdout)
+    assert coverage["outcome"] == "unchanged"
+    assert coverage["partition"]["current"] == coverage["partition"]["candidate"]
+    assert coverage["partition"]["current"]["intervals"] == 3
+    assert coverage["inputDigest"] == calendar_page["inputDigest"]
+    def submit_calendar(report):
+        return f"""SELECT * FROM {RECORD_CALENDAR_AVAILABILITY}(
+            '{upgrade}', 1, 10, '{calendar}', $coverage${json.dumps(report)}$coverage$);"""
+
+    calendar_stmt = submit_calendar(coverage)
+    positive = sql(database, f"BEGIN; {two_rules} {calendar_stmt} {calendar_stmt} ROLLBACK;")
+    assert positive.splitlines()[-3:-1] == ["1", "0"]
+    bad_outcome = deepcopy(coverage)
+    bad_outcome["outcome"] = "changed"
+    sql(database, f"BEGIN; {two_rules} {submit_calendar(bad_outcome)} ROLLBACK;",
+        expected_error="Inconsistent calendar availability outcome")
+    sql(database, calendar_stmt, expected_error="does not match the current page")
+    missing_stmt = submit_calendar(json.loads(missing_report.stdout))
+    lose_session(database, missing_stmt, committed=False, function_name=RECORD_CALENDAR_AVAILABILITY)
+    assert sql(database, f"SELECT count(*) FROM {CALENDAR_AVAILABILITY};") == "0"
+    lose_session(database, missing_stmt, committed=True, function_name=RECORD_CALENDAR_AVAILABILITY)
+    assert sql(database, missing_stmt) == "0"
+
+    tampered_page = deepcopy(calendar_page)
+    tampered_page["inputDigest"] = "0" * 64
+    tampered_report = proof_cli(tampered_page, mode="--calendar-availability")
+    assert tampered_report.returncode != 0 and "digest does not match" in tampered_report.stderr
+
     def submit_availability(report):
         cursor = "NULL" if report["afterRule"] is None else f"'{report['afterRule']}'"
         return f"""SELECT * FROM {RECORD_RULE}('{upgrade}', 1, 10,
@@ -642,11 +713,13 @@ def verify(database):
     sql(database, task_inputs("zoned"), expected_error="matching closed activation gate")
     for _ in range(10):
         assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "2|t|2"
+    assert sql(database, abort) == "2|f|1"
+    assert sql(database, abort) == "1|t|2"
     assert sql(database, f"SELECT count(*) FROM {TIMING};") == "0"
     assert sql(database, f"SELECT count(*) FROM {TASK_MEMBERSHIP};") == "0"
     assert sql(database, f"SELECT count(*) FROM {TASK_HORIZON};") == "0"
     assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {CALENDAR_AVAILABILITY};") == "0"
     assert sql(database, f"SELECT count(*) FROM {AVAILABILITY_HORIZON};") == "0"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {CURSORS};") == "0"
@@ -669,7 +742,7 @@ def main():
                 "timezone_event_date_results_v1.sql", "timezone_event_originals_v1.sql",
                 "timezone_event_original_results_v1.sql", "timezone_task_original_results_v1.sql",
                 "timezone_recurring_event_horizon_v1.sql", "timezone_recurring_task_horizon_v1.sql",
-                "timezone_availability_horizon_v1.sql",
+                "timezone_availability_horizon_v1.sql", "timezone_calendar_availability_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
