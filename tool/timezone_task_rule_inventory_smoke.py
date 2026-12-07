@@ -1,5 +1,6 @@
 """Verify task and availability timezone inventories in an isolated database."""
 
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -198,6 +199,14 @@ def verify(database):
     date_task_read = f"SELECT {READ_TASK_ORIGINALS}('{upgrade}', 1, 10, NULL, true);"
     history_read = f"SELECT {READ_TASK_ORIGINALS}('{upgrade}', 1, 10);"
     sql(database, page("task"), expected_error="requires a completed event inventory")
+    delivery_checkpoint = "public.serverpod_calendar_capture_timezone_delivery_inventory"
+    checkpoint_table = "public.serverpod_calendar_timezone_delivery_checkpoint"
+    delivery_work = "public.serverpod_calendar_timezone_delivery_work"
+
+    def capture_delivery(family, revision=0, size=2):
+        return f"SELECT * FROM {delivery_checkpoint}('{upgrade}', 1, 10, '{family}', {revision}, {size});"
+
+    sql(database, capture_delivery("freeBusy"), expected_error="requires completed source inventories")
     delivery_inventory = "public.serverpod_calendar_read_timezone_delivery_inventory"
 
     def delivery_page(family, after="NULL", size=64, generation=1):
@@ -523,6 +532,32 @@ def verify(database):
     assert sql(database, retained_status) == "availability|1|0|1|0\nevent|0|0|0|0\ntask|1|0|0|1"
     different_reason = {**blocked_report, "reason": "baselineLimit"}
     sql(database, submit_retained(different_reason), expected_error="conflicts with its recorded result")
+
+    sql(database, f"BEGIN; UPDATE {INVENTORY} SET calendar_scanned = 65535 WHERE scope_id = 20;"
+        f" {capture_delivery('freeBusy')} ROLLBACK;", expected_error="exceeded the shared row limit")
+    assert sql(database, f"SELECT count(*) FROM {checkpoint_table};") == "0"
+    initial_delivery_page = capture_delivery("freeBusy")
+    lose_session(database, initial_delivery_page, committed=False, function_name=delivery_checkpoint)
+    assert sql(database, f"SELECT count(*) FROM {delivery_work};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {checkpoint_table};") == "0"
+    lose_session(database, initial_delivery_page, committed=True, function_name=delivery_checkpoint)
+    assert sql(database, initial_delivery_page) == "1|2|2|f"
+    sql(database, capture_delivery("freeBusy", size=3), expected_error="retry changed the page size")
+    next_delivery_page = capture_delivery("freeBusy", revision=1)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: sql(database, next_delivery_page), range(2)))
+    assert results == ["2|4|3|f", "2|4|3|f"]
+    sql(database, initial_delivery_page, expected_error="checkpoint revision does not match")
+    assert sql(database, capture_delivery("freeBusy", revision=2)) == "3|6|5|t"
+    assert sql(database, capture_delivery("freeBusy", revision=3)) == "3|6|5|t"
+    assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
+    assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
+    assert sql(database, f"SELECT classification FROM {delivery_work} ORDER BY delivery_id;") == (
+        "pendingRequiresProof\nclaimRequiresReview\nunknownState\nclaimRequiresReview\nclaimRequiresReview"
+    )
+    assert sql(database, f"SELECT encode(input_digest, 'hex') FROM {delivery_work} ORDER BY delivery_id LIMIT 1;") == (
+        first["items"][0]["inputDigest"]
+    )
 
     tampered_page = deepcopy(calendar_page)
     tampered_page["inputDigest"] = "0" * 64
@@ -926,16 +961,17 @@ def verify(database):
     sql(database, task_inputs("zoned"), expected_error="scope revision changed")
     sql(database, rule_inputs(), expected_error="scope revision changed")
     sql(database, delivery_page("freeBusy"), expected_error="scope revision changed")
+    sql(database, capture_delivery("freeBusy", revision=2), expected_error="scope revision changed")
     sql(database, retained_status, expected_error="scope revision changed")
     abort = f"SELECT * FROM {ABORT}('{upgrade}', 1, 1, 2);"
     assert sql(database, abort) == "2|f|1"
     sql(database, page("availability"), expected_error="matching closed activation gate")
     sql(database, task_inputs("zoned"), expected_error="matching closed activation gate")
-    for _ in range(10):
+    for _ in range(15):
         assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "1|t|2"
+    assert sql(database, abort) == "2|t|2"
+    assert sql(database, f"SELECT count(*) FROM {checkpoint_table};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {delivery_work};") == "0"
     assert sql(database, f"SELECT count(*) FROM {RETAINED_EVIDENCE};") == "0"
     assert sql(database, f"SELECT count(*) FROM {COMBINED_COVERAGE};") == "0"
     assert sql(database, f"SELECT count(*) FROM {TIMING};") == "0"
@@ -969,7 +1005,7 @@ def main():
                 "timezone_availability_horizon_v1.sql", "timezone_calendar_availability_v1.sql",
                 "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
-                "timezone_delivery_inventory_v1.sql",
+                "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
