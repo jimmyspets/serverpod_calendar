@@ -201,24 +201,48 @@ Map<String, Object> compareCalendarBookingCoverage({
 }) {
   final current = _artifact(currentBytes, currentToolchain, 'Current');
   final candidate = _artifact(candidateBytes, candidateToolchain, 'Candidate');
-  final identities = {
-    'currentArtifact': {'iana': current.iana, 'sha256': current.digest},
-    'candidateArtifact': {'iana': candidate.iana, 'sha256': candidate.digest},
-    'profile': 2,
-  };
-
-  Map<String, Object> blocked(String reason, {String? event}) => {
+  final identities = _calendarCoverageArtifactIdentity(current, candidate);
+  final projected = _projectCalendarBookings(
+    current,
+    candidate,
+    RecurrenceWorkBudget(maxWork: 200000),
+    events,
+  );
+  if (projected.failure case final failure?) return {...identities, ...failure};
+  return {
     ...identities,
-    'outcome': 'blocked',
-    'reason': reason,
-    'blockedEvent': ?event,
+    ..._compareCoveragePartitions(
+      _partitionCalendarCoverage(projected.before),
+      _partitionCalendarCoverage(projected.after),
+    ),
+    'changedBookingEvents': projected.changed,
   };
+}
+
+typedef _CoverageBookings = ({
+  List<AvailabilityInterval> before,
+  List<AvailabilityInterval> after,
+  List<String> changed,
+  Map<String, Object>? failure,
+});
+
+_CoverageBookings _projectCalendarBookings(
+  _ReviewedArtifact current,
+  _ReviewedArtifact candidate,
+  RecurrenceWorkBudget work,
+  Map<String, BookingHorizon> events,
+) {
+  _CoverageBookings blocked(String reason, {String? event}) => (
+    before: const [],
+    after: const [],
+    changed: const [],
+    failure: {'outcome': 'blocked', 'reason': reason, 'blockedEvent': ?event},
+  );
 
   if (events.length > 256 ||
       events.keys.any((id) => id.isEmpty || id.length > 128)) {
     return blocked('sourceLimit');
   }
-  final work = RecurrenceWorkBudget(maxWork: 200000);
   final before = <AvailabilityInterval>[];
   final after = <AvailabilityInterval>[];
   final changed = <String>[];
@@ -284,26 +308,5 @@ Map<String, Object> compareCalendarBookingCoverage({
     }
   }
 
-  Map<String, Object> summary(List<AvailabilityInterval> bookings) =>
-      _coveragePartitionSummary(
-        partitionFreeBusy(
-          window: window,
-          bookings: bookings,
-          fallbackUnavailable: false,
-          maxInputIntervals: 5000,
-          maxOutputIntervals: 10001,
-        ),
-      );
-
-  final currentCoverage = summary(before);
-  final candidateCoverage = summary(after);
-  return {
-    ...identities,
-    'outcome': currentCoverage['digest'] == candidateCoverage['digest']
-        ? 'unchanged'
-        : 'changed',
-    'current': currentCoverage,
-    'candidate': candidateCoverage,
-    'changedBookingEvents': changed,
-  };
+  return (before: before, after: after, changed: changed, failure: null);
 }

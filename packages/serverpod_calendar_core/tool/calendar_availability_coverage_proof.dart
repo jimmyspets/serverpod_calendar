@@ -53,18 +53,40 @@ Map<String, Object> compareCalendarAvailabilityCoverage({
 }) {
   final current = _artifact(currentBytes, currentToolchain, 'Current');
   final candidate = _artifact(candidateBytes, candidateToolchain, 'Candidate');
-  final identities = {
-    'currentArtifact': {'iana': current.iana, 'sha256': current.digest},
-    'candidateArtifact': {'iana': candidate.iana, 'sha256': candidate.digest},
-    'profile': 2,
-  };
-
-  Map<String, Object> blocked(String reason, {String? rule}) => {
+  final identities = _calendarCoverageArtifactIdentity(current, candidate);
+  final projected = _projectCalendarRules(
+    current,
+    candidate,
+    RecurrenceWorkBudget(maxWork: 200000),
+    rules,
+  );
+  if (projected.failure case final failure?) return {...identities, ...failure};
+  return {
     ...identities,
-    'outcome': 'blocked',
-    'reason': reason,
-    'blockedRule': ?rule,
+    ..._compareCoveragePartitions(
+      _calendarAvailabilityPartition(projected.before, fallbackUnavailable),
+      _calendarAvailabilityPartition(projected.after, fallbackUnavailable),
+    ),
   };
+}
+
+typedef _CoverageRules = ({
+  List<AvailabilityDefinition> before,
+  List<AvailabilityDefinition> after,
+  Map<String, Object>? failure,
+});
+
+_CoverageRules _projectCalendarRules(
+  _ReviewedArtifact current,
+  _ReviewedArtifact candidate,
+  RecurrenceWorkBudget work,
+  Map<String, AvailabilityRuleHorizon> rules,
+) {
+  _CoverageRules blocked(String reason, {String? rule}) => (
+    before: const [],
+    after: const [],
+    failure: {'outcome': 'blocked', 'reason': reason, 'blockedRule': ?rule},
+  );
 
   if (rules.length > 64 ||
       rules.keys.any((id) => id.isEmpty || id.length > 128) ||
@@ -73,7 +95,6 @@ Map<String, Object> compareCalendarAvailabilityCoverage({
     return blocked('sourceLimit');
   }
 
-  final work = RecurrenceWorkBudget(maxWork: 200000);
   final before = <AvailabilityDefinition>[];
   final after = <AvailabilityDefinition>[];
   var beforeOpenings = 0;
@@ -85,15 +106,22 @@ Map<String, Object> compareCalendarAvailabilityCoverage({
         rule.closedKind == AvailabilityKind.free) {
       return blocked('invalidRulePolicy', rule: id);
     }
-    final result = _projectAvailabilityHorizon(
-      current,
-      candidate,
-      work,
-      rule.openings,
-      rule.envelopeBounds,
-      priority: rule.priority,
-      closedKind: rule.closedKind,
-    );
+    final _AvailabilityHorizonProjection result;
+    try {
+      result = _projectAvailabilityHorizon(
+        current,
+        candidate,
+        work,
+        rule.openings,
+        rule.envelopeBounds,
+        priority: rule.priority,
+        closedKind: rule.closedKind,
+      );
+    } on FormatException {
+      return blocked('invalidRuleInputs', rule: id);
+    } on ArgumentError {
+      return blocked('invalidRuleInputs', rule: id);
+    }
     final oldRule = result.current;
     final newRule = result.candidate;
     if (oldRule == null || newRule == null) {
@@ -108,29 +136,14 @@ Map<String, Object> compareCalendarAvailabilityCoverage({
     after.add(newRule);
   }
 
-  final oldCoverage = _calendarAvailabilityPartition(
-    before,
-    fallbackUnavailable,
-  );
-  final newCoverage = _calendarAvailabilityPartition(
-    after,
-    fallbackUnavailable,
-  );
-  return {
-    ...identities,
-    'outcome': oldCoverage['digest'] == newCoverage['digest']
-        ? 'unchanged'
-        : 'changed',
-    'current': oldCoverage,
-    'candidate': newCoverage,
-  };
+  return (before: before, after: after, failure: null);
 }
 
-Map<String, Object> _calendarAvailabilityPartition(
+List<AvailabilityInterval> _calendarAvailabilityPartition(
   List<AvailabilityDefinition> rules,
   bool fallbackUnavailable,
 ) {
-  final intervals = composeAvailability(
+  return composeAvailability(
     window: _availabilityProofWindow(),
     definitions: rules,
     fallbackUnavailable: fallbackUnavailable,
@@ -139,7 +152,6 @@ Map<String, Object> _calendarAvailabilityPartition(
     // At most two endpoints per rule or opening plus the window endpoints.
     maxOutputIntervals: 10129,
   );
-  return _coveragePartitionSummary(intervals);
 }
 
 Map<String, Object> _coveragePartitionSummary(

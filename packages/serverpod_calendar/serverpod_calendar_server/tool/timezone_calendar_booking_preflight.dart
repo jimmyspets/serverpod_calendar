@@ -3,15 +3,44 @@ part of 'timezone_event_geometry_preflight.dart';
 Map<String, Object?> _proveCalendarBooking(Object? page, List<String> paths) {
   final (request, input, report) = _decodeCalendarProofPage(page);
 
-  Map<String, Object?> blocked(String reason, {String? event}) {
+  final (events, failure) = _decodeCalendarBookingInputs(input);
+  if (failure != null) {
     _requireRecurringArtifacts(request, compareTimezoneArtifactFiles(paths));
-    return {
-      ...report,
+    return {...report, ...failure};
+  }
+
+  final compared = compareCalendarBookingCoverageFiles(paths, events: events);
+  _requireRecurringArtifacts(request, compared);
+  return {
+    ...report,
+    for (final key in [
+      'outcome',
+      'reason',
+      'blockedEvent',
+      'changedBookingEvents',
+    ])
+      if (compared.containsKey(key)) key: compared[key],
+    if (compared['outcome'] != 'blocked')
+      'partition': {
+        'current': compared['current'],
+        'candidate': compared['candidate'],
+      },
+  };
+}
+
+(Map<String, BookingHorizon>, Map<String, Object>?)
+_decodeCalendarBookingInputs(Map input) {
+  (Map<String, BookingHorizon>, Map<String, Object>) blocked(
+    String reason, {
+    String? event,
+  }) => (
+    {},
+    {
       'outcome': 'blocked',
       'reason': reason,
       'blockedEvent': ?event,
-    };
-  }
+    },
+  );
 
   final zone = input['availabilityZone'];
   final rawEvents = input['events'];
@@ -66,23 +95,7 @@ Map<String, Object?> _proveCalendarBooking(Object? page, List<String> paths) {
     }
   }
 
-  final compared = compareCalendarBookingCoverageFiles(paths, events: events);
-  _requireRecurringArtifacts(request, compared);
-  return {
-    ...report,
-    for (final key in [
-      'outcome',
-      'reason',
-      'blockedEvent',
-      'changedBookingEvents',
-    ])
-      if (compared.containsKey(key)) key: compared[key],
-    if (compared['outcome'] != 'blocked')
-      'partition': {
-        'current': compared['current'],
-        'candidate': compared['candidate'],
-      },
-  };
+  return (events, null);
 }
 
 BookingHorizon _decodeBooking(
