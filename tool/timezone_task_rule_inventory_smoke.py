@@ -297,7 +297,7 @@ def verify(database):
         [horizon_rule] = horizon_page["items"]
         assert horizon_rule["inputDigest"] != many_rule["inputDigest"]
         horizon_input = json.loads(horizon_rule["geometryJson"])
-        assert horizon_input["proofKind"] == "availabilityHorizon"
+        assert horizon_input["proofKind"] == "availabilityHorizonCoverage"
         assert horizon_input["openings"][0]["recurrence"] == recurrence
         assert horizon_input["openingEdits"][0]["singles"][0]["cancelled"] is True
         assert horizon_input["openingEdits"][0]["future"][0]["replacement"]["start"]["hour"] == 2
@@ -317,6 +317,12 @@ def verify(database):
         bad_envelope = deepcopy(horizon_report)
         bad_envelope["entries"][0]["envelope"]["outcome"] = "changed"
         sql(database, submit_availability_horizon(bad_envelope), expected_error="Invalid availability horizon envelope")
+        bad_coverage = deepcopy(horizon_report)
+        bad_coverage["entries"][0]["openingCoverage"]["current"]["intervals"] = 134
+        sql(database, submit_availability_horizon(bad_coverage), expected_error="Inconsistent availability opening coverage summary")
+        missing_coverage = deepcopy(horizon_report)
+        del missing_coverage["entries"][0]["openingCoverage"]
+        sql(database, submit_availability_horizon(missing_coverage), expected_error="Invalid availability opening coverage summary")
         horizon_stmt = submit_availability_horizon(horizon_report)
         lose_session(database, horizon_stmt, committed=False, function_name=RECORD_AVAILABILITY_HORIZON)
         assert sql(database, f"SELECT count(*) FROM {AVAILABILITY_HORIZON};") == "1"
@@ -338,6 +344,15 @@ def verify(database):
         assert entry["horizon"]["current"]["spanDigest"] == sha256(
             json.dumps(expected_spans, separators=(",", ":")).encode()
         ).hexdigest()
+
+        coverage_spans = [row[1:] for row in expected_spans[:6] if "2030-01-05" not in row[1]]
+        coverage_summary = {
+            "intervals": 5,
+            "digest": sha256(json.dumps(coverage_spans, separators=(",", ":")).encode()).hexdigest(),
+        }
+        assert entry["openingCoverage"] == {
+            "current": coverage_summary, "candidate": coverage_summary, "outcome": "unchanged",
+        }
 
         unsafe_edits = deepcopy(opening_edits)
         unsafe_edits[0]["overrides"]["singles"][0]["contentOverrides"] = {

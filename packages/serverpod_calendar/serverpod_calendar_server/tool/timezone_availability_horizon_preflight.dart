@@ -15,7 +15,7 @@ Map<String, Object?> _proveAvailabilityHorizon(
   var envelope = <String, Object>{};
   if (hasRule) {
     if (decoded is! Map ||
-        decoded['proofKind'] != 'availabilityHorizon' ||
+        decoded['proofKind'] != 'availabilityHorizonCoverage' ||
         decoded['hasOverrides'] is! bool ||
         decoded['openings'] is! List ||
         (decoded['openings'] as List).length > 128) {
@@ -70,6 +70,8 @@ Map<String, Object?> _proveAvailabilityHorizon(
   return {
     ..._storedHorizonSummary(result),
     'envelope': result['envelope'],
+    if (result.containsKey('openingCoverage'))
+      'openingCoverage': result['openingCoverage'],
     if (result.containsKey('blockedOpening'))
       'blockedOpening': result['blockedOpening'],
   };

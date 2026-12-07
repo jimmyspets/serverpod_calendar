@@ -1081,6 +1081,7 @@ void main() {
       expect(result['outcome'], 'changed');
       expect(result['changedSpans'], 2);
       expect((result['envelope'] as Map)['outcome'], 'changed');
+      expect((result['openingCoverage'] as Map)['outcome'], 'changed');
       expect((result['candidate'] as Map)['occurrences'], 4);
       final expectedCandidate = [
         [
@@ -1229,6 +1230,54 @@ void main() {
     expect(result['blockedOpening'], 'opening');
     expect(result['current'], {'status': 'originalMissing'});
     expect(result['candidate'], {'status': 'originalMissing'});
+  });
+
+  test('clips and merges effective opening coverage across adjacent spans', () {
+    final old = _artifact([
+      _zone('Test/Changed', [_offset(1), _offset(1)]),
+    ]);
+    final next = _artifact([
+      _zone('Test/Changed', [_offset(2), _offset(2)]),
+    ]);
+    final start = CivilDateTime(
+      date: CalendarDate(year: 2030, month: 1, day: 3),
+      hour: 9,
+      minute: 0,
+    );
+    final geometry = (endExclusive: null, duration: CalendarDuration(hours: 2));
+    final result = compareAvailabilityHorizon(
+      currentBytes: old,
+      currentToolchain: _manifest(old),
+      candidateBytes: next,
+      candidateToolchain: _manifest(next, release: '2026f'),
+      openings: {
+        'zoned': AvailabilityOpeningHorizon(
+          start: start,
+          geometry: geometry,
+          zoneId: 'Test/Changed',
+        ),
+        'utc': AvailabilityOpeningHorizon(start: start, geometry: geometry),
+      },
+      envelopeBounds: {
+        'start': {'local': '20300103T083000'},
+        'endExclusive': {'local': '20300103T103000'},
+      },
+    );
+    expect(result['outcome'], 'changed');
+    expect(result['changedSpans'], 1);
+    final coverage = result['openingCoverage'] as Map;
+    expect(coverage['outcome'], 'unchanged');
+    final digest = sha256
+        .convert(
+          utf8.encode(
+            jsonEncode([
+              ['2030-01-03T08:30:00.000Z', '2030-01-03T10:30:00.000Z'],
+            ]),
+          ),
+        )
+        .toString();
+    expect(coverage['current'], {'intervals': 1, 'digest': digest});
+    expect(coverage['candidate'], coverage['current']);
   });
 
   test('rejects corrupt artifacts and missing supported boundaries', () {
