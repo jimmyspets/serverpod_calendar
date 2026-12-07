@@ -19,6 +19,7 @@ DECLARE
     content jsonb;
     overrides jsonb;
     geometry jsonb;
+    opening_edits jsonb;
     items jsonb := '[]'::jsonb;
     last_rule uuid;
     next_after uuid;
@@ -110,6 +111,56 @@ BEGIN
         );
         IF full_horizon THEN
             geometry := geometry || jsonb_build_object('proofKind', 'availabilityHorizon');
+        END IF;
+        IF full_horizon AND geometry->'hasOverrides' = 'true'::jsonb THEN
+            -- Only project opening identities, recurrence anchors, timing,
+            -- and the cancellation bit. Hold back any dependent content.
+            opening_edits := NULL;
+            IF jsonb_typeof(overrides) = 'array' THEN
+                IF jsonb_array_length(overrides) <= 128 AND (
+                    SELECT coalesce(sum(
+                        CASE WHEN jsonb_typeof(edit #> '{overrides,singles}') = 'array'
+                            THEN jsonb_array_length(edit #> '{overrides,singles}') ELSE 0 END
+                        + CASE WHEN jsonb_typeof(edit #> '{overrides,future}') = 'array'
+                            THEN jsonb_array_length(edit #> '{overrides,future}') ELSE 0 END
+                    ), 0)
+                    FROM jsonb_array_elements(overrides) AS item(edit)
+                ) <= 128 THEN
+                    SELECT jsonb_agg(jsonb_build_object(
+                        'openingUid', edit->'openingUid',
+                        'hasCutoff', edit #>> '{overrides,cancelledFrom}' IS NOT NULL,
+                        'singles', (
+                            SELECT jsonb_agg(jsonb_build_object(
+                                'originalStart', row->'originalStart',
+                                'replacement', row->'replacement',
+                                'cancelled', row->'cancelled',
+                                'hasDependentContent', row->>'contentOverrides' IS NOT NULL
+                                    OR row->>'sourceMetadata' IS NOT NULL
+                            ) ORDER BY n)
+                            FROM jsonb_array_elements(CASE
+                                WHEN jsonb_typeof(edit #> '{overrides,singles}') = 'array'
+                                THEN edit #> '{overrides,singles}' ELSE '[]'::jsonb END
+                            ) WITH ORDINALITY AS item(row, n)
+                        ),
+                        'future', (
+                            SELECT jsonb_agg(jsonb_build_object(
+                                'originalStart', row->'originalStart',
+                                'replacement', row->'replacement',
+                                'hasDependentContent', row->>'contentOverrides' IS NOT NULL
+                                    OR row->>'sourceMetadata' IS NOT NULL
+                            ) ORDER BY n)
+                            FROM jsonb_array_elements(CASE
+                                WHEN jsonb_typeof(edit #> '{overrides,future}') = 'array'
+                                THEN edit #> '{overrides,future}' ELSE '[]'::jsonb END
+                            ) WITH ORDINALITY AS item(row, n)
+                        ),
+                        'hasInvalidShape', jsonb_typeof(edit #> '{overrides,singles}') IS DISTINCT FROM 'array'
+                            OR jsonb_typeof(edit #> '{overrides,future}') IS DISTINCT FROM 'array'
+                    ) ORDER BY position) INTO opening_edits
+                    FROM jsonb_array_elements(overrides) WITH ORDINALITY AS items(edit, position);
+                END IF;
+            END IF;
+            geometry := geometry || jsonb_build_object('openingEdits', opening_edits);
         END IF;
         IF octet_length(geometry::text) > 65536 THEN
             RAISE EXCEPTION 'Timezone availability proof exceeds the geometry size limit';
