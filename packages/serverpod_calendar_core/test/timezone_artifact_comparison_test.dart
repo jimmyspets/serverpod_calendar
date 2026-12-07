@@ -1599,6 +1599,33 @@ void main() {
     expect(dense.containsKey('changedPairs'), isFalse);
   });
 
+  test(
+    'retained zone proof isolates exact keys and observes daylight changes',
+    () {
+      final old = _artifact([
+        _zone('Test/Equivalent', [_offset(1), _offset(1)]),
+        _zone('Test/Daylight', [_offset(2), _offset(2)]),
+        _zone('Test/Unknown', [_offset(0, label: '-00'), _offset(0)]),
+      ]);
+      final next = _artifact([
+        _zone('Test/Equivalent', [_offset(1), _offset(1, label: 'NAME')]),
+        _zone('Test/Daylight', [_offset(2), _offset(2, daylight: true)]),
+        _zone('Test/Unknown', [_offset(0), _offset(0)]),
+      ]);
+      final proof = RetainedSourceZoneProof(
+        currentBytes: old,
+        currentToolchain: _manifest(old),
+        candidateBytes: next,
+        candidateToolchain: _manifest(next, release: '2026f'),
+      );
+      expect(proof.blocker([]), isNull);
+      expect(proof.blocker(['Test/Equivalent']), isNull);
+      expect(proof.blocker(['Test/Daylight']), 'sourceZoneChanged');
+      expect(proof.blocker(['Test/Unknown']), 'sourceZoneUnknown');
+      expect(proof.blocker(['Test/equivalent']), 'sourceZoneMissing');
+    },
+  );
+
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
       _zone('Test/A', [_offset(1), _offset(1)]),
