@@ -1,7 +1,28 @@
+import 'dart:convert';
 import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:serverpod_calendar_core/serverpod_calendar_core.dart';
 import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart';
+
+import 'generated/protocol.dart';
+
+String freeBusyEventSourceDigest(
+  CalendarEventContent content,
+  CalendarEventTimingOverrides? timing,
+) => _sourceDigest([content.toJson(), timing?.toJson()]);
+
+String freeBusyAvailabilitySourceDigest(
+  CalendarAvailabilityContent content,
+  List<CalendarAvailabilityOpeningEdits>? timing,
+) => _sourceDigest([
+  content.toJson(),
+  timing?.map((edit) => edit.toJson()).toList(),
+]);
+
+String _sourceDigest(List<Object?> source) =>
+    sha256.convert(utf8.encode(jsonEncode(source))).toString();
 
 /// Constructs only the selected bounded message profile. Callers must separately
 /// establish mailbox, recipient and complete source-projection authority.
