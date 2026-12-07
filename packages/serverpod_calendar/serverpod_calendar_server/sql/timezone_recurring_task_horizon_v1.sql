@@ -33,6 +33,11 @@ DECLARE
     horizon jsonb;
     summaries jsonb;
     before_projection jsonb;
+    after_projection jsonb;
+    added integer;
+    removed integer;
+    changed integer;
+    retained integer;
     result text;
     digest bytea;
     target_task uuid;
@@ -79,22 +84,48 @@ BEGIN
     ELSE
         horizon := proof->'horizon';
         before_projection := horizon->'current';
+        after_projection := horizon->'candidate';
         IF ((source->>'recurrenceJson')::jsonb->>'overLimit') = 'true'
             OR public.serverpod_calendar_validate_timezone_horizon_summary(before_projection, 'milestoneDigest') IS NOT TRUE
-            OR before_projection IS DISTINCT FROM horizon->'candidate'
-            OR before_projection->>'status' NOT IN ('projected', 'workLimit', 'invalidRecurrence', 'originalMissing')
+            OR public.serverpod_calendar_validate_timezone_horizon_summary(after_projection, 'milestoneDigest') IS NOT TRUE
         THEN
             RAISE EXCEPTION 'Invalid recurring task horizon summary';
         END IF;
-        summaries := jsonb_build_object('current', before_projection, 'candidate', before_projection);
-        IF before_projection->>'status' = 'projected' THEN
-            result := 'unchanged';
-            summaries := summaries || jsonb_build_object('addedOriginals', 0, 'removedOriginals', 0, 'changedMilestones', 0);
-        ELSE
-            result := 'blocked';
+        IF ((source->>'recurrenceJson')::jsonb #>> '{master,kind}') IN ('utc', 'date')
+            AND before_projection IS DISTINCT FROM after_projection
+        THEN
+            RAISE EXCEPTION 'DATE and UTC recurring task horizon summaries must match';
         END IF;
-        IF horizon IS DISTINCT FROM summaries THEN
-            RAISE EXCEPTION 'Inconsistent recurring task horizon counts';
+        summaries := jsonb_build_object('current', before_projection, 'candidate', after_projection);
+        IF before_projection->>'status' <> 'projected' OR after_projection->>'status' <> 'projected' THEN
+            result := 'blocked';
+            IF horizon IS DISTINCT FROM summaries THEN
+                RAISE EXCEPTION 'Blocked recurring task horizon cannot include change counts';
+            END IF;
+        ELSE
+            IF jsonb_typeof(horizon->'addedOriginals') IS DISTINCT FROM 'number'
+                OR jsonb_typeof(horizon->'removedOriginals') IS DISTINCT FROM 'number'
+                OR jsonb_typeof(horizon->'changedMilestones') IS DISTINCT FROM 'number'
+                OR coalesce(horizon->>'addedOriginals', '') !~ '^(0|[1-9][0-9]{0,4})$'
+                OR coalesce(horizon->>'removedOriginals', '') !~ '^(0|[1-9][0-9]{0,4})$'
+                OR coalesce(horizon->>'changedMilestones', '') !~ '^(0|[1-9][0-9]{0,4})$'
+            THEN
+                RAISE EXCEPTION 'Invalid recurring task horizon change counts';
+            END IF;
+            added := (horizon->>'addedOriginals')::integer;
+            removed := (horizon->>'removedOriginals')::integer;
+            changed := (horizon->>'changedMilestones')::integer;
+            retained := (before_projection->>'occurrences')::integer - removed;
+            IF retained < changed OR retained <> (after_projection->>'occurrences')::integer - added
+                OR ((added + removed + changed = 0)
+                    IS DISTINCT FROM (before_projection->>'milestoneDigest' = after_projection->>'milestoneDigest'))
+                OR horizon IS DISTINCT FROM summaries || jsonb_build_object(
+                    'addedOriginals', added, 'removedOriginals', removed, 'changedMilestones', changed
+                )
+            THEN
+                RAISE EXCEPTION 'Inconsistent recurring task horizon change counts';
+            END IF;
+            result := CASE WHEN added + removed + changed = 0 THEN 'unchanged' ELSE 'changed' END;
         END IF;
         IF proof IS DISTINCT FROM jsonb_build_object('outcome', result, 'horizon', horizon) THEN
             RAISE EXCEPTION 'Inconsistent recurring task horizon outcome';

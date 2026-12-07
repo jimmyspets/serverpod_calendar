@@ -17,6 +17,8 @@ import 'package:serverpod_calendar_core/src/date_event_span.dart'
 import 'package:serverpod_calendar_core/src/named_zone_resolver.dart'
     show resolveDateBoundaryForArtifact, resolverForArtifactLocation;
 
+import 'package:serverpod_calendar_core/src/task_timing.dart'
+    show timedTaskTimingForArtifact;
 import 'package:serverpod_calendar_core/src/timed_event_series.dart'
     show shiftTimedEventCivil;
 import 'package:serverpod_calendar_core/src/timed_event_span.dart'
@@ -26,12 +28,16 @@ import 'package:serverpod_calendar_core/src/timed_recurrence.dart'
 import 'package:serverpod_calendar_core/src/timed_value.dart'
     show civilEncoding, timedValueForZoneResolution;
 
+import 'package:serverpod_calendar_core/src/utc_arithmetic.dart'
+    show utcMicroseconds;
+
 part 'availability_geometry_proof.dart';
 part 'recurring_date_horizon_proof.dart';
 part 'recurring_date_task_horizon_proof.dart';
 part 'recurring_horizon_proof.dart';
 part 'recurring_membership_proof.dart';
 part 'recurring_span_proof.dart';
+part 'recurring_timed_task_horizon_proof.dart';
 part 'task_timing_proof.dart';
 part 'zoned_event_proof.dart';
 

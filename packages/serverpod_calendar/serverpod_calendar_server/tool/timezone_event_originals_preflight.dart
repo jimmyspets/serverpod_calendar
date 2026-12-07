@@ -20,7 +20,7 @@ Map<String, Object?> _proveOriginalsPage(
       !_isUuid(page['upgradeId']) ||
       page['proofKind'] !=
           (horizon
-              ? (tasks ? 'recurringDateTaskHorizon' : 'recurringEventHorizon')
+              ? (tasks ? 'recurringTaskHorizon' : 'recurringEventHorizon')
               : spans
               ? 'effectiveEventSpans'
               : null) ||
@@ -92,7 +92,7 @@ Map<String, Object?> _proveOriginalsPage(
         revisionKey: item[revisionKey],
         'inputDigest': item['inputDigest'],
         ...(taskHorizon
-            ? _proveDateTaskHorizon(page, decoded, paths)
+            ? _proveTaskHorizon(page, decoded, paths)
             : dateHorizon
             ? _proveDateEventHorizon(page, decoded, paths)
             : _proveStoredEventSpans(

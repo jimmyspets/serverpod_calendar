@@ -1,13 +1,30 @@
 part of 'timezone_event_geometry_preflight.dart';
 
-Map<String, Object?> _proveDateTaskHorizon(
+Map<String, Object?> _proveTaskHorizon(
   Map page,
   Object? decoded,
   List<String> paths,
 ) {
   final input = decoded is Map ? decoded : null;
-  final series = input == null ? null : _decodeDateTaskHorizon(input);
-  if (series == null) {
+  Map<String, Object>? report;
+  if (input != null &&
+      input['master'] is Map &&
+      (input['master'] as Map)['kind'] != 'date') {
+    report = _compareStoredTimedTaskHorizon(input, paths);
+  } else {
+    final date = input == null ? null : _decodeDateTaskHorizon(input);
+    if (date != null) {
+      report = compareDateTaskHorizonFiles(
+        paths,
+        master: date.master,
+        recurrence: date.recurrence,
+        retainedOriginals: date.retained,
+        singles: date.singles,
+        future: date.future,
+      );
+    }
+  }
+  if (report == null) {
     _requireRecurringArtifacts(page, compareTimezoneArtifactFiles(paths));
     return {
       'outcome': 'blocked',
@@ -16,14 +33,6 @@ Map<String, Object?> _proveDateTaskHorizon(
           : 'invalidRecurringTaskInput',
     };
   }
-  final report = compareDateTaskHorizonFiles(
-    paths,
-    master: series.master,
-    recurrence: series.recurrence,
-    retainedOriginals: series.retained,
-    singles: series.singles,
-    future: series.future,
-  );
   _requireRecurringArtifacts(page, report);
   return {
     'outcome': report['outcome'],
