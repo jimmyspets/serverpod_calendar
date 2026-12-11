@@ -264,8 +264,11 @@ the capture out of logs and version control. Run
 `--organizer-checkpoint-candidate` with the candidate build and the same
 inputs. Verify that both reports carry the same checkpoint input digest
 and identify their respective builds. Each mode rejects a different
-compiled artifact. The current event and host authorization still
-need their own checks before any delivery disposition.
+compiled artifact. Submit both reports to
+`serverpod_calendar_record_timezone_organizer_checkpoints`. It
+recaptures the exact input and stores the paired result. The current
+event and host authorization still need their own checks before any
+delivery disposition.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.

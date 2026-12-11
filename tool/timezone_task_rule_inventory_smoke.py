@@ -1344,6 +1344,46 @@ def verify(database):
         expected_error="conflicts with its recorded result")
     assert sql(database, f"SELECT state FROM public.serverpod_calendar_scheduling_delivery WHERE id = '{organizer_delivery}';") == "pending"
 
+
+    checkpoint_recorder = "public.serverpod_calendar_record_timezone_organizer_checkpoints"
+    checkpoint_evidence_table = "public.serverpod_calendar_timezone_organizer_checkpoint_evidence"
+
+    def record_organizer_checkpoints(current, candidate):
+        return (
+            f"SELECT * FROM {checkpoint_recorder}('{upgrade}', 1, 10, '{organizer_delivery}', "
+            f"$current${json.dumps(current)}$current$, $candidate${json.dumps(candidate)}$candidate$);"
+        )
+
+    current_checkpoint = proof_cli(json.loads(sql(database, organizer_checkpoint_read)), mode="--organizer-checkpoint")
+    assert current_checkpoint.returncode == 0, current_checkpoint.stderr
+    old_report = json.loads(current_checkpoint.stdout)
+    assert old_report["outcome"] == "blocked"
+    # Synthetic candidate input exercises persistence and validation separately
+    # from the candidate CLI fixture's build-identity check.
+    candidate_report = {**old_report, "validatedArtifact": "candidate"}
+    paired_stmt = record_organizer_checkpoints(old_report, candidate_report)
+    sql(database, record_organizer_checkpoints(old_report, old_report),
+        expected_error="does not match the capture and artifact side")
+    sql(database, record_organizer_checkpoints(
+        old_report, {**candidate_report, "checkpointInputDigest": "0" * 64}),
+        expected_error="does not match the capture and artifact side")
+
+    current_valid = {key: value for key, value in old_report.items() if key != "reason"}
+    current_valid.update(outcome="checkpointValid", publicationKind="request")
+    candidate_valid = {**current_valid, "validatedArtifact": "candidate"}
+    sql(database, record_organizer_checkpoints(current_valid, {**candidate_valid, "publicationKind": "seriesCancel"}),
+        expected_error="differs between artifacts")
+    valid_pair = record_organizer_checkpoints(current_valid, candidate_valid)
+    positive_result = sql(database, f"BEGIN; {valid_pair} SELECT outcome FROM {checkpoint_evidence_table}; ROLLBACK;")
+    assert positive_result.splitlines()[-3:-1] == ["1", "pairedValid"]
+
+    lose_session(database, paired_stmt, committed=False, function_name=checkpoint_recorder)
+    assert sql(database, f"SELECT count(*) FROM {checkpoint_evidence_table};") == "0"
+    lose_session(database, paired_stmt, committed=True, function_name=checkpoint_recorder)
+    assert sql(database, paired_stmt) == "0"
+    assert sql(database, f"SELECT outcome FROM {checkpoint_evidence_table};") == "blocked"
+    sql(database, valid_pair, expected_error="conflicts with its recorded result")
+
     sql(database, f"UPDATE {SCOPES} SET revision = 10 WHERE id = 10;")
     sql(database, page("task"), expected_error="scope revision changed")
     sql(database, task_inputs("zoned"), expected_error="scope revision changed")
@@ -1358,7 +1398,8 @@ def verify(database):
     for _ in range(17):
         assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "1|t|2"
+    assert sql(database, abort) == "2|t|2"
+    assert sql(database, f"SELECT count(*) FROM {checkpoint_evidence_table};") == "0"
     assert sql(database, f"SELECT count(*) FROM {organizer_evidence_table};") == "0"
     assert sql(database, f"SELECT count(*) FROM {refs_evidence_table};") == "0"
     assert sql(database, f"SELECT count(*) FROM {snapshot_evidence_table};") == "0"
@@ -1402,7 +1443,7 @@ def main():
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
                 "timezone_organizer_wire_inputs_v1.sql", "timezone_organizer_wire_results_v1.sql",
-                "timezone_organizer_checkpoint_inputs_v1.sql",
+                "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
