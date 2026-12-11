@@ -804,6 +804,33 @@ def verify(database):
     assert checkpoint_result["checkpointInputDigest"] == checkpoint_page["checkpointInputDigest"]
     assert "private" not in bad_checkpoint.stdout and "@example.test" not in bad_checkpoint.stdout
 
+    assert checkpoint_result["validatedArtifact"] == "current"
+    wrong_candidate_build = proof_cli(checkpoint_page, mode="--organizer-checkpoint-candidate")
+    assert wrong_candidate_build.returncode != 0
+    assert "Candidate artifact must match the proof tool build" in wrong_candidate_build.stderr
+
+    # These synthetic manifests share identical bytes. Swap their release
+    # labels so the installed build exercises the candidate validation path.
+    swapped_checkpoint = deepcopy(private_checkpoint)
+    checkpoint_evidence = swapped_checkpoint["deliveryEvidence"]
+    checkpoint_evidence["currentArtifact"], checkpoint_evidence["candidateArtifact"] = (
+        checkpoint_evidence["candidateArtifact"], checkpoint_evidence["currentArtifact"])
+    swapped_input = json.dumps(swapped_checkpoint)
+    swapped_page = {
+        "checkpointInputJson": swapped_input,
+        "checkpointInputDigest": sha256(swapped_input.encode()).hexdigest(),
+    }
+    candidate_checkpoint = proof_cli(
+        swapped_page, mode="--organizer-checkpoint-candidate", swap_artifact_labels=True)
+    assert candidate_checkpoint.returncode == 0, candidate_checkpoint.stderr
+    candidate_result = json.loads(candidate_checkpoint.stdout)
+    assert candidate_result["validatedArtifact"] == "candidate"
+    assert candidate_result["reason"] == "invalidRetainedCheckpoint"
+    assert candidate_result["checkpointInputDigest"] == swapped_page["checkpointInputDigest"]
+    wrong_current_build = proof_cli(swapped_page, mode="--organizer-checkpoint", swap_artifact_labels=True)
+    assert wrong_current_build.returncode != 0
+    assert "Current artifact must match the proof tool build" in wrong_current_build.stderr
+
     refs_read = f'''
         SELECT public.serverpod_calendar_read_timezone_freebusy_source_refs(
             '{upgrade}', 1, 10, '{delivery_prefix}1'

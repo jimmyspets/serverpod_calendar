@@ -34,6 +34,8 @@ final class RetainedSourceZoneProof {
 
   String get currentDigest => _current.digest;
   String get currentIana => _current.iana;
+  String get candidateDigest => _candidate.digest;
+  String get candidateIana => _candidate.iana;
 
   Map<String, Object> get artifactIdentity =>
       _calendarCoverageArtifactIdentity(_current, _candidate);

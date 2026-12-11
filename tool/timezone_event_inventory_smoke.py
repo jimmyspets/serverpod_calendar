@@ -35,7 +35,7 @@ READ_ORIGINALS = "public.serverpod_calendar_read_timezone_event_originals"
 RECORD_GEOMETRY = "public.serverpod_calendar_record_timezone_geometry_results"
 
 
-def proof_cli(page, *, use_candidate=True, mode=None, retained_source=False):
+def proof_cli(page, *, use_candidate=True, mode=None, retained_source=False, swap_artifact_labels=False):
     launcher = shutil.which("dart")
     if launcher is None:
         raise RuntimeError("The pinned Dart SDK is not on PATH.")
@@ -53,6 +53,8 @@ def proof_cli(page, *, use_candidate=True, mode=None, retained_source=False):
     data = base64.b64decode("".join(re.findall(r"'([A-Za-z0-9+/=]+)'", encoded)), validate=True)
     old_manifest = json.loads((ROOT / "toolchain.json").read_text(encoding="utf-8"))
     new_manifest = {**old_manifest, "timezone": {**old_manifest["timezone"], "iana": "2026f"}}
+    if swap_artifact_labels:
+        old_manifest, new_manifest = new_manifest, old_manifest
     with TemporaryDirectory() as temp:
         directory = Path(temp)
         artifact = directory / "bounded.tzf"
