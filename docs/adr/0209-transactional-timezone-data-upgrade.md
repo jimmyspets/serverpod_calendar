@@ -214,8 +214,15 @@ The [organizer wire recorder](../../packages/serverpod_calendar/serverpod_calend
 rechecks the same publication, packet and attempt evidence under the
 closed gate. It saves the binding digest and bounded result, accepts
 exact retries, and removes evidence during abort before delivery work.
-Current canonical state, saved checkpoint semantics, current authority
-and delivery disposition remain open.
+The [organizer checkpoint reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_checkpoint_inputs_v1.sql)
+captures the retained publication and meeting identifiers under the
+same gate. The offline `--organizer-checkpoint` check uses the exact old
+build's invitation and information publication checkpoint readers. It
+also verifies the saved event, calendar, method, UID and participant
+binding against the captured publication and meeting. An invalid
+checkpoint blocks this result even if the wire passed its own proof.
+Candidate checkpoint projection, current canonical state, result
+recording, current authority and delivery disposition remain open.
 
 ## Database activation model under review
 

@@ -54,6 +54,7 @@ import 'availability_wire_output.dart';
 import 'availability_import_baseline.dart';
 
 part 'calendar_timezone_activation.dart';
+part 'calendar_timezone_organizer_checkpoint.dart';
 part 'calendar_publication.dart';
 part 'calendar_invitations.dart';
 part 'calendar_recurring_response_evidence.dart';
