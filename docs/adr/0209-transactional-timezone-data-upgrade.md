@@ -293,6 +293,9 @@ input and identify the correct artifact sides. It records both
 outcomes and requires matching publication kinds for a valid pair.
 Exact retries replay the result. Bounded abort removes paired
 evidence before deleting delivery work.
+The [organizer carry-forward proposal](../timezone-organizer-delivery-carry-forward-proposal.md)
+describes the disposition for equivalent never-attempted invitation
+and information deliveries. It is pending maintainer review.
 
 ## Database activation model under review
 
