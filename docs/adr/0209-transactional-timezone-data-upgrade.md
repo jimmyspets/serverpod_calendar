@@ -136,8 +136,18 @@ and summarizes bounded history for the same original across generations.
 It reports relative, absolute or snooze timing proof requirements
 independently from transport review. A prior claim or accepted sibling
 requires review. An empty local history gives no evidence about external
-acceptance. Timing proof, current authority and eventual disposition
-remain open.
+acceptance.
+
+For fixed UTC firings, the [private timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_fixed_alarm_inputs_v1.sql)
+captures an absolute trigger or current snooze under the same gate.
+The offline `--fixed-alarm` check replays the native absolute repeat
+calculation or verifies the exact current snooze revision and due
+instant. It binds the result to the captured alarm and delivery
+evidence. The [fixed timing recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_fixed_alarm_results_v1.sql)
+rechecks the capture and stores the result or blocker. It accepts
+exact retries and bounded abort removes the proof before delivery work.
+Relative proofs, current parent and recipient authority, and delivery
+decisions remain open.
 
 An immutable scheduling or free/busy command with a changed or
 unprovable source projection cannot submit or retry under the old
