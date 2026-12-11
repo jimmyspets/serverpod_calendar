@@ -259,7 +259,9 @@ without exposing packet or route details. Trusted maintenance reuses
 the worker's complete source and route authorization in the same
 host-coordinated transaction. The current worker requires the saved
 command's timezone identity to match its compiled identity. Carry-forward
-across distinct artifacts requires an approved binding update.
+across distinct artifacts requires the
+[proposed command binding update](../timezone-freebusy-command-binding-proposal.md),
+which is pending maintainer review.
 
 The [organizer delivery evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_delivery_evidence_v1.sql)
 rechecks captured organizer invitation and information deliveries
