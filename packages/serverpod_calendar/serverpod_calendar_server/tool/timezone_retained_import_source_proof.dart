@@ -13,9 +13,11 @@ import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
     show RetainedSourceZoneProof;
 
 Future<void> main(List<String> args) async {
+  final candidate = args.firstOrNull == '--candidate';
+  if (candidate) args = args.skip(1).toList();
   if (args.length != 4) {
     stderr.writeln(
-      'Usage: timezone_retained_import_source_proof.dart '
+      'Usage: timezone_retained_import_source_proof.dart [--candidate] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json '
       '< PRIVATE_CAPTURE.json',
     );
@@ -34,6 +36,7 @@ Future<void> main(List<String> args) async {
     }
     final proof = RetainedImportSourceProof(
       RetainedSourceZoneProof.files(args),
+      candidate: candidate,
     );
     final result = proof.capture(jsonDecode(utf8.decode(bytes.takeBytes())));
     stdout.writeln(jsonEncode(result));
@@ -85,11 +88,17 @@ void _requireCompiledArtifact(String iana, String digest, String mismatch) {
 /// Private maintenance evaluation of a captured event or availability data row.
 /// The caller supplies authoritative rows from the frozen old database.
 final class RetainedImportSourceProof {
-  RetainedImportSourceProof(this._artifacts) {
-    requireCompiledCurrentArtifact(_artifacts);
+  RetainedImportSourceProof(this._artifacts, {bool candidate = false})
+    : _candidate = candidate {
+    if (candidate) {
+      requireCompiledCandidateArtifact(_artifacts);
+    } else {
+      requireCompiledCurrentArtifact(_artifacts);
+    }
   }
 
   final RetainedSourceZoneProof _artifacts;
+  final bool _candidate;
 
   /// Rebind owner-tool input to both reviewed artifacts before evaluating it.
   Map<String, Object> capture(Object? payload) {
@@ -162,7 +171,7 @@ final class RetainedImportSourceProof {
 
     Map<String, Object> result;
     try {
-      result = snapshot(source);
+      result = _candidate ? _candidateSnapshot(source) : snapshot(source);
     } on FormatException {
       result = invalidRow();
     } on TypeError {
@@ -180,7 +189,48 @@ final class RetainedImportSourceProof {
       'upgradeId': payload['upgradeId'] as String,
       for (final key in counters) key: payload[key] as int,
       'inputDigest': payload['inputDigest'] as String,
+      if (_candidate) 'validatedArtifact': 'candidate',
       ...result,
+    };
+  }
+
+  Map<String, Object> _candidateSnapshot(Map source) {
+    final row = source['row'] as Map<String, dynamic>;
+    final baseline = row['importBaseline'] as Map<String, dynamic>?;
+    final target = switch (source['family']) {
+      'event' => eventBaselineProfile,
+      'task' => taskBaselineProfile,
+      'availability' => availabilityBaselineProfile,
+      _ => throw const FormatException('Unknown retained source family.'),
+    };
+    final oldProfile = target.replaceFirst(
+      '/iana-${_artifacts.candidateIana}/',
+      '/iana-${_artifacts.currentIana}/',
+    );
+    if (baseline == null || baseline['profile'] != oldProfile) {
+      return {
+        ..._artifacts.artifactIdentity,
+        'family': source['family'] as String,
+        'sourceId': source['sourceId'] as String,
+        'sourceRevision': source['sourceRevision'] as int,
+        'outcome': 'blocked',
+        'reason': baseline == null
+            ? 'baselineMissing'
+            : 'baselineProfileMismatch',
+      };
+    }
+    final result = snapshot({
+      ...source,
+      'row': {
+        ...row,
+        'importBaseline': {...baseline, 'profile': target},
+      },
+    });
+    if (result['outcome'] != 'equivalent') return result;
+    return {
+      ...result,
+      'baselineProfile': oldProfile,
+      'candidateBaselineProfile': target,
     };
   }
 
