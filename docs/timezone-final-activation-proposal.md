@@ -1,0 +1,81 @@
+# Final timezone activation proposal
+
+This proposal defines the switch and reopen mechanics for
+[ADR 0209](adr/0209-transactional-timezone-data-upgrade.md). Each family
+still needs its own approved staging action and validation before it
+can participate.
+
+1. An owner-only activation command names the pending upgrade UUID,
+   expected preparation revision, old generation, and exact old and
+   candidate identities. It takes the activation row exclusively in
+   maintenance mode, rejects an abort in progress, and locks the
+   captured calendar scopes in ascending primary-key order. Recheck
+   the complete current scope set, each captured scope revision, all
+   required proof inventories, and every staged input. Absent,
+   stale or unresolved evidence blocks activation. Empty scopes still
+   participate in the final scope-set check.
+2. Stage only typed actions. The final transaction rechecks each
+   family's action keys, expected revisions, immutable identities and
+   bounded write estimates before applying anything. Proposed initial
+   activation caps are 1,024 updated or inserted rows and 64 MiB of
+   logical row or column rewrites. Count the activation row, scope
+   revisions and completion receipt in the same row cap. Measure the
+   full rewritten value for each typed action and charge it before
+   mutation. Keep the approved baseline-specific 256-row and 32 MiB
+   limits as additional limits. Cleanup deletes use their own bounded
+   command. If accounting differs from the preflight or either cap is
+   exhausted, roll back the entire transaction.
+3. Apply the staged actions and affected scope revision increments,
+   then atomically replace the active identity and advance the
+   generation by one. Increment each affected scope once, including
+   scopes whose approved proof establishes changed projections without
+   a source-row rewrite. Reject counter overflow before applying
+   the staged actions. Keep mode in maintenance and clear the pending
+   tuple. Record one private completion receipt with the upgrade
+   UUID, both artifact identities, old and new generations, and
+   total write counts. Exact retries after a lost response return
+   that receipt. Conflicting arguments reject. Keep only the most
+   recent completion receipt. Refuse a new capture while the
+   previous successful upgrade still has preparation rows to clean.
+4. A separate bounded owner cleanup removes private rows for the
+   completed upgrade in dependency order using its completion receipt.
+   It leaves live data and the active identity alone. A separate reopen
+   command names the receipt, new generation and candidate identity.
+   Before switching to active mode, verify completed delivery and
+   claim reconciliation, a successful synthetic rehearsal, and the
+   deployed candidate configuration under the closed gate. The
+   closed-gate probe checks the exact identity and generation and
+   confirms that normal calendar access is denied. The open gate
+   admits only processes configured for the recorded generation
+   and compiled artifact. Abort of an uncommitted
+   upgrade remains the existing path, and a rollback after commitment
+   uses a new upgrade UUID and generation.
+
+Acceptance must test a loss immediately before and immediately after
+the activation commit, a missed response followed by exact replay,
+stale work and scope conflicts, both write limits, and independent
+cleanup and reopen failures. Use two actual hosts with distinct
+reviewed artifacts and prove that the old build stays fenced after
+reopen. Prove successful and refused rollback through a new prepare
+and activate cycle.
+
+
+## Rollout and failure handling
+
+| Observed state | Authorized recovery |
+| --- | --- |
+| Old identity, matching pending upgrade, admission closed | Resume preparation, retry the same activation request, or use bounded abort. |
+| Candidate identity, matching committed receipt, admission closed | Replay the receipt, finish cleanup, or verify the candidate for reopen. |
+| Candidate identity, matching committed receipt, admission open | Replay successful reopen for the same receipt and generation. A rollback starts a new upgrade. |
+| Different identity, generation or receipt | Reject the request and keep the recorded state. |
+
+The completion receipt binds the preparation revision, artifact pair,
+generation transition and counted writes. Cleanup records progress
+under the same exclusive activation lock. Reopen binds the successful
+candidate identity and generation to its receipt. A late retry after a
+new upgrade has changed the gate rejects as stale.
+
+Before implementation, review the owner command inputs, the receipt
+lifetime and cleanup ordering, both overall write caps, and the scope
+revision rules. Each delivery, booking and alarm action still needs
+its own typed reconciliation and evidence.
