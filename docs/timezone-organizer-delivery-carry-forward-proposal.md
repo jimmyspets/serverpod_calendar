@@ -1,6 +1,6 @@
-# Timezone upgrade organizer delivery carry-forward proposal
+# Timezone upgrade organizer delivery carry-forward
 
-This proposal supplies one delivery disposition under
+The maintainer approved this design in PR #346. It supplies one delivery disposition under
 [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md). It covers
 previously queued organizer invitation and information deliveries that are
 still eligible, have never been attempted, and can keep their exact
