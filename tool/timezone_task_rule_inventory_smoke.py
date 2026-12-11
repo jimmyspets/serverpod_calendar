@@ -518,6 +518,106 @@ def verify(database):
         expected_error="Unexpected fields in retained source evidence")
     sql(database, good_retained, expected_error="does not match the current capture")
 
+
+    # Exercise the installed build as candidate using the same bytes and
+    # swapped release labels. The candidate must parse the unchanged value
+    # under its own profile, while reporting the captured old profile.
+    candidate_page = deepcopy(clean_page)
+    candidate_page["currentArtifact"], candidate_page["candidateArtifact"] = (
+        candidate_page["candidateArtifact"], candidate_page["currentArtifact"])
+    candidate_snapshot = json.loads(candidate_page["snapshotJson"])
+    candidate_snapshot["row"]["importBaseline"]["profile"] = clean_baseline["profile"].replace(
+        f"/iana-{timezone['iana']}/", "/iana-2026f/")
+    candidate_page["snapshotJson"] = json.dumps(candidate_snapshot)
+    candidate_page["inputDigest"] = sha256(candidate_page["snapshotJson"].encode()).hexdigest()
+    candidate_result = proof_cli(
+        candidate_page, retained_source=True, mode="--candidate", swap_artifact_labels=True)
+    assert candidate_result.returncode == 0, candidate_result.stderr
+    checked_baseline = json.loads(candidate_result.stdout)
+    assert checked_baseline["outcome"] == "equivalent", checked_baseline
+    assert checked_baseline["validatedArtifact"] == "candidate"
+    assert checked_baseline["baselineProfile"] == candidate_snapshot["row"]["importBaseline"]["profile"]
+    assert checked_baseline["candidateBaselineProfile"] == clean_baseline["profile"]
+    assert checked_baseline["baselineDigest"] == equivalent["baselineDigest"]
+    wrong_candidate = proof_cli(clean_page, retained_source=True, mode="--candidate")
+    assert wrong_candidate.returncode != 0
+
+    # Synthetic candidate report binds the original direction for SQL admission.
+    stage_report = {
+        **equivalent, "validatedArtifact": "candidate",
+        "candidateBaselineProfile": checked_baseline["baselineProfile"],
+    }
+    stage_table = "public.serverpod_calendar_timezone_baseline_stage"
+
+    def stage_baselines(*reports):
+        return f"SELECT * FROM public.serverpod_calendar_stage_timezone_baselines('{upgrade}', 1, 10, $stages${json.dumps(reports)}$stages$);"
+
+    stage_stmt = stage_baselines(stage_report)
+    sql(database, f"BEGIN; {clean_setup} {stage_stmt} ROLLBACK;",
+        expected_error="requires matching equivalent retained evidence")
+    sql(database, f"BEGIN; {clean_setup} {good_retained} {stage_baselines(equivalent)} ROLLBACK;",
+        expected_error="requires matching candidate evidence")
+    sql(database, stage_baselines(stage_report, stage_report), expected_error="Invalid timezone baseline staging page")
+    sql(database, f"BEGIN; {clean_setup} {good_retained} {stale_row} {stage_stmt} ROLLBACK;",
+        expected_error="revision changed or could not be read")
+    staged = sql(database, f'''
+        BEGIN; {clean_setup} {good_retained} {stage_stmt} {stage_stmt}
+        SELECT old_profile, new_profile, rewrite_bytes = octet_length(data."importBaseline"::text),
+            (data."importBaseline"->>'profile') = old_profile
+        FROM {stage_table}
+        JOIN public.serverpod_calendar_availability_data AS data ON data."availabilityId" = source_id;
+        ROLLBACK;
+    ''').splitlines()
+    assert staged[-4:-2] == ["1", "1"]
+    assert staged[-2] == f"{clean_baseline['profile']}|{stage_report['candidateBaselineProfile']}|t|t"
+
+    same_release = {**stage_report, "candidateArtifact": {"iana": timezone["iana"], "sha256": "a" * 64},
+                    "candidateBaselineProfile": clean_baseline["profile"]}
+    same_release_result = sql(database, f'''
+        BEGIN; {clean_setup}
+        UPDATE {ACTIVATION} SET "candidateIanaRelease" = '{timezone["iana"]}',
+            "candidateArtifactDigest" = repeat('a',64) WHERE id = 1;
+        {submit_retained({key: value for key, value in same_release.items()
+                           if key not in {"validatedArtifact", "candidateBaselineProfile"}})}
+        {stage_baselines(same_release)}
+        SELECT rewrite_bytes, baseline_bytes > 0 FROM {stage_table};
+        ROLLBACK;
+    ''')
+    assert same_release_result.splitlines()[-2] == "0|t"
+
+
+    def fill_staging_budget(row_count, bytes_per_row):
+        return f'''
+            INSERT INTO {RETAINED_EVIDENCE} (
+                upgrade_id, scope_id, family, source_id, source_revision, input_digest,
+                baseline_profile, baseline_digest, outcome
+            )
+            SELECT '{upgrade}', 10, 'event', gen_random_uuid(), 1, decode(repeat('a',64),'hex'),
+                'old', decode(repeat('b',64),'hex'), 'equivalent'
+            FROM generate_series(1, {row_count});
+            INSERT INTO {stage_table} (
+                upgrade_id, scope_id, family, source_id, scope_revision, source_revision,
+                input_digest, baseline_digest, old_profile, new_profile, baseline_bytes
+            )
+            SELECT upgrade_id, scope_id, family, source_id, 9, source_revision,
+                input_digest, baseline_digest, 'old', 'new', {bytes_per_row}
+            FROM {RETAINED_EVIDENCE} WHERE family = 'event';
+        '''
+
+    for row_count, bytes_per_row in [(256, 1), (1, 33554432)]:
+        filled = fill_staging_budget(row_count, bytes_per_row)
+        sql(database, f"BEGIN; {clean_setup} {good_retained} {filled} {stage_stmt} ROLLBACK;",
+            expected_error="exceeds the upgrade budget")
+    assert sql(database, f"SELECT count(*) FROM {stage_table};") == "0"
+
+    staged_abort = sql(database, f'''
+        BEGIN; {clean_setup} {good_retained} {stage_stmt}
+        SELECT * FROM {ABORT}('{upgrade}', 1, 1, 64);
+        SELECT count(*) FROM {stage_table};
+        ROLLBACK;
+    ''')
+    assert staged_abort.splitlines()[-2] == "0"
+
     current_retained = json.loads(sql(database, retained_read))
     blocked_source = proof_cli(current_retained, retained_source=True)
     assert blocked_source.returncode == 0, blocked_source.stderr
@@ -1438,6 +1538,7 @@ def main():
                 "timezone_availability_horizon_v1.sql", "timezone_calendar_availability_v1.sql",
                 "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
+                "timezone_baseline_staging_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
