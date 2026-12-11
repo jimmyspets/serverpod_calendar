@@ -3,7 +3,8 @@
 Status: **Offline upgrade design and unchanged-artifact baseline gate
 approved by explicit maintainer agreement**. Date: 2026-12-02.
 Resumable candidate preparation was subsequently approved on 2026-12-03.
-Candidate activation mechanics remain under review.
+[Final activation mechanics](../timezone-final-activation-proposal.md)
+remain under review.
 
 ## Context
 
