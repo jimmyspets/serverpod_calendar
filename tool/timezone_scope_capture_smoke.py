@@ -12,6 +12,9 @@ from timezone_activation_smoke import BASELINE, PSQL, ROOT, SERVER, sql
 PREPARATION = BASELINE.with_name("timezone_scope_preparation_v1.sql")
 FINAL_GUARDS = BASELINE.with_name("timezone_final_activation_guards_v1.sql")
 FINAL_RECEIPT = BASELINE.with_name("timezone_final_activation_receipt_v1.sql")
+FINAL_CLEANUP = BASELINE.with_name("timezone_final_activation_cleanup_v1.sql")
+CALENDAR_SCAN = BASELINE.with_name("timezone_calendar_zone_scan_v1.sql")
+ABORT = BASELINE.with_name("timezone_preparation_abort_v1.sql")
 CAPTURE = "public.serverpod_calendar_capture_timezone_scopes"
 SCOPES = "public.serverpod_calendar_scope"
 ACTIVATION = "public.serverpod_calendar_timezone_activation"
@@ -183,8 +186,27 @@ def verify(database):
     sql(database, read_receipt.replace("'2026f'", "'2026g'"), expected_error="does not match the requested activation")
     sql(database, f"BEGIN; UPDATE {ACTIVATION} SET preparation_revision = 3 WHERE id = 1; {read_receipt} ROLLBACK;",
         expected_error="stale for the current gate")
+    cleanup_name = "public.serverpod_calendar_cleanup_timezone_activation"
+    cleanup = read_receipt.replace(receipt_reader, cleanup_name).replace("repeat('a',64), 2", "repeat('a',64), 2, 1")
+    sql(database, cleanup.replace("'2026f'", "'2026g'"), expected_error="does not match the requested activation")
+    sql(database, f"""
+        INSERT INTO public.serverpod_calendar_timezone_calendar_findings
+            (upgrade_id, scope_id, calendar_id, calendar_revision, reason)
+        VALUES ('{upgrade}', 10, gen_random_uuid(), 1, 'offsetChanged');
+    """)
+    lose_session(database, cleanup, committed=False, function_name=cleanup_name)
+    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_timezone_calendar_findings;") == "1"
+    lose_session(database, cleanup, committed=True, function_name=cleanup_name)
+    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_timezone_calendar_findings;") == "0"
+    assert sql(database, f"SELECT count(*) FROM {INVENTORY};") == "3"
+    sql(database, f"BEGIN; UPDATE {ACTIVATION} SET mode = 'active' WHERE id = 1; {cleanup} ROLLBACK;",
+        expected_error="requires the closed activation gate")
+    assert [sql(database, cleanup) for _ in range(4)] == ["1|f", "1|f", "1|t", "0|t"]
+    assert sql(database, f"SELECT mode, generation, preparation_revision FROM {ACTIVATION};") == "maintenance|2|2"
+    assert sql(database, f"SELECT count(*) FROM {SCOPES};") == "257"
     sql(database, f"UPDATE {ACTIVATION} SET mode = 'active' WHERE id = 1;")
     assert replayed == json.loads(sql(database, read_receipt))
+    assert sql(database, cleanup) == "0|t"
 
 
 def main():
@@ -192,7 +214,7 @@ def main():
     sql("postgres", f'CREATE DATABASE "{database}";')
     try:
         definition = sorted((SERVER / "migrations").glob("*/definition.sql"))[-1]
-        for path in (definition, BASELINE, PREPARATION, FINAL_GUARDS, FINAL_RECEIPT):
+        for path in (definition, BASELINE, PREPARATION, CALENDAR_SCAN, ABORT, FINAL_GUARDS, FINAL_RECEIPT, FINAL_CLEANUP):
             sql(database, path.read_text(encoding="utf-8"))
         verify(database)
     finally:
