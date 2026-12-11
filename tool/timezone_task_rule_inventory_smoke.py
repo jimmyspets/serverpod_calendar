@@ -921,6 +921,33 @@ def verify(database):
     cutoff_report = relative_alarm_proof(relative_alarm_capture(task_series_setup + cutoff_task))
     assert cutoff_report["reason"] == "retainedFiringNotProjected", cutoff_report
 
+    task_occurrence_edit = f'''
+        INSERT INTO public.serverpod_calendar_task_occurrence
+            ("taskId", "originalKey", "originalStart", "replacementTiming", progress)
+        VALUES ('20000000-0000-4000-8000-000000000002', '["zoned","Europe/Stockholm",2030,1,4,8,0,0,0]',
+            '{{"kind":"zoned","zoneId":"Europe/Stockholm","start":{{"year":2030,"month":1,"day":4,"hour":8}}}}',
+            '{{"kind":"zoned","zoneId":"Europe/Stockholm","start":{{"year":2030,"month":1,"day":4,"hour":10}},
+                "due":{{"year":2030,"month":1,"day":4,"hour":11}}}}', '{{}}');
+        UPDATE public.serverpod_calendar_alarm_plan
+        SET "timingDigest" = 'bcb944e75dc96a5fb9cb6431af6ea239ae67a630cd414030cc3607dff7467793' WHERE "alarmId" = '{alarm_id}';
+        UPDATE public.serverpod_calendar_alarm_firing
+        SET "dueAt" = '2030-01-04 09:50:00', "expiresAt" = '2030-01-04 10:00:00'
+        WHERE id = '{alarm_firing}';
+    '''
+    edited_task_setup = task_series_setup + task_occurrence_edit
+    edited_task_report = relative_alarm_proof(relative_alarm_capture(edited_task_setup))
+    assert edited_task_report["outcome"] == "timingMatches", edited_task_report
+    completed_edit = """
+        UPDATE public.serverpod_calendar_task_occurrence SET progress = '{"status":"completed"}'
+        WHERE "taskId" = '20000000-0000-4000-8000-000000000002';
+    """
+    assert relative_alarm_proof(relative_alarm_capture(edited_task_setup + completed_edit))["reason"] == "parentInactive"
+    bad_occurrence_key = """
+        UPDATE public.serverpod_calendar_task_occurrence SET "originalKey" = 'different-original'
+        WHERE "taskId" = '20000000-0000-4000-8000-000000000002';
+    """
+    assert relative_alarm_proof(relative_alarm_capture(edited_task_setup + bad_occurrence_key))["reason"] == "invalidRelativeAlarm"
+
     recurring_event = f'''
         UPDATE public.serverpod_calendar_event_data
         SET content = jsonb_set(content::jsonb, '{{recurrence}}',

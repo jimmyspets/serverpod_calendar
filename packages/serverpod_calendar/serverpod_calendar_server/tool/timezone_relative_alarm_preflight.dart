@@ -135,8 +135,12 @@ Map<String, Object?> _proveRelativeAlarm(
         CalendarTaskContent.fromJson(parent['content'] as Map<String, dynamic>),
       );
       final recurring = content.recurrence != null;
-      if (parent['hasOccurrences'] != false ||
-          (!recurring && parent['cancelledFrom'] != null) ||
+      final capturedRows = parent['occurrences'];
+      if (capturedRows is! List || capturedRows.length > 1000) {
+        return blocked('relativeWorkLimit');
+      }
+      if ((!recurring &&
+              (capturedRows.isNotEmpty || parent['cancelledFrom'] != null)) ||
           content.timing.kind == CalendarTaskTimeKind.undated ||
           (content.timing.kind != CalendarTaskTimeKind.date &&
               content.timing.start == null)) {
@@ -147,36 +151,71 @@ Map<String, Object?> _proveRelativeAlarm(
           parent['progress'] as Map<String, dynamic>,
         ),
       );
-      if (progress.status == CalendarTaskStatus.completed ||
-          progress.status == CalendarTaskStatus.cancelled ||
-          progress.percentComplete == 100 ||
-          progress.completedAt != null) {
-        return blocked('parentInactive');
-      }
       final cutoff = parent['cancelledFrom'] == null
           ? null
           : CalendarEventTiming.fromJson(
               parent['cancelledFrom'] as Map<String, dynamic>,
             );
+      final rows = [
+        for (final value in capturedRows)
+          CalendarTaskOccurrenceRecord.fromJson(value as Map<String, dynamic>),
+      ];
+      if (!_isUuid(input['parentId']) ||
+          rows.any((row) => row.taskId.toString() != input['parentId'])) {
+        return blocked('invalidRelativeAlarm');
+      }
+      final records = validateRetainedTaskAlarmOccurrences(
+        content: content,
+        progress: progress,
+        cutoff: cutoff,
+        rows: rows,
+        sourceState: parent['sourceState'] == null
+            ? null
+            : CalendarTaskSourceState.fromJson(
+                parent['sourceState'] as Map<String, dynamic>,
+              ),
+        protocolUid: parent['protocolUid'] as String,
+        protocolVersion: parent['protocolVersion'] == null
+            ? null
+            : CalendarTaskProtocolVersion.fromJson(
+                parent['protocolVersion'] as Map<String, dynamic>,
+              ),
+      );
+      final effectiveProgress =
+          records
+              .where(
+                (row) =>
+                    encodeTaskOriginalKey(row.originalStart) ==
+                    input['originalKey'],
+              )
+              .firstOrNull
+              ?.progress ??
+          progress;
+      if (effectiveProgress.status == CalendarTaskStatus.completed ||
+          effectiveProgress.status == CalendarTaskStatus.cancelled ||
+          effectiveProgress.percentComplete == 100 ||
+          effectiveProgress.completedAt != null) {
+        return blocked('parentInactive');
+      }
       final digest = taskAlarmTimingDigest(
         definition,
         content,
         progress,
         cutoff,
-        const [],
+        records,
       );
       if (digest != input['planTimingDigest']) {
         return blocked('planTimingChanged');
       }
       final candidates = taskAlarmCandidates(
         content,
-        const [],
+        records,
         timing,
         _relativeAlarmAnchors(
           timing,
           due,
           lookback: recurring && timing.anchor == AlarmAnchor.end
-              ? taskAlarmEndLookback(content, const [])
+              ? taskAlarmEndLookback(content, records)
               : Duration.zero,
         ),
         cancelledFrom: cutoff,
@@ -196,6 +235,12 @@ Map<String, Object?> _proveRelativeAlarm(
       ...identity,
       'outcome': matches ? 'timingMatches' : 'timingChanged',
     };
+  } on CalendarException catch (error) {
+    return blocked(
+      error.code == CalendarFailureCode.limitExceeded
+          ? 'relativeWorkLimit'
+          : 'invalidRelativeAlarm',
+    );
   } on ArgumentError {
     return blocked('invalidRelativeAlarm');
   } on FormatException {

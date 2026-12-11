@@ -1,7 +1,10 @@
 export 'src/generated/endpoints.dart';
 export 'src/generated/protocol.dart';
 export 'src/calendar_authorization.dart';
-export 'src/calendar_module.dart' hide verifyRetainedOrganizerCheckpoint;
+export 'src/calendar_module.dart'
+    hide
+        validateRetainedTaskAlarmOccurrences,
+        verifyRetainedOrganizerCheckpoint;
 
 export 'src/alarm_runtime.dart';
 export 'src/native_calendar_name.dart' show validateCalendarOpaqueText;
