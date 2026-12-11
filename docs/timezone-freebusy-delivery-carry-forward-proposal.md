@@ -29,9 +29,9 @@ same authorized snapshot for its saved window.
 ## Staging and activation
 
 The evidence reader is available under the closed gate. The worker's
-saved timezone binding requires an amendment to the zero-write
-activation assumption below before the disposition can run across
-distinct artifacts.
+saved timezone binding requires the [proposed command binding amendment](timezone-freebusy-command-binding-proposal.md)
+to the zero-write activation assumption before the disposition can run
+across distinct artifacts.
 
 The owner stages one disposition per eligible delivery and binds it
 to the exact upgrade, scope, command, saved source and projection
