@@ -1,6 +1,6 @@
 # Timezone upgrade free/busy delivery carry-forward proposal
 
-This proposal covers queued free/busy publish and share deliveries under
+The maintainer approved this design in PR #349. It covers queued free/busy publish and share deliveries under
 [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md). It retains an
 exact saved packet only when the old and candidate builds produce the
 same authorized snapshot for its saved window.
@@ -28,6 +28,11 @@ same authorized snapshot for its saved window.
 
 ## Staging and activation
 
+The evidence reader is available under the closed gate. The worker's
+saved timezone binding requires an amendment to the zero-write
+activation assumption below before the disposition can run across
+distinct artifacts.
+
 The owner stages one disposition per eligible delivery and binds it
 to the exact upgrade, scope, command, saved source and projection
 proofs, and an opaque coordinated host authority digest. Keep source
@@ -52,3 +57,9 @@ an attempt ledger entry with no attempt counter, expiry, authorization
 revocation, exact retry, interrupted staging and cleanup. Use only
 synthetic transport and compare the queued rows before and after the
 switch.
+
+Use `CalendarModule.authorizeTimezoneFreeBusyCarryForward` from the
+host's coordinated owner transaction on the exact old build. It requires
+the reviewed evidence digest and the saved command identity for that
+build, then runs the ordinary worker checks against the current source
+and route. The call leaves the command and delivery rows untouched.
