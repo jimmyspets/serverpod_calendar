@@ -54,6 +54,7 @@ import 'availability_wire_output.dart';
 import 'availability_import_baseline.dart';
 
 part 'calendar_timezone_activation.dart';
+part 'calendar_timezone_free_busy_carry_forward.dart';
 part 'calendar_timezone_organizer_carry_forward.dart';
 part 'calendar_timezone_organizer_checkpoint.dart';
 part 'calendar_publication.dart';
@@ -393,6 +394,32 @@ abstract final class CalendarModule {
       await _InvitationResponseWorker(service).run();
       await _InvitationSuffixWorker(service).run();
     }
+  }
+
+  /// Authorize an exact free/busy delivery in a host's coordinated
+  /// maintenance transaction without claiming work or sending transport.
+  static Future<void> authorizeTimezoneFreeBusyCarryForward(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required String reviewedDigest,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.freeBusyExchanges == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(
+      session,
+      runtime!,
+    )._authorizeTimezoneFreeBusyCarryForward(
+      transaction,
+      upgradeId: upgradeId,
+      scopeId: scopeId,
+      deliveryId: deliveryId,
+      reviewedDigest: reviewedDigest,
+    );
   }
 
   /// Stage an exact organizer delivery from the host's coordinated
