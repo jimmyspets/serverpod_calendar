@@ -1025,7 +1025,8 @@ def verify(database):
 
     ready_plan = f'''
         UPDATE public.serverpod_calendar_alarm_plan
-        SET "windowStart" = '2030-01-03 00:00:00', "windowEnd" = '2030-02-02 00:00:00', "leaseFence" = 3
+        SET "windowStart" = '2030-01-03 00:00:00', "windowEnd" = '2030-02-02 00:00:00',
+            "nextScanAt" = '2030-01-04 00:00:00', "leaseFence" = 3
         WHERE id = '{alarm_plan_id}';
     '''
 
@@ -1051,6 +1052,84 @@ def verify(database):
         UPDATE public.serverpod_calendar_alarm_plan SET "leaseFence" = 1 WHERE id = '{alarm_plan_id}';
         {plan_read} ROLLBACK;
     ''', expected_error="Captured alarm plan observation changed")
+
+    plan_inputs_read = f'''
+        SELECT public.serverpod_calendar_read_timezone_alarm_plan_inputs(
+            '{upgrade}', 1, 10, '{alarm_plan_id}'
+        );
+    '''
+
+    def capture_plan_inputs(setup):
+        output = sql(database,
+            f"BEGIN; {setup} {alarm_checkpoint} {plan_checkpoint} {plan_inputs_read} ROLLBACK;")
+        return json.loads(output.splitlines()[-2])
+
+    def projected_alarm_plan(page, *, candidate=False):
+        result = proof_cli(page, mode="--alarm-plan-candidate" if candidate else "--alarm-plan",
+            swap_artifact_labels=candidate)
+        assert result.returncode == 0, result.stderr
+        assert "Private booking text" not in result.stdout and "2030-01-04" not in result.stdout
+        report = json.loads(result.stdout)
+        assert report["alarmPlanInputDigest"] == page["alarmPlanInputDigest"]
+        return report
+
+    sql(database, f"BEGIN; {alarm_setup} {alarm_checkpoint} {plan_checkpoint} {plan_inputs_read} ROLLBACK;",
+        expected_error="requires a captured ready plan")
+    projected_page = capture_plan_inputs(alarm_setup + ready_plan + recurring_setup)
+    old_plan = projected_alarm_plan(projected_page)
+    assert old_plan["outcome"] == "projected" and old_plan["projectedCount"] == 2, old_plan
+    assert old_plan["validatedArtifact"] == "current" and len(old_plan["projectionDigest"]) == 64
+    stale_plan_report = projected_alarm_plan(capture_plan_inputs(alarm_setup + ready_plan))
+    assert stale_plan_report["reason"] == "planTimingChanged"
+
+    # Exercise exact candidate-build selection using synthetic reversed labels.
+    reversed_plan = json.loads(projected_page["alarmPlanInputJson"])
+    plan_facts = reversed_plan["planEvidence"]
+    plan_facts["currentArtifact"], plan_facts["candidateArtifact"] = (
+        plan_facts["candidateArtifact"], plan_facts["currentArtifact"])
+    candidate_plan_json = json.dumps(reversed_plan)
+    candidate_plan_page = {"alarmPlanInputJson": candidate_plan_json,
+        "alarmPlanInputDigest": sha256(candidate_plan_json.encode()).hexdigest()}
+    new_plan = projected_alarm_plan(candidate_plan_page, candidate=True)
+    assert new_plan["validatedArtifact"] == "candidate"
+    assert new_plan["projectionDigest"] == old_plan["projectionDigest"]
+    wrong_plan_build = proof_cli(projected_page, mode="--alarm-plan-candidate")
+    assert wrong_plan_build.returncode != 0 and "Candidate artifact must match" in wrong_plan_build.stderr
+
+    alarm_plan_recorder = "public.serverpod_calendar_record_timezone_alarm_plan"
+    alarm_plan_table = "public.serverpod_calendar_timezone_alarm_plan_projection"
+    projected_setup = f"{alarm_setup} {ready_plan} {recurring_setup} {alarm_checkpoint} {plan_checkpoint}"
+
+    def record_alarm_plan(current, candidate):
+        return (
+            f"SELECT * FROM {alarm_plan_recorder}('{upgrade}', 1, 10, '{alarm_plan_id}', "
+            f"$current${json.dumps(current)}$current$, $candidate${json.dumps(candidate)}$candidate$);"
+        )
+
+    candidate_projection = {**old_plan, "validatedArtifact": "candidate"}
+    plan_stmt = record_alarm_plan(old_plan, candidate_projection)
+    bad_candidate_count = record_alarm_plan(old_plan, {**candidate_projection, "projectedCount": 1})
+    sql(database, f"BEGIN; {projected_setup} {bad_candidate_count} ROLLBACK;",
+        expected_error="counts disagree for the same digest")
+    sql(database, f'''
+        BEGIN; {projected_setup}
+        UPDATE public.serverpod_calendar_alarm_plan SET "windowEnd" = "windowEnd" + interval '1 hour'
+        WHERE id = '{alarm_plan_id}';
+        {plan_stmt} ROLLBACK;
+    ''', expected_error="does not match the capture and artifact side")
+    different_plan = record_alarm_plan(old_plan, {**candidate_projection, "projectionDigest": "b" * 64})
+    changed_projection = sql(database,
+        f"BEGIN; {projected_setup} {different_plan} SELECT outcome FROM {alarm_plan_table}; ROLLBACK;")
+    assert changed_projection.splitlines()[-3:-1] == ["1", "changed"]
+    saved_projection = sql(database, f'''
+        BEGIN; {projected_setup} {plan_stmt} {plan_stmt}
+        SELECT outcome FROM {alarm_plan_table};
+        SELECT * FROM {ABORT}('{upgrade}', 1, 1, 64);
+        SELECT count(*) FROM {alarm_plan_table};
+        ROLLBACK;
+    ''').splitlines()
+    assert saved_projection[-6:-3] == ["1", "0", "unchanged"]
+    assert saved_projection[-2] == "0"
 
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
@@ -1944,7 +2023,8 @@ def main():
                 "timezone_alarm_firing_evidence_v1.sql", "timezone_relative_alarm_inputs_v1.sql",
                 "timezone_relative_alarm_results_v1.sql",
                 "timezone_fixed_alarm_inputs_v1.sql", "timezone_fixed_alarm_results_v1.sql",
-                "timezone_alarm_plan_evidence_v1.sql",
+                "timezone_alarm_plan_evidence_v1.sql", "timezone_alarm_plan_inputs_v1.sql",
+                "timezone_alarm_plan_results_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
