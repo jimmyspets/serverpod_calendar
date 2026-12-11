@@ -281,8 +281,11 @@ byte counts, and enforces the approved 256-action and 32 MiB rewrite caps
 across the upgrade. Exact retries are idempotent and abort removes stages.
 Call `serverpod_calendar_timezone_baseline_stage_status` under the same
 gate to recheck the stages, count unresolved evidence, and confirm complete
-baseline staging for a scope. Applying these stages requires the final
-activation transaction.
+baseline staging for a scope. The owner-only
+`serverpod_calendar_preflight_timezone_baseline_activation` locks and
+rechecks the complete scope set under the exact pending gate and reports
+baseline stage and rewrite totals. Applying these stages requires the
+final activation transaction.
 
 Use `serverpod_calendar_read_timezone_alarm_firing_evidence` after
 the alarm firing checkpoint is complete. It binds the firing to its
