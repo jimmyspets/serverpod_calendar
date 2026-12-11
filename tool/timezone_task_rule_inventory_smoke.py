@@ -672,6 +672,70 @@ def verify(database):
         f"BEGIN; {two_rules} {snapshot_setup('20300104T110000Z')} {blocker_statement} {blocker_statement} ROLLBACK;")
     assert blocked_save.splitlines()[-3:-1] == ["1", "0"]
 
+    organizer_delivery = "63000000-0000-4000-8000-000000000001"
+    organizer_publication = "63000000-0000-4000-8000-000000000002"
+    organizer_meeting = "63000000-0000-4000-8000-000000000003"
+    organizer_setup = f'''
+        INSERT INTO public.serverpod_calendar_scheduling_meeting
+            (id, "scopeKey", "calendarId", "eventId", "organizerAddress", "authorityRef",
+             revision, generation, "createdAt", "updatedAt")
+        VALUES ('{organizer_meeting}', 'synthetic-source-inventory', '{calendar}',
+            '50000000-0000-4000-8000-000000000001', 'synthetic-organizer@example.test',
+            'synthetic-private-authority', 1, 1, now(), now());
+        INSERT INTO public.serverpod_calendar_scheduling_publication
+            (id, "scopeKey", "meetingId", generation, method, "protocolUid", sequence, stamp,
+             snapshot, projection, payload, "payloadDigest", recipients, "commandId", "actorId",
+             "requestDigest", "expectedRevision", "eventRevision", "createdAt", "expiresAt", outcome)
+        VALUES ('{organizer_publication}', 'synthetic-source-inventory', '{organizer_meeting}', 1, 'REQUEST',
+            'synthetic-private-uid', 1, now(), 'synthetic-private-snapshot', 'synthetic-private-projection',
+            'synthetic-private-wire', encode(sha256(convert_to('synthetic-private-wire', 'UTF8')), 'hex'),
+            '["synthetic-recipient@example.test"]', gen_random_uuid(), 'synthetic-private-actor',
+            repeat('a',64), 1, 1, now(), now() + interval '1 day', 'pending');
+        UPDATE public.serverpod_calendar_scheduling_meeting
+        SET "latestPublicationId" = '{organizer_publication}' WHERE id = '{organizer_meeting}';
+        INSERT INTO public.serverpod_calendar_scheduling_delivery
+            (id, "scopeKey", "publicationId", "recipientAddress", "routeRef", "nextAttemptAt")
+        VALUES ('{organizer_delivery}', 'synthetic-source-inventory', '{organizer_publication}',
+            'synthetic-recipient@example.test', 'synthetic-private-route', now());
+    '''
+    organizer_read = f'''
+        SELECT public.serverpod_calendar_read_timezone_organizer_delivery_evidence(
+            '{upgrade}', 1, 10, '{organizer_delivery}'
+        );
+    '''
+    organizer_capture = capture_delivery("organizerScheduling")
+    organizer_attempt = f'''
+        INSERT INTO public.serverpod_calendar_scheduling_attempt
+            ("deliveryId", "attemptNumber", "leaseToken", "leaseFence", "startedAt", outcome, "adapterReceipt")
+        VALUES ('{organizer_delivery}', 1, gen_random_uuid(), 1, now(), 'uncertain', 'synthetic-private-receipt');
+    '''
+
+    def organizer_evidence(extra=""):
+        result = sql(database, f"BEGIN; {organizer_setup} {organizer_capture} {extra} {organizer_read} ROLLBACK;")
+        assert "synthetic-private" not in result and "@example.test" not in result
+        return json.loads(result.splitlines()[-2])
+
+    sql(database, f"BEGIN; {organizer_setup} {organizer_read} ROLLBACK;",
+        expected_error="requires captured unresolved work in a completed inventory")
+    organizer_clean = organizer_evidence()
+    assert organizer_clean["sourceRequirement"] == "publicationProjectionRequired"
+    assert organizer_clean["transportRequirement"] == "unattempted" and organizer_clean["observedAttempts"] == 0
+    organizer_review = organizer_evidence(organizer_attempt)
+    assert organizer_review["transportRequirement"] == "requiresReview" and organizer_review["observedAttempts"] == 1
+    assert organizer_review["attemptDigest"] != organizer_clean["attemptDigest"]
+    # Each separate setup generates its own delivery key.
+    assert len(organizer_review["commandInputDigest"]) == 64
+    organizer_invalid = organizer_evidence(f"""
+        UPDATE public.serverpod_calendar_scheduling_publication
+        SET payload = 'edited-synthetic-wire' WHERE id = '{organizer_publication}';
+    """)
+    assert organizer_invalid["sourceRequirement"] == "publicationUnavailable"
+    assert organizer_invalid["commandInputDigest"] is None
+    sql(database, f"""BEGIN; {organizer_setup} {organizer_capture}
+        UPDATE public.serverpod_calendar_scheduling_delivery SET "attemptCount" = 1
+        WHERE id = '{organizer_delivery}'; {organizer_read} ROLLBACK;
+        """, expected_error="observation changed")
+
     refs_read = f'''
         SELECT public.serverpod_calendar_read_timezone_freebusy_source_refs(
             '{upgrade}', 1, 10, '{delivery_prefix}1'
@@ -1210,7 +1274,7 @@ def main():
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
-                "timezone_freebusy_source_ref_results_v1.sql",
+                "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
