@@ -186,9 +186,12 @@ inventories. It checks each reference's identity, revision and scope.
 The offline `--freebusy-source-refs` check validates the captured
 source values with the old artifact and recomputes their fingerprints
 using the current delivery worker's digest functions. The result binds
-the command and calendar inputs and reports counts or a blocker.
-Recording this evidence, current host authorization and delivery
-disposition remain open.
+the command and calendar inputs and reports counts or a blocker. The
+[owner-only source recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_source_ref_results_v1.sql)
+recaptures the same inputs and validates the report before recording
+its outcome. It accepts exact retries and abort removes the evidence
+before deleting the delivery checkpoint. Current host authorization
+and delivery disposition remain open.
 
 ## Database activation model under review
 

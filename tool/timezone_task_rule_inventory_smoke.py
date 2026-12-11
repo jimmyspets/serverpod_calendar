@@ -718,6 +718,30 @@ def verify(database):
     assert changed_refs["blockedSource"] == event_id and changed_refs["blockedFamily"] == "event"
     assert changed_refs["bookingInputDigest"] == matched_refs["bookingInputDigest"]
 
+    refs_recorder = "public.serverpod_calendar_record_timezone_freebusy_source_refs"
+    refs_evidence_table = "public.serverpod_calendar_timezone_freebusy_source_ref_evidence"
+
+    def record_refs(report):
+        return f"SELECT * FROM {refs_recorder}('{upgrade}', 1, 10, '{delivery_prefix}1', $report${json.dumps(report)}$report$);"
+
+    matched_stmt = record_refs(matched_refs)
+    blocked_refs_stmt = record_refs(changed_refs)
+    sql(database, f"BEGIN; {good_snapshot_setup} {only_event} {changed_content} {matched_stmt} ROLLBACK;",
+        expected_error="does not match the current capture")
+    wrong_count = {**matched_refs, "verifiedSources": 2}
+    unknown_source = {**changed_refs, "blockedSource": calendar}
+    sql(database, f"BEGIN; {good_snapshot_setup} {only_event} {record_refs(wrong_count)} ROLLBACK;",
+        expected_error="Invalid free/busy source reference match")
+    sql(database, f"BEGIN; {good_snapshot_setup} {only_event} {changed_content} {record_refs(unknown_source)} ROLLBACK;",
+        expected_error="Invalid free/busy source reference blocker")
+    matched_save = sql(database,
+        f"BEGIN; {good_snapshot_setup} {only_event} {matched_stmt} {matched_stmt} ROLLBACK;")
+    assert matched_save.splitlines()[-3:-1] == ["1", "0"]
+    blocked_refs_save = sql(database,
+        f"BEGIN; {good_snapshot_setup} {only_event} {changed_content} {blocked_refs_stmt} ROLLBACK;")
+    assert blocked_refs_save.splitlines()[-2] == "1"
+    assert sql(database, f"SELECT count(*) FROM {refs_evidence_table};") == "0"
+
     tampered_page = deepcopy(calendar_page)
     tampered_page["inputDigest"] = "0" * 64
     tampered_report = proof_cli(tampered_page, mode="--calendar-availability")
@@ -1122,6 +1146,13 @@ def verify(database):
         committed=True, function_name=snapshot_recorder)
     assert sql(database, snapshot_stmt) == "0"
     assert sql(database, f"SELECT outcome FROM {snapshot_evidence_table};") == "unchanged"
+
+    missing_refs_stmt = record_refs(json.loads(missing_refs.stdout))
+    lose_session(database, missing_refs_stmt, committed=False, function_name=refs_recorder)
+    assert sql(database, f"SELECT count(*) FROM {refs_evidence_table};") == "0"
+    lose_session(database, missing_refs_stmt, committed=True, function_name=refs_recorder)
+    assert sql(database, missing_refs_stmt) == "0"
+    assert sql(database, f"SELECT outcome FROM {refs_evidence_table};") == "blocked"
     assert sql(database, f"SELECT state FROM public.{deliveries} WHERE id = '{delivery_prefix}1';") == "queued"
 
     sql(database, f"UPDATE {SCOPES} SET revision = 10 WHERE id = 10;")
@@ -1138,7 +1169,8 @@ def verify(database):
     for _ in range(15):
         assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "1|t|2"
+    assert sql(database, abort) == "2|t|2"
+    assert sql(database, f"SELECT count(*) FROM {refs_evidence_table};") == "0"
     assert sql(database, f"SELECT count(*) FROM {snapshot_evidence_table};") == "0"
     assert sql(database, f"SELECT count(*) FROM {checkpoint_table};") == "0"
     assert sql(database, f"SELECT count(*) FROM {delivery_work};") == "0"
@@ -1178,6 +1210,7 @@ def main():
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
+                "timezone_freebusy_source_ref_results_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
