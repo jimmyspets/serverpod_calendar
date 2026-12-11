@@ -41,7 +41,7 @@ import 'timezone_retained_import_source_proof.dart'
     show requireCompiledCandidateArtifact, requireCompiledCurrentArtifact;
 
 import 'package:serverpod_calendar_server/src/task_recurrence_values.dart'
-    show encodeTaskOriginalKey, taskAlarmCandidates;
+    show encodeTaskOriginalKey, taskAlarmCandidates, taskAlarmEndLookback;
 import 'package:serverpod_calendar_server/src/task_values.dart'
     show validateTaskContent, validateTaskProgress;
 

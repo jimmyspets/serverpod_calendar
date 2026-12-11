@@ -148,7 +148,7 @@ rechecks the capture and stores the result or blocker. It accepts
 exact retries and bounded abort removes the proof before delivery work.
 The [relative timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_relative_alarm_inputs_v1.sql)
 captures the current event or task with the alarm and firing evidence.
-For events and non-recurring tasks, `--relative-alarm` reuses the worker's plan
+For events and tasks without stored occurrence edits, `--relative-alarm` reuses the worker's plan
 digest and checks that the original, repeat ordinal and UTC due time
 match the stored firing under the exact old build. The candidate mode
 uses the exact candidate build and distinguishes unchanged and changed
@@ -158,9 +158,11 @@ that window. A missing projection blocks the result.
 The [relative timing recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_relative_alarm_results_v1.sql)
 rechecks both artifact reports against the same capture. It records
 unchanged, changed, or blocked timing and supports exact retries and
-bounded abort. Recurring task proofs, current recipient authority,
-and delivery decisions remain open. Timed task proofs require an
-explicit start under the current planner.
+bounded abort. Task recurrence uses the worker's bounded projection
+and honors retained future cancellation cutoffs. Timed task proofs
+require an explicit start under the current planner. Tasks with stored
+occurrence edits, current recipient authority, and delivery decisions
+remain open.
 
 An immutable scheduling or free/busy command with a changed or
 unprovable source projection cannot submit or retry under the old

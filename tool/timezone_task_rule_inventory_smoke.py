@@ -891,6 +891,36 @@ def verify(database):
     changed_alarm = relative_alarm_proof(candidate_alarm_page, candidate=True)
     assert changed_alarm["outcome"] == "timingChanged" and changed_alarm["validatedArtifact"] == "candidate"
 
+    recurring_task = f'''
+        UPDATE public.serverpod_calendar_task_data
+        SET content = jsonb_set(content::jsonb, '{{recurrence}}',
+            '{{"rule":{{"frequency":"daily","count":2,"byDay":[],"byMonthDay":[],"byYearDay":[],
+                "byWeekNo":[],"byMonth":[],"byHour":[],"byMinute":[],"bySetPosition":[]}},
+                "inclusions":[],"exclusions":[]}}')::json
+        WHERE "taskId" = '20000000-0000-4000-8000-000000000002';
+        UPDATE public.serverpod_calendar_alarm_plan
+        SET "timingDigest" = '5807799611305cd7406e47ed802aabbe6a1d2305790700d89ffbb3e4e665df03'
+        WHERE "alarmId" = '{alarm_id}';
+        UPDATE public.serverpod_calendar_alarm_firing
+        SET "originalKey" = '["zoned","Europe/Stockholm",2030,1,4,8,0,0,0]',
+            "dueAt" = '2030-01-04 07:50:00', "expiresAt" = '2030-01-04 08:00:00'
+        WHERE id = '{alarm_firing}';
+    '''
+    task_series_setup = relative_task + explicit_task_start + recurring_task
+    task_series_report = relative_alarm_proof(relative_alarm_capture(task_series_setup))
+    assert task_series_report["outcome"] == "timingMatches", task_series_report
+    cutoff_task = f'''
+        UPDATE public.serverpod_calendar_task_data
+        SET "cancelledFrom" = '{{"kind":"zoned","zoneId":"Europe/Stockholm",
+            "start":{{"year":2030,"month":1,"day":4,"hour":8}}}}'
+        WHERE "taskId" = '20000000-0000-4000-8000-000000000002';
+        UPDATE public.serverpod_calendar_alarm_plan
+        SET "timingDigest" = '509c28951b013d1cd4a3a7d8416deafac4e865be4a6126986d8b7d0313140ae3'
+        WHERE "alarmId" = '{alarm_id}';
+    '''
+    cutoff_report = relative_alarm_proof(relative_alarm_capture(task_series_setup + cutoff_task))
+    assert cutoff_report["reason"] == "retainedFiringNotProjected", cutoff_report
+
     recurring_event = f'''
         UPDATE public.serverpod_calendar_event_data
         SET content = jsonb_set(content::jsonb, '{{recurrence}}',
