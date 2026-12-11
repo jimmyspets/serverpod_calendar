@@ -618,6 +618,33 @@ def verify(database):
     ''')
     assert staged_abort.splitlines()[-2] == "0"
 
+
+    stage_status = f"SELECT * FROM public.serverpod_calendar_timezone_baseline_stage_status('{upgrade}', 1, 10);"
+    assert sql(database, stage_status) == "2|0|0|2|0|0|f"
+    partly_staged = sql(database,
+        f"BEGIN; {clean_setup} {good_retained} {stage_stmt} {stage_status} ROLLBACK;").splitlines()[-2]
+    totals = partly_staged.split("|")
+    assert totals[:5] == ["2", "1", "0", "1", "1"] and int(totals[5]) > 0 and totals[6] == "f"
+
+    # This fixture scope has one additional retained task requirement.
+    # Drop that requirement within this transaction to exercise full coverage.
+    only_one_required = f'''
+        UPDATE public.serverpod_calendar_timezone_source_work
+        SET required_proofs = array_remove(required_proofs, 'retainedSource')
+        WHERE upgrade_id = '{upgrade}' AND scope_id = 10 AND family = 'task';
+    '''
+    complete = sql(database,
+        f"BEGIN; {clean_setup} {good_retained} {stage_stmt} {only_one_required} {stage_status} ROLLBACK;")
+    assert complete.splitlines()[-2] == f"1|1|0|0|1|{totals[5]}|t"
+    sql(database, f'''
+        BEGIN; {clean_setup} {good_retained} {stage_stmt}
+        UPDATE public.serverpod_calendar_availability_data
+        SET "importBaseline" = ("importBaseline"::text || ' ')::json WHERE "availabilityId" = '{rule_id}';
+        {stage_status} ROLLBACK;
+    ''', expected_error="staging byte count changed")
+    sql(database, f"BEGIN; {clean_setup} {good_retained} {stage_stmt} {stale_row} {stage_status} ROLLBACK;",
+        expected_error="revision changed or could not be read")
+
     current_retained = json.loads(sql(database, retained_read))
     blocked_source = proof_cli(current_retained, retained_source=True)
     assert blocked_source.returncode == 0, blocked_source.stderr
@@ -1491,6 +1518,7 @@ def verify(database):
     sql(database, delivery_page("freeBusy"), expected_error="scope revision changed")
     sql(database, capture_delivery("freeBusy", revision=2), expected_error="scope revision changed")
     sql(database, retained_status, expected_error="scope revision changed")
+    sql(database, stage_status, expected_error="scope revision changed")
     abort = f"SELECT * FROM {ABORT}('{upgrade}', 1, 1, 2);"
     assert sql(database, abort) == "2|f|1"
     sql(database, page("availability"), expected_error="matching closed activation gate")
@@ -1538,7 +1566,7 @@ def main():
                 "timezone_availability_horizon_v1.sql", "timezone_calendar_availability_v1.sql",
                 "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
-                "timezone_baseline_staging_v1.sql",
+                "timezone_baseline_staging_v1.sql", "timezone_baseline_stage_status_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",

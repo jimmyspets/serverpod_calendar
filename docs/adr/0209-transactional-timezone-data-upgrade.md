@@ -682,7 +682,14 @@ The [owner staging procedure](../../packages/serverpod_calendar/serverpod_calend
 implements the page, equivalence and budget checks. The
 [candidate proof mode](../../packages/serverpod_calendar/serverpod_calendar_server/tool/timezone_retained_import_source_proof.dart)
 validates an in-memory copy with the candidate profile under the exact
-compiled candidate build. Neither operation changes the live baseline.
+compiled candidate build. Both operations preserve the live baseline.
+
+The [baseline stage status procedure](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_baseline_stage_status_v1.sql)
+rechecks each staged source, recorded equivalence, derived target profile,
+and measured bytes under the closed gate. It accounts for every retained
+source required by the captured scope inventories. Missing or blocked
+proofs prevent completion. A complete baseline scope satisfies only the
+baseline staging prerequisite for the final activation transaction.
 
 ## Alternatives and rollback
 
