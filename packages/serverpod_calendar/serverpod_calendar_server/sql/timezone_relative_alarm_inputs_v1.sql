@@ -1,29 +1,15 @@
 -- Apply once as schema owner after timezone_alarm_firing_evidence_v1.sql.
 BEGIN;
 
-CREATE FUNCTION public.serverpod_calendar_read_timezone_relative_alarm_inputs(
-    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
-    requested_firing uuid
+CREATE FUNCTION public.serverpod_calendar_timezone_alarm_parent_input(
+    alarm public.serverpod_calendar_alarm
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog
-AS $read$
+AS $parent$
 DECLARE
-    evidence jsonb;
-    firing public.serverpod_calendar_alarm_firing%ROWTYPE;
-    alarm public.serverpod_calendar_alarm%ROWTYPE;
     parent_input jsonb;
-    captured jsonb;
 BEGIN
-    evidence := public.serverpod_calendar_read_timezone_alarm_firing_evidence(
-        requested_upgrade, admitted_generation, requested_scope, requested_firing
-    );
-    IF evidence->>'timingRequirement' IS DISTINCT FROM 'relativeTriggerProofRequired' THEN
-        RAISE EXCEPTION 'Relative timing proof requires a captured relative alarm firing';
-    END IF;
-    SELECT * INTO STRICT firing FROM public.serverpod_calendar_alarm_firing WHERE id = requested_firing;
-    SELECT * INTO STRICT alarm FROM public.serverpod_calendar_alarm WHERE id = firing."alarmId";
-
     IF alarm."parentKind" = 'event' THEN
         SELECT jsonb_build_object('revision', source.revision, 'content', data.content,
             'overrides', data."timingOverrides")
@@ -60,6 +46,36 @@ BEGIN
             AND calendar."scopeKey" = alarm."scopeKey" AND calendar."deletedAt" IS NULL
             AND source."deletedAt" IS NULL;
     END IF;
+    RETURN parent_input;
+END;
+$parent$;
+
+REVOKE ALL ON FUNCTION public.serverpod_calendar_timezone_alarm_parent_input(public.serverpod_calendar_alarm) FROM PUBLIC;
+
+CREATE FUNCTION public.serverpod_calendar_read_timezone_relative_alarm_inputs(
+    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
+    requested_firing uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = pg_catalog
+AS $read$
+DECLARE
+    evidence jsonb;
+    firing public.serverpod_calendar_alarm_firing%ROWTYPE;
+    alarm public.serverpod_calendar_alarm%ROWTYPE;
+    parent_input jsonb;
+    captured jsonb;
+BEGIN
+    evidence := public.serverpod_calendar_read_timezone_alarm_firing_evidence(
+        requested_upgrade, admitted_generation, requested_scope, requested_firing
+    );
+    IF evidence->>'timingRequirement' IS DISTINCT FROM 'relativeTriggerProofRequired' THEN
+        RAISE EXCEPTION 'Relative timing proof requires a captured relative alarm firing';
+    END IF;
+    SELECT * INTO STRICT firing FROM public.serverpod_calendar_alarm_firing WHERE id = requested_firing;
+    SELECT * INTO STRICT alarm FROM public.serverpod_calendar_alarm WHERE id = firing."alarmId";
+
+    parent_input := public.serverpod_calendar_timezone_alarm_parent_input(alarm);
     captured := jsonb_build_object(
         'firingEvidence', evidence, 'parentKind', alarm."parentKind", 'parentId', alarm."parentId",
         'parent', parent_input, 'definition', alarm.definition,
