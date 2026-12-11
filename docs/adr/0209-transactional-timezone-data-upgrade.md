@@ -512,7 +512,13 @@ change budget blocks the report. The
 rechecks the exact booking inputs and stores the result and report
 digest under the closed gate. The maintainer approved the
 [booking review design](../timezone-booking-review-proposal.md) in
-PR #343. Host decision recording and final review checks remain open.
+PR #343. The [owner-only host review recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_booking_host_review_v1.sql)
+binds the decision to both report digests and an opaque host audit
+reference. The [booking activation preflight](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_booking_review_preflight_v1.sql)
+checks captured calendars and requires matching affirmative decisions and
+coordinated policy and grouping facts from the trusted owner for changed
+calendars. Host maintenance integration and the final activation call
+remain open.
 
 The [paired-artifact recurring membership comparison](../timezone-data.md)
 checks explicit original wall identities against one zoned rule and its
