@@ -210,8 +210,12 @@ the scheduling parser, then checks each exact wire timezone key for
 full-horizon offset and daylight equivalence across the two reviewed
 artifacts. A changed, missing or unknown zone blocks the result. The
 report contains only binding digests, identifiers and a count or blocker.
-Current canonical state, saved checkpoint semantics, result recording,
-current authority and delivery disposition remain open.
+The [organizer wire recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_wire_results_v1.sql)
+rechecks the same publication, packet and attempt evidence under the
+closed gate. It saves the binding digest and bounded result, accepts
+exact retries, and removes evidence during abort before delivery work.
+Current canonical state, saved checkpoint semantics, current authority
+and delivery disposition remain open.
 
 ## Database activation model under review
 
