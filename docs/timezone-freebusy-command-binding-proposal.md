@@ -1,13 +1,13 @@
 # Free/busy command binding at timezone activation
 
 This design amendment covers the queued publish and share disposition
-approved in PR #349 under [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md).
+approved in PR #349 and amended by the maintainer in PR #351 under [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md).
 The [delivery worker](../packages/serverpod_calendar/serverpod_calendar_server/lib/src/calendar_free_busy_exchange_worker.dart)
 requires the saved command's timezone identity to match its compiled
 occurrence timezone identity. A different compiled artifact changes that
 identity even when the exact saved snapshot stays equivalent.
 
-## Proposed activation write
+## Approved activation write
 
 - Before staging, verify the stored identity against the exact old
   build. Read the candidate occurrence timezone identity from the
@@ -45,3 +45,22 @@ side of the activation commit. Compare the command, source references,
 delivery rows and attempt history before and after the switch. Verify
 the exclusive activation transaction rolls back the binding change on
 any later failure.
+
+## Maintenance entry points
+
+Run `dart run packages/serverpod_calendar/serverpod_calendar_server/tool/timezone_compiled_identity.dart`
+from each reviewed build. The report supplies the compiled IANA release,
+artifact SHA-256, calculation profile and runtime occurrence identity.
+
+`CalendarModule.timezoneFreeBusyCommandBinding` runs on the old build in
+the trusted host's coordinated transaction. It runs the existing worker
+source and route checks for each reviewed delivery and stages or rechecks
+one command binding against the candidate build report. Pass the current
+opaque host authority digest and the reviewed carry-forward digest for
+every pending sibling. An exact retry returns the saved stage's accounting.
+Abort and post-commit cleanup discard the private stage.
+
+The checked result gives the old and target validation identities and the
+measured rewrite cost. The final activation writer must recheck the full
+free/busy inventory, consume each command stage once under the same lock,
+and apply the binding with the artifact and receipt commit.
