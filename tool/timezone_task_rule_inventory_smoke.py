@@ -819,6 +819,78 @@ def verify(database):
     assert fixed_save[-6:-3] == ["1", "0", "fixedTimingMatches"]
     assert fixed_save[-2] == "0"
 
+    relative_alarm_read = f'''
+        SELECT public.serverpod_calendar_read_timezone_relative_alarm_inputs(
+            '{upgrade}', 1, 10, '{alarm_firing}'
+        );
+    '''
+    relative_event = f'''
+        UPDATE public.serverpod_calendar_alarm_plan
+        SET "timingDigest" = '384b95c40cc8a6866f8d9f5c4e51db8e617852fe8bdb521fe46fd9e87e72add2'
+        WHERE "alarmId" = '{alarm_id}';
+        UPDATE public.serverpod_calendar_alarm_firing SET "originalKey" = '["utc",null,2030,1,4,9,0,0,0]'
+        WHERE id = '{alarm_firing}';
+    '''
+    relative_task = f'''
+        UPDATE public.serverpod_calendar_alarm
+        SET "parentKind" = 'task', "parentId" = '20000000-0000-4000-8000-000000000002',
+            definition = '{{"relativeDuration":{{"sign":-1,"minutes":10}},"anchor":"end"}}'
+        WHERE id = '{alarm_id}';
+        UPDATE public.serverpod_calendar_alarm_plan
+        SET "timingDigest" = 'e6c79a307281c8dbf291bcb82d85f6c4e54549342fabf52a573db86832f81325'
+        WHERE "alarmId" = '{alarm_id}';
+        UPDATE public.serverpod_calendar_alarm_firing SET "originalKey" = 'item',
+            "dueAt" = '2030-01-03 07:50:00', "expiresAt" = '2030-01-03 08:00:00'
+        WHERE id = '{alarm_firing}';
+    '''
+
+    def relative_alarm_capture(setup):
+        output = sql(database,
+            f"BEGIN; {alarm_setup} {setup} {alarm_checkpoint} {relative_alarm_read} ROLLBACK;")
+        return json.loads(output.splitlines()[-2])
+
+    def relative_alarm_proof(page, *, candidate=False):
+        result = proof_cli(page, mode="--relative-alarm-candidate" if candidate else "--relative-alarm",
+            swap_artifact_labels=candidate)
+        assert result.returncode == 0, result.stderr
+        assert "Private booking text" not in result.stdout and "Only on the source row" not in result.stdout
+        report = json.loads(result.stdout)
+        assert report["relativeAlarmInputDigest"] == page["relativeAlarmInputDigest"]
+        return report
+
+    relative_page = relative_alarm_capture(relative_event)
+    assert relative_alarm_proof(relative_page)["outcome"] == "timingMatches"
+    assert relative_alarm_proof(relative_alarm_capture(relative_task))["reason"] == "unsupportedRelativeParent"
+    explicit_task_start = """
+        UPDATE public.serverpod_calendar_task_data
+        SET content = jsonb_set(content::jsonb, '{timing,start}', '{"year":2030,"month":1,"day":3,"hour":8}')::json
+        WHERE "taskId" = '20000000-0000-4000-8000-000000000002';
+    """
+    task_relative_page = relative_alarm_capture(relative_task + explicit_task_start)
+    task_relative_report = relative_alarm_proof(task_relative_page)
+    assert task_relative_report["outcome"] == "timingMatches", task_relative_report
+    assert relative_alarm_proof(relative_alarm_capture(""))["reason"] == "planTimingChanged"
+    wrong_due = f'''
+        UPDATE public.serverpod_calendar_alarm_firing SET "dueAt" = '2030-01-04 08:51:00'
+        WHERE id = '{alarm_firing}';
+    '''
+    retained_mismatch = relative_alarm_capture(relative_event + wrong_due)
+    assert relative_alarm_proof(retained_mismatch)["reason"] == "retainedDueMismatch"
+    wrong_build = proof_cli(relative_page, mode="--relative-alarm-candidate")
+    assert wrong_build.returncode != 0 and "Candidate artifact must match" in wrong_build.stderr
+
+    # Synthetic label reversal exercises candidate mode with the installed build.
+    # The altered retained deadline checks the changed-result classification.
+    swapped_alarm = json.loads(retained_mismatch["relativeAlarmInputJson"])
+    alarm_facts = swapped_alarm["firingEvidence"]
+    alarm_facts["currentArtifact"], alarm_facts["candidateArtifact"] = (
+        alarm_facts["candidateArtifact"], alarm_facts["currentArtifact"])
+    candidate_json = json.dumps(swapped_alarm)
+    candidate_alarm_page = {"relativeAlarmInputJson": candidate_json,
+        "relativeAlarmInputDigest": sha256(candidate_json.encode()).hexdigest()}
+    changed_alarm = relative_alarm_proof(candidate_alarm_page, candidate=True)
+    assert changed_alarm["outcome"] == "timingChanged" and changed_alarm["validatedArtifact"] == "candidate"
+
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, f"SELECT classification FROM {delivery_work} ORDER BY delivery_id;") == (
@@ -1708,7 +1780,8 @@ def main():
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
                 "timezone_baseline_staging_v1.sql", "timezone_baseline_stage_status_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
-                "timezone_alarm_firing_evidence_v1.sql", "timezone_fixed_alarm_inputs_v1.sql", "timezone_fixed_alarm_results_v1.sql",
+                "timezone_alarm_firing_evidence_v1.sql", "timezone_relative_alarm_inputs_v1.sql",
+                "timezone_fixed_alarm_inputs_v1.sql", "timezone_fixed_alarm_results_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
