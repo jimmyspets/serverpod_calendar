@@ -55,6 +55,7 @@ import 'availability_import_baseline.dart';
 
 part 'calendar_timezone_activation.dart';
 part 'calendar_timezone_free_busy_carry_forward.dart';
+part 'calendar_timezone_free_busy_command_binding.dart';
 part 'calendar_timezone_organizer_carry_forward.dart';
 part 'calendar_timezone_organizer_checkpoint.dart';
 part 'calendar_publication.dart';
@@ -396,6 +397,17 @@ abstract final class CalendarModule {
     }
   }
 
+  /// Reports the compiled artifact and the occurrence identity used by workers.
+  static Map<String, Object> compiledTimezoneMaintenanceIdentity() {
+    final compiled = _TimezoneActivationGate._compiledIdentity;
+    return {
+      'iana': compiled.iana,
+      'sha256': compiled.digest,
+      'profile': compiled.profile,
+      'occurrenceIdentity': _occurrenceTimezoneIdentity,
+    };
+  }
+
   /// Authorize an exact free/busy delivery in a host's coordinated
   /// maintenance transaction without claiming work or sending transport.
   static Future<void> authorizeTimezoneFreeBusyCarryForward(
@@ -419,6 +431,38 @@ abstract final class CalendarModule {
       scopeId: scopeId,
       deliveryId: deliveryId,
       reviewedDigest: reviewedDigest,
+    );
+  }
+
+  /// Stages or rechecks the validation identity of an entire free/busy command.
+  /// The coordinated host supplies current authority for every pending
+  /// delivery and the reviewed report from the exact candidate build.
+  static Future<Map<String, Object?>> timezoneFreeBusyCommandBinding(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int scopeId,
+    required UuidValue commandId,
+    required Map<String, Object> candidateBuild,
+    required Map<
+      UuidValue,
+      ({String carryForwardDigest, String hostAuthorityDigest})
+    >
+    authorizedDeliveries,
+    required bool stage,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.freeBusyExchanges == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(session, runtime!)._timezoneFreeBusyCommandBinding(
+      transaction,
+      upgradeId: upgradeId,
+      scopeId: scopeId,
+      commandId: commandId,
+      candidateBuild: candidateBuild,
+      authorizedDeliveries: authorizedDeliveries,
+      stage: stage,
     );
   }
 

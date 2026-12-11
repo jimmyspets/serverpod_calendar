@@ -1639,7 +1639,7 @@ def verify(database):
         return f"""
             {only_event} {source}
             UPDATE public.{commands} SET action = '{action}', method = '{method.lower()}',
-                "calendarId" = '{calendar}', "sourceId" = {source_id}, "expiresAt" = now() + interval '1 day',
+                "calendarId" = '{calendar}', "sourceId" = {source_id}, "expiresAt" = '2099-12-30 00:00:00',
                 "timezoneIdentity" = repeat('a',64), "calculationProfile" = 1, arguments = '{{}}',
                 payload = convert_from(decode('{wire}', 'base64'), 'UTF8'),
                 "payloadDigest" = '{sha256(payload).hexdigest()}'
@@ -1677,6 +1677,74 @@ def verify(database):
         assert carry["routeBindingDigest"] != changed["routeBindingDigest"]
         assert carry["carryForwardDigest"] != changed["carryForwardDigest"]
         if action == "publish":
+            old_build = {"iana": timezone["iana"], "sha256": timezone["tzfSha256"],
+                         "profile": timezone["profile"], "occurrenceIdentity": "a" * 64}
+            candidate_build = dict(old_build, iana="2026f", occurrenceIdentity="b" * 64)
+            authorized = {carry_delivery_id: {"carryForwardDigest": carry["carryForwardDigest"],
+                                              "hostAuthorityDigest": "c" * 64}}
+            binding_table = "public.serverpod_calendar_timezone_freebusy_command_binding"
+            binding_stage = "public.serverpod_calendar_stage_timezone_freebusy_command_binding"
+            binding_check = "public.serverpod_calendar_check_timezone_freebusy_command_binding"
+
+            def binding_call(function, current=old_build, candidate=candidate_build, siblings=authorized):
+                return f"""
+                    SELECT * FROM {function}('{upgrade}', 1, 10, '{carry_command_id}',
+                        $old${json.dumps(current)}$old$, $new${json.dumps(candidate)}$new$,
+                        $siblings${json.dumps(siblings)}$siblings$
+                    );
+                """
+
+            staged = binding_call(binding_stage)
+            checked = binding_call(binding_check)
+            sql(database, f"BEGIN; {setup} {proofs} {staged} ROLLBACK;",
+                expected_error="requires authority for every pending sibling")
+            other_siblings = ", ".join(f"'{delivery_prefix}{suffix}'" for suffix in [2, 4, 5, 6])
+            separate_siblings = f"""
+                WITH replacement AS (
+                    INSERT INTO public.{commands} ("scopeKey", "ownerKey", "commandId", "criteriaDigest",
+                        method, action, stamp, "payloadDigest", "byteCount",
+                        generation, receipt, "createdAt", "expiresAt")
+                    SELECT "scopeKey", "ownerKey", gen_random_uuid(), "criteriaDigest",
+                        'request', 'request', stamp, "payloadDigest", 0,
+                        generation, receipt, "createdAt", "expiresAt"
+                    FROM public.{commands} WHERE id = '{carry_command_id}'
+                    RETURNING id
+                )
+                UPDATE public.{deliveries} SET "commandId" = replacement.id FROM replacement
+                WHERE public.{deliveries}.id IN ({other_siblings});
+            """
+            isolated = setup + proofs + separate_siblings
+            sql(database, f"BEGIN; {isolated} {checked} ROLLBACK;",
+                expected_error="requires an exact current stage")
+            sql(database, f"BEGIN; {isolated} {binding_call(binding_stage, candidate=dict(candidate_build, iana='2026g'))} ROLLBACK;",
+                expected_error="requires the exact pending artifacts")
+            sql(database, f"BEGIN; {isolated} {binding_call(binding_stage, current=dict(old_build, occurrenceIdentity='d' * 64))} ROLLBACK;",
+                expected_error="requires the current command and saved identity")
+            sql(database, f"BEGIN; {isolated} {binding_call(binding_stage, siblings=dict(authorized, extra=authorized[carry_delivery_id]))} ROLLBACK;",
+                expected_error="requires exact pending sibling coverage")
+            identity_query = f"""SELECT "timezoneIdentity" FROM public.{commands} WHERE id = '{carry_command_id}';"""
+            binding_result = sql(database,
+                f"BEGIN; {isolated} {staged} {staged} {checked} {identity_query} ROLLBACK;").splitlines()
+            first_stage, retry_stage, confirmed_stage = (json.loads(value) for value in binding_result[-5:-2])
+            assert first_stage == retry_stage == confirmed_stage
+            assert first_stage["writeRows"] == 1 and first_stage["rewriteBytes"] == 64
+            assert first_stage["pendingCount"] == 1 and binding_result[-2] == "a" * 64
+            different_target = dict(candidate_build, occurrenceIdentity="d" * 64)
+            sql(database, f"BEGIN; {isolated} {staged} {binding_call(binding_stage, candidate=different_target)} ROLLBACK;",
+                expected_error="conflicts with the recorded stage")
+            sql(database, f"BEGIN; {isolated} {staged} {binding_call(binding_check, candidate=different_target)} ROLLBACK;",
+                expected_error="requires an exact current stage")
+            sql(database, f"BEGIN; {isolated} {staged} {changed_route} {checked} ROLLBACK;",
+                expected_error="sibling evidence changed")
+            lose_session(database, isolated + staged, committed=False, function_name=binding_stage)
+            assert sql(database, f"SELECT count(*) FROM {binding_table};") == "0"
+            cleaned = sql(database, f"""
+                BEGIN; {isolated} {staged}
+                SELECT * FROM {ABORT}('{upgrade}', 1, 1, 64);
+                SELECT count(*) FROM {binding_table}; ROLLBACK;
+            """)
+            assert cleaned.splitlines()[-2] == "0"
+
             new_attempt = add_first.replace(delivery_prefix + "2", carry_delivery_id)
             sql(database, f"BEGIN; {setup} {new_attempt} {carry_forward} ROLLBACK;",
                 expected_error="requires an unattempted delivery")
@@ -2321,6 +2389,7 @@ def main():
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
                 "timezone_organizer_wire_inputs_v1.sql", "timezone_organizer_wire_results_v1.sql",
                 "timezone_freebusy_carry_forward_inputs_v1.sql",
+                "timezone_freebusy_command_binding_stage_v1.sql",
                 "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
                 "timezone_organizer_carry_forward_inputs_v1.sql",
                 "timezone_organizer_carry_forward_stage_v1.sql",
