@@ -594,6 +594,56 @@ detects both changes. Also verify wrong artifacts, budget exhaustion,
 blocked findings, and abort preserve the original active identity and
 calendar rows.
 
+### Retained baseline staging proposal
+
+Review this first action independently. It covers the event, task and
+availability import profiles that already yield an equivalent retained
+source result. A missing result or blocker prevents scope readiness.
+
+- Stage one action per equivalent source using the existing evidence key
+  `(upgrade_id, scope_id, family, source_id)`. The private action row
+  references that evidence and stores the captured scope revision, source
+  revision, input and baseline digests, the exact old and derived new
+  profile strings, and the measured baseline JSON byte count. Both artifact
+  identities are tied to the pending upgrade UUID and rechecked with the
+  admitted activation generation. Neither profile is accepted from a
+  caller. Derive the new profile with the family's existing profile builder,
+  changing only the IANA release under this same-calculation-profile rollout.
+  A same-release artifact change uses the same profile string and still
+  requires valid evidence for both exact digests.
+- The owner stages bounded pages of at most 64 sources using the established
+  activation-before-scope lock order. Before storing an action, recapture
+  the source and verify the accepted evidence against the current source
+  revision, input digest, baseline profile and canonical value digest.
+  Verify candidate acceptance of the same retained canonical value with
+  the candidate build before staging. Bind its result to both artifacts
+  and to the recaptured source. An exact replay returns the prior result.
+  Conflicting or stale evidence rejects the page. Bounded abort deletes
+  stages before the retained evidence they reference.
+- Propose a per-upgrade baseline action cap of 256 rows and 32 MiB total
+  stored baseline JSON measured before application. Charge the complete
+  JSON column size, because updating even one field rewrites that value.
+  A same-profile action uses a verification slot and spends zero rewrite
+  bytes after recapture confirms the profile already equals the target.
+  Exceeding either cap blocks the upgrade. The final activation also
+  needs an approved overall row and write budget across all action families.
+- In the final activation transaction, recheck every stage with admission
+  closed and scope locks in ascending order. Verify complete one-to-one
+  coverage against the retained evidence inventory before any write.
+  Only update `importBaseline.profile` on the matched data row. Preserve
+  canonical source bytes, source metadata, native content, source revision,
+  protocol versions and timestamps. The transaction advances the affected
+  scope generations and active timezone identity together. Deliveries
+  and other pending work need their own verified dispositions before this
+  write can run. Any failure rolls back the baseline writes and the
+  activation update together.
+- Verify old-build and candidate-build parsing of the canonical source,
+  stale source and scope rejection, same-profile verification, byte and row
+  limits, retry after process loss, abort ordering and no partial writes
+  when final activation fails. After a successful switch, verify that the
+  same imported state remains usable through a candidate host and that an
+  old-generation host stays fenced.
+
 ## Alternatives and rollback
 
 Changing the pinned artifact in a rolling deployment can expose mixed
