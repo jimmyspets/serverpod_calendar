@@ -260,9 +260,12 @@ Use `serverpod_calendar_read_timezone_organizer_checkpoint` and
 meeting capture. The check runs the same checkpoint readers as the
 worker under the exact old build and verifies the saved binding. Its
 output contains digests and the publication kind or a blocker. Keep
-the capture out of logs and version control. The candidate checkpoint
-projection and current event still need proof before any delivery
-disposition.
+the capture out of logs and version control. Run
+`--organizer-checkpoint-candidate` with the candidate build and the same
+inputs. Verify that both reports carry the same checkpoint input digest
+and identify their respective builds. Each mode rejects a different
+compiled artifact. The current event and host authorization still
+need their own checks before any delivery disposition.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.

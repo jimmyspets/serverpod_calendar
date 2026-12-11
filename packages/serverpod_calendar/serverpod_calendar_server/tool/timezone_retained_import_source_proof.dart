@@ -57,16 +57,28 @@ final _uuidPattern = RegExp(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$');
 bool _isUuid(Object? value) =>
     value is String && _uuidPattern.firstMatch(value)?.end == value.length;
 
-void requireCompiledCurrentArtifact(RetainedSourceZoneProof artifacts) {
+void requireCompiledCurrentArtifact(RetainedSourceZoneProof artifacts) =>
+    _requireCompiledArtifact(
+      artifacts.currentIana,
+      artifacts.currentDigest,
+      'Current artifact must match the proof tool build.',
+    );
+
+void requireCompiledCandidateArtifact(RetainedSourceZoneProof artifacts) =>
+    _requireCompiledArtifact(
+      artifacts.candidateIana,
+      artifacts.candidateDigest,
+      'Candidate artifact must match the proof tool build.',
+    );
+
+void _requireCompiledArtifact(String iana, String digest, String mismatch) {
   final version = NamedZoneResolver.dataVersion;
   final compiled = base64Decode(
     NamedZoneResolver.dataIdentityMaterial.substring(version.length + 1),
   );
-  if (!version.startsWith('iana-${artifacts.currentIana}/') ||
-      artifacts.currentDigest != sha256.convert(compiled).toString()) {
-    throw const FormatException(
-      'Current artifact must match the proof tool build.',
-    );
+  if (!version.startsWith('iana-$iana/') ||
+      digest != sha256.convert(compiled).toString()) {
+    throw FormatException(mismatch);
   }
 }
 

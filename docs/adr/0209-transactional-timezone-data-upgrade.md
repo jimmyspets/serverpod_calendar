@@ -221,8 +221,13 @@ build's invitation and information publication checkpoint readers. It
 also verifies the saved event, calendar, method, UID and participant
 binding against the captured publication and meeting. An invalid
 checkpoint blocks this result even if the wire passed its own proof.
-Candidate checkpoint projection, current canonical state, result
-recording, current authority and delivery disposition remain open.
+Run `--organizer-checkpoint-candidate` on the same captured page with
+the exact candidate build. Each report identifies which artifact it
+validated and binds the captured input digest. Different capture
+digests cannot establish a paired result. The candidate runs the
+same checkpoint validation against its own timezone data. Current
+canonical state, paired result recording, current authority and
+delivery disposition remain open.
 
 ## Database activation model under review
 
