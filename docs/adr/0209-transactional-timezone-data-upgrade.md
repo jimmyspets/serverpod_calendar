@@ -297,9 +297,12 @@ The maintainer approved the [organizer carry-forward design](../timezone-organiz
 in PR #346. The [carry-forward evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_carry_forward_inputs_v1.sql)
 rechecks the exact positive wire and checkpoint proof bindings and
 requires a current source and unclaimed, unattempted delivery with time
-remaining. The reader returns a digest for the next authorization and
-staging steps. The worker's method-specific authorization, the typed
-disposition and the final activation call remain open.
+remaining. The [staged disposition](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_carry_forward_stage_v1.sql)
+binds the captured proof to an opaque host authority digest and rechecks
+both before activation. Trusted maintenance calls reuse the scheduling
+worker's method-specific source and route authorization in the same
+host-coordinated transaction. The final activation writer still needs to
+require a checked disposition for every unresolved organizer delivery.
 
 ## Database activation model under review
 
