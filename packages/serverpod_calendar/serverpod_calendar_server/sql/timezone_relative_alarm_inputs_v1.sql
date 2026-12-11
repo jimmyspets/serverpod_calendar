@@ -38,8 +38,18 @@ BEGIN
     ELSE
         SELECT jsonb_build_object('revision', source.revision, 'content', data.content,
             'progress', data.progress, 'cancelledFrom', data."cancelledFrom",
-            'hasOccurrences', EXISTS (
-                SELECT FROM public.serverpod_calendar_task_occurrence WHERE "taskId" = source.id
+            'sourceState', data."sourceState", 'protocolUid', data."protocolUid",
+            'protocolVersion', CASE WHEN data."sourceState" IS NOT NULL THEN data."protocolVersion" END,
+            'occurrences', (
+                WITH rows AS MATERIALIZED (
+                    SELECT occurrence."originalKey" AS original_key, to_jsonb(occurrence) AS value
+                    FROM public.serverpod_calendar_task_occurrence AS occurrence
+                    WHERE occurrence."taskId" = source.id
+                    ORDER BY occurrence."originalKey" LIMIT 1001
+                )
+                SELECT CASE WHEN count(*) <= 1000 AND coalesce(sum(octet_length(value::text)), 0) <= 1048576
+                    THEN (SELECT coalesce(jsonb_agg(value ORDER BY original_key), '[]'::jsonb) FROM rows)
+                END FROM rows
             ))
         INTO parent_input
         FROM public.serverpod_calendar_task AS source
@@ -51,7 +61,7 @@ BEGIN
             AND source."deletedAt" IS NULL;
     END IF;
     captured := jsonb_build_object(
-        'firingEvidence', evidence, 'parentKind', alarm."parentKind",
+        'firingEvidence', evidence, 'parentKind', alarm."parentKind", 'parentId', alarm."parentId",
         'parent', parent_input, 'definition', alarm.definition,
         'planTimingDigest', (SELECT "timingDigest" FROM public.serverpod_calendar_alarm_plan
             WHERE "alarmId" = alarm.id AND "scopeKey" = alarm."scopeKey"),
