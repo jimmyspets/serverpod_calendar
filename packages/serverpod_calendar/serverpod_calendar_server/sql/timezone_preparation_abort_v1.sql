@@ -1,55 +1,22 @@
--- Apply once as schema owner after timezone_calendar_zone_scan_v1.sql.
+-- Apply as schema owner after timezone_calendar_zone_scan_v1.sql.
+-- Reapply before installing final activation cleanup if abort was installed earlier.
 BEGIN;
 
-CREATE FUNCTION public.serverpod_calendar_abort_timezone_preparation(
-    requested_upgrade uuid,
-    admitted_generation bigint,
-    expected_preparation_revision bigint,
-    page_size integer DEFAULT 64
-) RETURNS TABLE (discarded integer, abort_complete boolean, preparation_revision bigint)
+-- Internal page deletion shared by pre-switch abort and post-switch cleanup.
+-- Callers hold the exclusive activation lock and authorize the upgrade first.
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_discard_timezone_preparation_page(
+    requested_upgrade uuid, page_size integer
+) RETURNS integer
 LANGUAGE plpgsql
 SET search_path = pg_catalog
-AS $abort$
+AS $discard$
 DECLARE
-    activation public.serverpod_calendar_timezone_activation%ROWTYPE;
     removed integer;
     remaining integer;
     source_removed integer;
     event_removed integer;
     calendar_removed integer;
 BEGIN
-    IF requested_upgrade IS NULL OR expected_preparation_revision IS NULL
-        OR expected_preparation_revision NOT BETWEEN 1 AND 9007199254740990
-        OR page_size IS NULL OR page_size NOT BETWEEN 1 AND 64
-    THEN
-        RAISE EXCEPTION 'Invalid timezone preparation abort parameters';
-    END IF;
-
-    SELECT * INTO activation
-    FROM public.serverpod_calendar_timezone_activation
-    WHERE id = 1 FOR UPDATE;
-    IF NOT FOUND OR activation.mode <> 'maintenance'
-        OR activation.generation IS DISTINCT FROM admitted_generation
-    THEN
-        RAISE EXCEPTION 'Timezone preparation abort requires the matching closed activation gate';
-    END IF;
-    IF activation.last_aborted_upgrade = requested_upgrade
-        AND activation.preparation_revision = expected_preparation_revision + 1
-    THEN
-        RETURN QUERY SELECT 0, true, activation.preparation_revision;
-        RETURN;
-    END IF;
-    IF activation."pendingUpgradeId" IS DISTINCT FROM requested_upgrade
-        OR activation.preparation_revision <> expected_preparation_revision
-    THEN
-        RAISE EXCEPTION 'Timezone preparation abort does not match the pending preparation';
-    END IF;
-
-    UPDATE public.serverpod_calendar_timezone_activation
-    SET preparation_aborting = true,
-        "updatedAt" = clock_timestamp() AT TIME ZONE 'UTC'
-    WHERE id = 1 AND NOT preparation_aborting;
-
     removed := 0;
     IF to_regclass('public.serverpod_calendar_timezone_task_timing') IS NOT NULL THEN
         WITH page AS (
@@ -419,6 +386,59 @@ BEGIN
         GET DIAGNOSTICS remaining = ROW_COUNT;
         removed := removed + remaining;
     END IF;
+
+    RETURN removed;
+END;
+$discard$;
+
+REVOKE ALL ON FUNCTION public.serverpod_calendar_discard_timezone_preparation_page(uuid, integer) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_abort_timezone_preparation(
+    requested_upgrade uuid,
+    admitted_generation bigint,
+    expected_preparation_revision bigint,
+    page_size integer DEFAULT 64
+) RETURNS TABLE (discarded integer, abort_complete boolean, preparation_revision bigint)
+LANGUAGE plpgsql
+SET search_path = pg_catalog
+AS $abort$
+DECLARE
+    activation public.serverpod_calendar_timezone_activation%ROWTYPE;
+    removed integer;
+BEGIN
+    IF requested_upgrade IS NULL OR expected_preparation_revision IS NULL
+        OR expected_preparation_revision NOT BETWEEN 1 AND 9007199254740990
+        OR page_size IS NULL OR page_size NOT BETWEEN 1 AND 64
+    THEN
+        RAISE EXCEPTION 'Invalid timezone preparation abort parameters';
+    END IF;
+
+    SELECT * INTO activation
+    FROM public.serverpod_calendar_timezone_activation
+    WHERE id = 1 FOR UPDATE;
+    IF NOT FOUND OR activation.mode <> 'maintenance'
+        OR activation.generation IS DISTINCT FROM admitted_generation
+    THEN
+        RAISE EXCEPTION 'Timezone preparation abort requires the matching closed activation gate';
+    END IF;
+    IF activation.last_aborted_upgrade = requested_upgrade
+        AND activation.preparation_revision = expected_preparation_revision + 1
+    THEN
+        RETURN QUERY SELECT 0, true, activation.preparation_revision;
+        RETURN;
+    END IF;
+    IF activation."pendingUpgradeId" IS DISTINCT FROM requested_upgrade
+        OR activation.preparation_revision <> expected_preparation_revision
+    THEN
+        RAISE EXCEPTION 'Timezone preparation abort does not match the pending preparation';
+    END IF;
+
+    UPDATE public.serverpod_calendar_timezone_activation
+    SET preparation_aborting = true,
+        "updatedAt" = clock_timestamp() AT TIME ZONE 'UTC'
+    WHERE id = 1 AND NOT preparation_aborting;
+
+    removed := public.serverpod_calendar_discard_timezone_preparation_page(requested_upgrade, page_size);
 
     IF EXISTS (
         SELECT 1 FROM public.serverpod_calendar_timezone_scope_preparation
