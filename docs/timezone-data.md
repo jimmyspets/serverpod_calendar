@@ -310,6 +310,12 @@ pair. Recurring originals require an exact match within the worker's
 bounded projection. The task capture binds stored occurrence edits and
 effective progress. A task cutoff excludes masked originals.
 
+After completing both alarm inventories, use
+`serverpod_calendar_read_timezone_alarm_plan_evidence` to bind a plan
+to its pending firings and recorded results. The counts show which
+firings have evidence available for review. Current firing proofs and
+candidate plan coverage still require revalidation.
+
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
 It applies the runtime recurrence rule to each artifact with a shared

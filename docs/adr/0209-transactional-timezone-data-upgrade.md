@@ -166,6 +166,15 @@ same validator as the worker, including membership, timing edits and
 effective progress. Completed or cancelled occurrences block delivery
 proof. Current recipient authority and delivery decisions remain open.
 
+The [alarm plan evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_alarm_plan_evidence_v1.sql)
+requires completed plan and firing inventories. It binds the plan,
+current alarm and parent revision, and bounded pending firing set.
+It counts captured firings and those with a recorded proof separately.
+An invalid parent, outstanding claim, missing firing capture, or dirty
+plan is reported separately from a plan that needs candidate proof.
+Final reconciliation still requires rechecking each firing result and
+proving the candidate plan.
+
 An immutable scheduling or free/busy command with a changed or
 unprovable source projection cannot submit or retry under the old
 identity. Withdraw it with an auditable reason and require a new explicit
