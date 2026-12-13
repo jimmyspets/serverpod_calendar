@@ -113,3 +113,16 @@ the matching committed receipt. Its result binds that rehearsal to the
 receipt. The probe leaves admission closed. The future reopen command
 must also require completed reconciliation and successful synthetic
 rehearsal evidence.
+
+## Distinct rehearsal builds
+
+Run `python tool/timezone_rehearsal_builds.py` from the workspace root
+with the pinned Dart toolkit and resolved workspace dependencies. It
+generates two disposable artifacts with different offsets for
+`Test/Activation` and `Test/Activation_Alias`, checks both with the
+offline comparator, and compiles each identity probe using an isolated
+copy of the calendar core. The manifests, package configurations and
+compiled probes stay under ignored `.local/timezone-activation-artifacts`.
+The probe verifies the exact artifact hash and profile of each build.
+The host switch, worker and rollback rehearsal still needs the actual
+activation transaction.
