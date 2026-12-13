@@ -41,6 +41,9 @@ The terminal result records provider acceptance. It makes no claim about
 receipt, presentation or action by the recipient. This disposition has
 no retry or transport path. Work with unknown acceptance or a verified
 non-acceptance requires its own approved decision.
+The [verified non-acceptance proposal](timezone-freebusy-nonacceptance-proposal.md)
+covers the separate case where the host can rule out acceptance of
+every attempt for an otherwise eligible packet.
 
 ## Acceptance
 

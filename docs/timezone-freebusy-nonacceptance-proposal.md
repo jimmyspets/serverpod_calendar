@@ -1,0 +1,40 @@
+# Timezone upgrade free/busy non-acceptance reconciliation proposal
+
+This proposal covers interrupted free/busy attempts when the host can
+verify that none of the attempts for the exact delivery reached provider
+acceptance. It extends [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md).
+An audit gap or an ambiguous result blocks this disposition.
+
+## Evidence and disposition
+
+- Bind the verified non-acceptance evidence for every captured attempt
+  to the exact command, delivery identity, immutable packet digest,
+  verified route, delivery generation, and current lease fence. Require
+  a complete bounded ledger and a trusted coordinated host audit.
+  Missing outcomes or a transport timeout never establish non-acceptance.
+- Require the prior workers to be stopped and the active claim drained.
+  The exact packet must remain eligible, with a current source and
+  route, an unexpired deadline, and remaining attempts. Reuse the
+  existing method-specific authorization and proof. Publish and share
+  require the equivalent snapshot and command-binding rewrite. Requests
+  and refusals require the existing data-free wire and source proofs.
+- Stage a typed disposition under the maintenance gate. Keep the
+  existing packet, delivery identity and idempotency key, generation,
+  attempt count, history, and lease fence. Exact retries replay the
+  same disposition. Conflicting evidence requires new preparation.
+- In the final transaction, recheck all captured facts and the latest
+  coordinated audit. Clear an expired verified lease and restore
+  the eligible queued state. Preserve the existing retry time if it
+  still fits before expiry. Count the delivery write when required
+  and combine it with any command binding rewrite in the activation
+  budget. The candidate worker rechecks ordinary authority and takes
+  a new fenced lease only after reopen.
+
+## Acceptance
+
+Use synthetic transport to exercise verified non-acceptance on each
+attempt, a missing or ambiguous audit result, a live claim, expired or
+exhausted work, changed source and route, exact receipt replay, and
+rollback on a later activation failure. Verify unaffected receipts
+and attempts remain byte-for-byte unchanged and that the candidate
+worker reuses the same delivery key after reopen.
