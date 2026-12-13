@@ -60,7 +60,12 @@ opaque host authority digest and the reviewed carry-forward digest for
 every pending sibling. An exact retry returns the saved stage's accounting.
 Abort and post-commit cleanup discard the private stage.
 
-The checked result gives the old and target validation identities and the
-measured rewrite cost. The final activation writer must recheck the full
-free/busy inventory, consume each command stage once under the same lock,
-and apply the binding with the artifact and receipt commit.
+After obtaining fresh coordinated host authorization for each pending
+delivery, call `serverpod_calendar_preflight_timezone_freebusy_command_bindings`
+in the final transaction with the authority inputs keyed by command UUID.
+It locks the complete captured scope set, verifies each completed free/busy
+checkpoint, and rechecks every staged command. It returns the exact
+command rewrites, affected scope IDs, row count and byte count. The final
+activation writer must consume these results under the same lock and
+apply the bindings with the artifact and receipt commit. A request,
+refusal or unresolved attempt remains a blocker for this preflight.
