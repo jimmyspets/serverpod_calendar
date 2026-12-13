@@ -408,6 +408,26 @@ abstract final class CalendarModule {
     };
   }
 
+  /// Verify the committed candidate and closed normal admission from the
+  /// candidate host's trusted maintenance connection before reopening.
+  static Future<Map<String, Object?>> probeTimezoneReopen(
+    Session session, {
+    required UuidValue upgradeId,
+    required int preparationRevision,
+    required String oldRelease,
+    required String oldDigest,
+  }) {
+    final gate = _installed[session.serverpod]?.timezoneActivation;
+    if (gate == null) throw _failure(CalendarFailureCode.unavailable);
+    return gate.probeReopen(
+      session,
+      upgradeId: upgradeId,
+      preparationRevision: preparationRevision,
+      oldRelease: oldRelease,
+      oldDigest: oldDigest,
+    );
+  }
+
   /// Authorize an exact free/busy delivery in a host's coordinated
   /// maintenance transaction without claiming work or sending transport.
   static Future<void> authorizeTimezoneFreeBusyCarryForward(

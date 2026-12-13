@@ -83,7 +83,7 @@ available under the closed gate. The [completion receipt reader](../packages/ser
 checks the exact request against the currently committed gate and
 returns the same receipt before and after reopen. The disposable scope
 fixture exercises loss before and after a synthetic commit. The final
-activation writer and reopen still need implementation. Each delivery,
+activation writer and reopen transition remain open. Each delivery,
 booking and alarm action requires its own typed reconciliation and evidence.
 
 The [cleanup command](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_activation_cleanup_v1.sql)
@@ -104,3 +104,12 @@ The [upgrade identity guard](../packages/serverpod_calendar/serverpod_calendar_s
 rejects a pending upgrade that reuses the most recent committed receipt's
 UUID. A rollback capture requires a fresh UUID and the current
 preparation revision under the active candidate identity.
+
+The candidate host can run `CalendarModule.probeTimezoneReopen` through
+its trusted owner connection after the switch. The probe reads the same
+locked gate row used for ordinary admission, requires maintenance mode
+and the exact compiled artifact and configured generation, and reads
+the matching committed receipt. Its result binds that rehearsal to the
+receipt. The probe leaves admission closed. The future reopen command
+must also require completed reconciliation and successful synthetic
+rehearsal evidence.
