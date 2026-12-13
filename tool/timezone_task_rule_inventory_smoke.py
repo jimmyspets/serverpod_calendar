@@ -1269,6 +1269,117 @@ def verify(database):
     assert unattempted["sourceRequirement"] == "sourceAndRouteProofRequired"
     assert unattempted["transportRequirement"] == "unattempted" and unattempted["observedAttempts"] == 0
     assert unattempted["deliveryInputDigest"] == first["items"][0]["inputDigest"]
+
+    data_free_id = delivery_prefix + "1"
+    data_free_command = "61000000-0000-4000-8000-000000000001"
+    data_free_source = "64000000-0000-4000-8000-000000000004"
+    data_free_head = "64000000-0000-4000-8000-000000000005"
+    data_read = f"""
+        SELECT public.serverpod_calendar_read_timezone_freebusy_data_free('{upgrade}', 1, 10, '{data_free_id}');
+    """
+    data_setup = f"""
+        UPDATE public.{commands} SET "calendarId" = '{calendar}', arguments = '{{}}',
+            "expiresAt" = '2099-12-30 00:00:00' WHERE id = '{data_free_command}';
+        UPDATE public.{deliveries} SET "authorityRef" = 'Synthetic private authority'
+        WHERE id = '{data_free_id}';
+    """
+    refusal_setup = f"""
+        INSERT INTO public.serverpod_calendar_fb_request_head
+            (id, "scopeKey", "ownerKey", "correlationDigest", "calendarId", "bindingRef",
+             "requesterAddress", "currentSourceId", "latestCommandId", "sourceRevision",
+             "replyRevision", "createdAt", "updatedAt", "expiresAt")
+        VALUES ('{data_free_head}', 'synthetic-source-inventory', 'Synthetic private owner',
+            repeat('a',64), '{calendar}', 'Synthetic private authority', 'hidden@example.invalid',
+            '{data_free_source}', '{data_free_command}', 1, 1, '2030-01-03', '2030-01-03', '2099-12-30 00:00:00');
+        INSERT INTO public.serverpod_calendar_fb_source
+            (id, "scopeKey", "ownerKey", method, "headId", "payloadDigest", "byteCount",
+             payload, "sourceStamp", "receivedAt", "expiresAt")
+        VALUES ('{data_free_source}', 'synthetic-source-inventory', 'Synthetic private owner',
+            'request', '{data_free_head}', encode(sha256(convert_to('synthetic request', 'UTF8')), 'hex'),
+            17, 'synthetic request', '2030-01-03', '2030-01-03', '2099-12-30 00:00:00');
+        UPDATE public.{commands} SET method = 'reply', action = 'refuse', "sourceId" = '{data_free_source}'
+        WHERE id = '{data_free_command}';
+    """
+    for action, extra in [("request", ""), ("refuse", refusal_setup)]:
+        readback = sql(database, f"BEGIN; {data_setup} {extra} {data_read} ROLLBACK;").splitlines()[-2]
+        data = json.loads(readback)
+        assert data["action"] == action and "private" not in readback.lower()
+        current_proof = {"artifact": data["currentArtifact"], "profile": data["profile"], "inputDigest": data["inputDigest"]}
+        candidate_proof = dict(current_proof, artifact=data["candidateArtifact"])
+
+        def data_stage(candidate=candidate_proof):
+            return f"""
+                SELECT * FROM public.serverpod_calendar_stage_timezone_freebusy_data_free(
+                    '{upgrade}', 1, 10, '{data_free_id}',
+                    $old${json.dumps(current_proof)}$old$, $new${json.dumps(candidate)}$new$, repeat('a',64));
+            """
+
+        data_check = f"""
+            SELECT public.serverpod_calendar_check_timezone_freebusy_data_free(
+                '{upgrade}', 1, 10, '{data_free_id}', repeat('a',64));
+        """
+        # Stage and replay within the same fixture transaction. A refusal
+        # binds the original head and source timestamps as well.
+        staged = sql(database, f"BEGIN; {data_setup} {extra} {data_stage()} {data_stage()} ROLLBACK;")
+        assert staged.splitlines()[-3:-1] == [data["inputDigest"]] * 2
+        sql(database, f"BEGIN; {data_setup} {extra} {data_stage(current_proof)} ROLLBACK;",
+            expected_error="requires both exact artifact reports")
+        sql(database, f"""
+            BEGIN; {data_setup} {extra} {data_stage()}
+            UPDATE public.{deliveries} SET "routeRef" = 'changed-route' WHERE id = '{data_free_id}';
+            {data_check} ROLLBACK;
+        """, expected_error="requires a current disposition and authority")
+
+        if action == "request":
+            other_inventory = f"""
+                DELETE FROM public.{deliveries} WHERE id = '{delivery_prefix}7';
+                INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
+                VALUES ('{upgrade}', 20, 'freeBusy', true);
+                DELETE FROM {delivery_work} WHERE upgrade_id = '{upgrade}' AND family = 'freeBusy'
+                    AND delivery_id <> '{data_free_id}';
+                UPDATE {checkpoint_table} SET review_required = 1
+                WHERE upgrade_id = '{upgrade}' AND scope_id = 10 AND family = 'freeBusy';
+            """
+            # The positive synthetic inventory contains only this pending request.
+            builds = dict(timezone, occurrenceIdentity="a" * 64)
+            old_build = {"iana": builds["iana"], "sha256": builds["tzfSha256"], "profile": builds["profile"],
+                         "occurrenceIdentity": builds["occurrenceIdentity"]}
+            new_build = dict(old_build, iana="2026f", occurrenceIdentity="b" * 64)
+
+            def data_preflight(authority):
+                return f"""
+                    SELECT public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
+                        '{upgrade}', 1, 1, $old${json.dumps(old_build)}$old$,
+                        $new${json.dumps(new_build)}$new$, '{{}}', $auth${json.dumps(authority)}$auth$);
+                """
+
+            preflight = data_preflight({data_free_id: "a" * 64})
+            account = sql(database,
+                f"BEGIN; {data_setup} {data_stage()} {other_inventory} {preflight} ROLLBACK;").splitlines()[-2]
+            assert json.loads(account) == {"writeRows": 0, "rewriteBytes": 0, "changedScopes": [], "commandRewrites": []}
+            sql(database, f"BEGIN; {data_setup} {data_stage()} {other_inventory} {data_preflight({})} ROLLBACK;",
+                expected_error="Invalid data-free authority digest")
+            added = data_preflight({data_free_id: "a" * 64, "extra": "a" * 64})
+            sql(database, f"BEGIN; {data_setup} {data_stage()} {other_inventory} {added} ROLLBACK;",
+                expected_error="requires exact staged data-free coverage")
+
+        if action == "refuse":
+            sql(database, f"""
+                BEGIN; {data_setup} {extra}
+                UPDATE public.serverpod_calendar_fb_request_head SET conflicted = true WHERE id = '{data_free_head}';
+                {data_read} ROLLBACK;
+            """, expected_error="requires the current request head")
+    sql(database, f"""
+        BEGIN; {data_setup}
+        UPDATE public.{commands} SET "timezoneIdentity" = repeat('a',64) WHERE id = '{data_free_command}';
+        {data_read} ROLLBACK;
+    """, expected_error="without snapshot state")
+    sql(database, f"""
+        BEGIN; {data_setup}
+        UPDATE public.{commands} SET "expiresAt" = now() WHERE id = '{data_free_command}';
+        {data_read} ROLLBACK;
+    """, expected_error="requires time remaining")
+
     snapshot_action = f"UPDATE public.{commands} SET action = 'share' WHERE id = '61000000-0000-4000-8000-000000000001';"
     snapshot_result = sql(database, f"BEGIN; {snapshot_action} {freebusy_evidence(1)} ROLLBACK;").splitlines()[-2]
     assert json.loads(snapshot_result)["sourceRequirement"] == "snapshotProofRequired"
@@ -2439,6 +2550,7 @@ def main():
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
                 "timezone_organizer_wire_inputs_v1.sql", "timezone_organizer_wire_results_v1.sql",
                 "timezone_freebusy_carry_forward_inputs_v1.sql",
+                "timezone_freebusy_data_free_v1.sql",
                 "timezone_freebusy_command_binding_stage_v1.sql",
                 "timezone_freebusy_command_activation_preflight_v1.sql",
                 "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",

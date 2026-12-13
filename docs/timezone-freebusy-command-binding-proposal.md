@@ -67,7 +67,6 @@ It locks the complete captured scope set, verifies each completed free/busy
 checkpoint, and rechecks every staged command. It returns the exact
 command rewrites, affected scope IDs, row count and byte count. The final
 activation writer must consume these results under the same lock and
-apply the bindings with the artifact and receipt commit. A request,
-refusal or unresolved attempt remains a blocker for this preflight.
-The [data-free carry-forward proposal](timezone-freebusy-data-free-carry-forward-proposal.md)
-covers the separate request and refusal disposition.
+apply the bindings with the artifact and receipt commit. The
+[data-free carry-forward design](timezone-freebusy-data-free-carry-forward-proposal.md)
+covers requests and refusals. Unresolved attempts remain blockers.

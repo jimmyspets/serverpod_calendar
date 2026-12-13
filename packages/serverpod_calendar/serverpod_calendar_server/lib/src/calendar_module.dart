@@ -454,6 +454,34 @@ abstract final class CalendarModule {
     );
   }
 
+  /// Checks the exact data-free packet, source and route without making a claim.
+  /// Run on each reviewed build using the pending generation under maintenance.
+  static Future<Map<String, Object?>> reviewTimezoneFreeBusyDataFree(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required String reviewedDigest,
+    required bool candidate,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.freeBusyExchanges == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(
+      session,
+      runtime!,
+    )._reviewTimezoneFreeBusyCarryForward(
+      transaction,
+      upgradeId: upgradeId,
+      scopeId: scopeId,
+      deliveryId: deliveryId,
+      reviewedDigest: reviewedDigest,
+      dataFreeArtifact: candidate ? 'candidateArtifact' : 'currentArtifact',
+    );
+  }
+
   /// Stages or rechecks the validation identity of an entire free/busy command.
   /// The coordinated host supplies current authority for every pending
   /// delivery and the reviewed report from the exact candidate build.
