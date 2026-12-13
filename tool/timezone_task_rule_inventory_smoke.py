@@ -2094,7 +2094,88 @@ def verify(database):
             f"BEGIN; {setup} {proofs} {changed_route} {carry_forward} ROLLBACK;").splitlines()[-2])
         assert carry["routeBindingDigest"] != changed["routeBindingDigest"]
         assert carry["carryForwardDigest"] != changed["carryForwardDigest"]
+
         if action == "publish":
+            snapshot_retry_setup = setup + exact_retry
+            snapshot_retry_audit = json.loads(sql(database,
+                f"BEGIN; {snapshot_retry_setup} {retry_read} ROLLBACK;").splitlines()[-2])
+            snapshot_transport = stage_retry(dict(verified, inputDigest=snapshot_retry_audit["inputDigest"]))
+            retry_snapshot = json.loads(sql(database, f"""
+                BEGIN; {snapshot_retry_setup}
+                {snapshot_read.replace(carry_delivery_id, acceptance_delivery)} ROLLBACK;
+            """).splitlines()[-2])
+            retry_refs = json.loads(sql(database, f"""
+                BEGIN; {snapshot_retry_setup}
+                {refs_read.replace(carry_delivery_id, acceptance_delivery)} ROLLBACK;
+            """).splitlines()[-2])
+            old_coverage = proof_cli(retry_snapshot, mode="--freebusy-snapshot")
+            old_refs = proof_cli(retry_refs, mode="--freebusy-source-refs")
+            assert old_coverage.returncode == old_refs.returncode == 0
+            coverage_proof = json.loads(old_coverage.stdout)
+            retry_source_proof = json.loads(old_refs.stdout)
+            proofs_for_retry = (
+                record_snapshot(coverage_proof).replace(carry_delivery_id, acceptance_delivery)
+                + record_refs(retry_source_proof).replace(carry_delivery_id, acceptance_delivery)
+            )
+            requested_snapshot_retry = f"""
+                SELECT public.serverpod_calendar_read_timezone_freebusy_carry_forward(
+                    {acceptance_args}, 8, repeat('a',64));
+            """
+            sql(database, f"BEGIN; {snapshot_retry_setup} {requested_snapshot_retry} ROLLBACK;",
+                expected_error="requires a current transport audit")
+            history = json.loads(sql(database, f"""
+                BEGIN; {snapshot_retry_setup} {snapshot_transport} {proofs_for_retry}
+                {requested_snapshot_retry} ROLLBACK;
+            """).splitlines()[-2])
+            assert history["retryInputDigest"] == snapshot_retry_audit["inputDigest"]
+            assert history["action"] == "publish" and history["deliveryId"] == acceptance_delivery
+            sql(database, f"""
+                BEGIN; {snapshot_retry_setup} {snapshot_transport} {proofs_for_retry}
+                UPDATE public.{deliveries} SET "routeRef" = 'changed-route' WHERE id = '{acceptance_delivery}';
+                {requested_snapshot_retry} ROLLBACK;
+            """, expected_error="requires a current transport audit")
+
+        if action == "publish":
+
+            snapshot_retry_siblings = f"""
+                UPDATE public.{deliveries} SET state = 'withdrawn', "terminalAt" = '2020-01-03',
+                    "leaseUntil" = NULL, "leaseOwner" = NULL, "leaseToken" = NULL
+                WHERE "commandId" = '{carry_command_id}' AND id <> '{acceptance_delivery}';
+            """
+            snapshot_authorizations = {acceptance_delivery: {
+                "carryForwardDigest": history["carryForwardDigest"], "hostAuthorityDigest": "b" * 64,
+                "retryLimit": 8, "retryAuditDigest": "a" * 64,
+            }}
+            saved_build = dict(old_retry_build, occurrenceIdentity="a" * 64)
+            target_build = dict(candidate_retry_build, occurrenceIdentity="b" * 64)
+            stage_retry_snapshot = f"""
+                SELECT public.serverpod_calendar_stage_timezone_freebusy_command_binding(
+                    '{upgrade}', 1, 10, '{carry_command_id}', $old${json.dumps(saved_build)}$old$,
+                    $new${json.dumps(target_build)}$new$, $deliveries${json.dumps(snapshot_authorizations)}$deliveries$);
+            """
+
+            def snapshot_activation(retries):
+                return f"""
+                    SELECT public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
+                        '{upgrade}', 1, 1, $old${json.dumps(saved_build)}$old$,
+                        $new${json.dumps(target_build)}$new$,
+                        $commands${json.dumps({carry_command_id: snapshot_authorizations})}$commands$,
+                        '{{}}', $retry${json.dumps(retries)}$retry$);
+                """
+
+            staged_snapshot_setup = (snapshot_retry_setup + snapshot_transport + proofs_for_retry
+                                     + snapshot_retry_siblings + stage_retry_snapshot + data_retry_inventory)
+            snapshot_cost = json.loads(sql(database, f"""
+                BEGIN; {staged_snapshot_setup} {snapshot_activation(retry_audits)} ROLLBACK;
+            """).splitlines()[-2])
+            assert snapshot_cost["writeRows"] == 2 and snapshot_cost["rewriteBytes"] > 64
+            assert snapshot_cost["changedScopes"] == [10]
+            assert snapshot_cost["commandRewrites"][0]["commandId"] == carry_command_id
+            assert snapshot_cost["retryRewrites"][0]["deliveryId"] == acceptance_delivery
+            sql(database, f"""
+                BEGIN; {staged_snapshot_setup} {snapshot_activation({})} ROLLBACK;
+            """, expected_error="requires the exact snapshot retry audit")
+
             old_build = {"iana": timezone["iana"], "sha256": timezone["tzfSha256"],
                          "profile": timezone["profile"], "occurrenceIdentity": "a" * 64}
             candidate_build = dict(old_build, iana="2026f", occurrenceIdentity="b" * 64)

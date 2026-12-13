@@ -1,7 +1,7 @@
 -- Apply as schema owner after timezone_freebusy_carry_forward_inputs_v1.sql.
 BEGIN;
 
-CREATE TABLE public.serverpod_calendar_timezone_freebusy_command_binding (
+CREATE TABLE IF NOT EXISTS public.serverpod_calendar_timezone_freebusy_command_binding (
     upgrade_id uuid NOT NULL,
     scope_id bigint NOT NULL,
     command_id uuid NOT NULL,
@@ -16,7 +16,7 @@ REVOKE ALL ON TABLE public.serverpod_calendar_timezone_freebusy_command_binding 
 
 -- The owner supplies the reviewed output from both exact builds and the
 -- exact delivery evidence and authority obtained in the same transaction.
-CREATE FUNCTION public.serverpod_calendar_read_timezone_freebusy_command_binding(
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_freebusy_command_binding(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_command uuid,
     old_build jsonb, candidate_build jsonb, authorized_deliveries jsonb
 ) RETURNS jsonb
@@ -29,6 +29,9 @@ DECLARE
     delivery public.serverpod_calendar_fb_delivery%ROWTYPE;
     delivery_evidence jsonb;
     authority jsonb;
+    retry_limit integer;
+    retry_audit text;
+    expected_authority jsonb;
     bindings jsonb := '[]'::jsonb;
     sibling_count integer := 0;
     pending_count integer := 0;
@@ -114,13 +117,31 @@ BEGIN
         IF (authority->>'hostAuthorityDigest' ~ '^[0-9a-f]{64}$') IS NOT TRUE THEN
             RAISE EXCEPTION 'Free/busy command binding requires authority for every pending sibling';
         END IF;
+        retry_limit := NULL;
+        retry_audit := NULL;
+        IF authority ?| ARRAY['retryLimit', 'retryAuditDigest'] THEN
+            IF (jsonb_typeof(authority->'retryLimit') = 'number' AND (authority->>'retryLimit') ~ '^[1-8]$'
+                AND jsonb_typeof(authority->'retryAuditDigest') = 'string'
+                AND (authority->>'retryAuditDigest') ~ '^[0-9a-f]{64}$') IS NOT TRUE
+            THEN
+                RAISE EXCEPTION 'Invalid free/busy command sibling retry audit';
+            END IF;
+            retry_limit := (authority->>'retryLimit')::integer;
+            retry_audit := authority->>'retryAuditDigest';
+        END IF;
         delivery_evidence := public.serverpod_calendar_read_timezone_freebusy_carry_forward(
-            requested_upgrade, admitted_generation, requested_scope, delivery.id
+            requested_upgrade, admitted_generation, requested_scope, delivery.id, retry_limit, retry_audit
         );
-        IF authority IS DISTINCT FROM jsonb_build_object(
+        expected_authority := jsonb_build_object(
             'carryForwardDigest', delivery_evidence->'carryForwardDigest',
             'hostAuthorityDigest', authority->>'hostAuthorityDigest'
-        ) THEN
+        );
+        IF retry_limit IS NOT NULL THEN
+            expected_authority := expected_authority || jsonb_build_object(
+                'retryLimit', retry_limit, 'retryAuditDigest', retry_audit
+            );
+        END IF;
+        IF authority IS DISTINCT FROM expected_authority THEN
             RAISE EXCEPTION 'Free/busy command binding sibling evidence changed';
         END IF;
         bindings := bindings || jsonb_build_array(authority || jsonb_build_object('deliveryId', delivery.id));
@@ -141,7 +162,7 @@ BEGIN
 END;
 $read$;
 
-CREATE FUNCTION public.serverpod_calendar_stage_timezone_freebusy_command_binding(
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_stage_timezone_freebusy_command_binding(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_command uuid,
     old_build jsonb, candidate_build jsonb, authorized_deliveries jsonb
 ) RETURNS jsonb
@@ -178,7 +199,7 @@ $stage$;
 
 -- Called by the final writer after its complete scope lock and a fresh
 -- coordinated authorization of every pending delivery in this command.
-CREATE FUNCTION public.serverpod_calendar_check_timezone_freebusy_command_binding(
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_check_timezone_freebusy_command_binding(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_command uuid,
     old_build jsonb, candidate_build jsonb, authorized_deliveries jsonb
 ) RETURNS jsonb

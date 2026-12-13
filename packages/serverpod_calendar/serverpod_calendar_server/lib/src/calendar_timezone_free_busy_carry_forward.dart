@@ -7,6 +7,7 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
     required int scopeId,
     required UuidValue deliveryId,
     required String reviewedDigest,
+    String? retryAuditDigest,
   }) async {
     await _reviewTimezoneFreeBusyCarryForward(
       tx,
@@ -14,6 +15,7 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
       scopeId: scopeId,
       deliveryId: deliveryId,
       reviewedDigest: reviewedDigest,
+      retryAuditDigest: retryAuditDigest,
     );
   }
 
