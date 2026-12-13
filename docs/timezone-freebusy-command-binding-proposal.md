@@ -69,3 +69,5 @@ command rewrites, affected scope IDs, row count and byte count. The final
 activation writer must consume these results under the same lock and
 apply the bindings with the artifact and receipt commit. A request,
 refusal or unresolved attempt remains a blocker for this preflight.
+The [data-free carry-forward proposal](timezone-freebusy-data-free-carry-forward-proposal.md)
+covers the separate request and refusal disposition.
