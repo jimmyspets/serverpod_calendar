@@ -64,6 +64,11 @@ private source out of logs.
 
 `serverpod_calendar_check_timezone_freebusy_acceptance` rechecks a
 staged disposition against fresh coordinated host audit evidence. It
-returns identifiers and the receipt size. The final activation writer
-still needs to combine these plans, verify command sibling aggregation,
-and apply the terminal updates atomically with the artifact switch.
+returns identifiers and the receipt size. In the final transaction,
+`serverpod_calendar_preflight_timezone_freebusy_acceptance` checks the
+complete captured scope set and exact current audits keyed by delivery.
+It returns the planned terminal updates, affected scope IDs, shared
+database timestamp, and measured row and byte counts. A command is
+planned for closure only if every pending sibling has a verified
+terminal disposition. The final writer must combine these results with
+the other dispositions and apply the updates with the artifact switch.
