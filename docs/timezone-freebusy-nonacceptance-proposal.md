@@ -54,3 +54,12 @@ The retained stage rejects a conflicting accepted outcome. The recheck
 returns the planned lease-reset cost. Ordinary source, packet and route
 authority still have to pass before the final writer can consume the
 plan. Staging, replay and recheck leave live work untouched.
+
+For requests and refusals, pass the verified audit digest to
+`CalendarModule.reviewTimezoneFreeBusyDataFree` on both exact builds.
+The worker uses the configured retry limit and revalidates the packet,
+source and route under coordinated host authority. Stage the resulting
+reports with the exact audit reference. The activation preflight counts
+an expired-lease reset once and leaves an already queued delivery's
+row alone. Snapshot command rewrites and the final writer are still
+separate integration work.

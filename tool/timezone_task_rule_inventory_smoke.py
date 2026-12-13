@@ -1632,6 +1632,90 @@ def verify(database):
     """)
     assert cleaned.splitlines()[-2] == "0"
 
+
+    retry_source = f"""
+        UPDATE public.{commands} SET "calendarId" = '{calendar}', arguments = '{{}}'
+        WHERE id = '61000000-0000-4000-8000-000000000001';
+    """
+    approved_retry_setup = exact_retry + retry_source
+    source_audit = json.loads(sql(database,
+        f"BEGIN; {approved_retry_setup} {retry_read} ROLLBACK;").splitlines()[-2])
+    source_stage = stage_retry(dict(verified, inputDigest=source_audit["inputDigest"]))
+    audited_source_read = f"""
+        SELECT public.serverpod_calendar_read_timezone_freebusy_data_free(
+            {acceptance_args}, 8, repeat('a',64));
+    """
+    sql(database, f"BEGIN; {approved_retry_setup} {audited_source_read} ROLLBACK;",
+        expected_error="requires a current transport audit")
+    audited = json.loads(sql(database,
+        f"BEGIN; {approved_retry_setup} {source_stage} {audited_source_read} ROLLBACK;").splitlines()[-2])
+    assert audited["retryInputDigest"] == source_audit["inputDigest"]
+    assert audited["action"] == "request"
+    current_data_free = {"artifact": audited["currentArtifact"], "profile": audited["profile"],
+                         "inputDigest": audited["inputDigest"]}
+    target_data_free = dict(current_data_free, artifact=audited["candidateArtifact"])
+    staged_retry_source = f"""
+        SELECT * FROM public.serverpod_calendar_stage_timezone_freebusy_data_free(
+            {acceptance_args}, $old${json.dumps(current_data_free)}$old$,
+            $new${json.dumps(target_data_free)}$new$, repeat('b',64), 8, repeat('a',64));
+    """
+    checked_retry_source = f"""
+        SELECT public.serverpod_calendar_check_timezone_freebusy_data_free(
+            {acceptance_args}, repeat('b',64), 8, repeat('a',64));
+    """
+    staged_source = sql(database, f"""
+        BEGIN; {approved_retry_setup} {source_stage} {staged_retry_source}
+        {checked_retry_source} ROLLBACK;
+    """).splitlines()
+    assert staged_source[-3] == audited["inputDigest"]
+    sql(database, f"""
+        BEGIN; {approved_retry_setup} {source_stage} {staged_retry_source}
+        {checked_retry_source.replace("repeat('a',64)", "repeat('c',64)")} ROLLBACK;
+    """, expected_error="requires a current transport audit")
+    sql(database, f"""
+        BEGIN; {approved_retry_setup} {source_stage}
+        UPDATE public.{deliveries} SET "routeRef" = 'changed-route' WHERE id = '{acceptance_delivery}';
+        {audited_source_read} ROLLBACK;
+    """, expected_error="requires a current transport audit")
+
+
+    data_retry_inventory = f"""
+        DELETE FROM public.{deliveries} WHERE id = '{delivery_prefix}7';
+        INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
+        VALUES ('{upgrade}', 20, 'freeBusy', true);
+        DELETE FROM {delivery_work} WHERE upgrade_id = '{upgrade}' AND family = 'freeBusy'
+            AND delivery_id <> '{acceptance_delivery}';
+        UPDATE {checkpoint_table} SET review_required = 1
+        WHERE upgrade_id = '{upgrade}' AND scope_id = 10 AND family = 'freeBusy';
+    """
+    old_retry_build = {"iana": timezone["iana"], "sha256": timezone["tzfSha256"], "profile": timezone["profile"]}
+    candidate_retry_build = dict(old_retry_build, iana="2026f")
+
+    def retry_activation(retry_audits):
+        return f"""
+            SELECT public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
+                '{upgrade}', 1, 1, $old${json.dumps(old_retry_build)}$old$,
+                $new${json.dumps(candidate_retry_build)}$new$, '{{}}',
+                $authority${json.dumps({acceptance_delivery: "b" * 64})}$authority$,
+                $retry${json.dumps(retry_audits)}$retry$);
+        """
+
+    retry_audits = {acceptance_delivery: {"retryLimit": 8, "auditDigest": "a" * 64}}
+    activated = json.loads(sql(database, f"""
+        BEGIN; {approved_retry_setup} {source_stage} {staged_retry_source}
+        {data_retry_inventory} {retry_activation(retry_audits)} ROLLBACK;
+    """).splitlines()[-2])
+    assert activated["writeRows"] == 1 and activated["changedScopes"] == [10]
+    assert activated["commandRewrites"] == [] and activated["retryRewrites"][0]["deliveryId"] == acceptance_delivery
+    sql(database, f"""
+        BEGIN; {approved_retry_setup} {source_stage} {staged_retry_source}
+        {data_retry_inventory} {retry_activation({})} ROLLBACK;
+    """, expected_error="requires an unattempted delivery")
+    sql(database, f"""
+        BEGIN; {approved_retry_setup} {source_stage} {staged_retry_source}
+        {data_retry_inventory} {retry_activation(dict(retry_audits, extra=retry_audits[acceptance_delivery]))} ROLLBACK;
+    """, expected_error="requires exact staged retry coverage")
+
     snapshot_read = f'''
         SELECT public.serverpod_calendar_read_timezone_freebusy_snapshot_inputs(
             '{upgrade}', 1, 10, '{delivery_prefix}1'

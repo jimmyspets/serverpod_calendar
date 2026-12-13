@@ -464,6 +464,7 @@ abstract final class CalendarModule {
     required UuidValue deliveryId,
     required String reviewedDigest,
     required bool candidate,
+    String? retryAuditDigest,
   }) {
     final runtime = _installed[session.serverpod];
     if (runtime?.freeBusyExchanges == null) {
@@ -479,6 +480,7 @@ abstract final class CalendarModule {
       deliveryId: deliveryId,
       reviewedDigest: reviewedDigest,
       dataFreeArtifact: candidate ? 'candidateArtifact' : 'currentArtifact',
+      retryAuditDigest: retryAuditDigest,
     );
   }
 
