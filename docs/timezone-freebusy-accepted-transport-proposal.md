@@ -1,6 +1,6 @@
-# Timezone upgrade free/busy acceptance reconciliation proposal
+# Timezone upgrade free/busy acceptance reconciliation
 
-This proposal covers the interrupted free/busy submission case under
+The maintainer approved this design in PR #358. It covers the interrupted free/busy submission case under
 [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md) where trusted
 host transport evidence confirms that the exact packet was accepted
 and the application did not record the terminal outcome.
@@ -49,3 +49,21 @@ leases, conflicting audit, wrong route or packet, a lost final response,
 unchanged history, both command aggregation cases, and rollback of all
 mutations if activation fails. Confirm the candidate worker never sends
 the reconciled delivery after reopen.
+
+## Maintenance entry points
+
+`serverpod_calendar_read_timezone_freebusy_acceptance` recaptures the
+interrupted latest attempt and verifies its complete ledger, lease and
+bound packet. The schema owner verifies the stopped workers, the
+drained claim, and the trusted transport audit in the coordinated host
+transaction. It supplies the accepted outcome and exact input, attempt,
+fence, packet and route binding to
+`serverpod_calendar_stage_timezone_freebusy_acceptance`, with the opaque
+audit digest and bounded case-sensitive receipt. Keep the receipt and
+private source out of logs.
+
+`serverpod_calendar_check_timezone_freebusy_acceptance` rechecks a
+staged disposition against fresh coordinated host audit evidence. It
+returns identifiers and the receipt size. The final activation writer
+still needs to combine these plans, verify command sibling aggregation,
+and apply the terminal updates atomically with the artifact switch.
