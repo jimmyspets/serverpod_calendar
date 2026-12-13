@@ -1,0 +1,159 @@
+"""Exercise real distinct Serverpod builds against synthetic activation gate states."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import time
+from uuid import uuid4
+
+from timezone_activation_smoke import BASELINE, sql
+from timezone_rehearsal_builds import OUTPUT, ROOT
+
+
+SERVER = ROOT / "example" / "calendar_example" / "calendar_example_server"
+CLIENT = ROOT / "tool" / "timezone_rehearsal_host_admission.dart"
+OLD_PORT = 18180
+CANDIDATE_PORT = 18280
+
+
+def bundle(label):
+    suffix = ".exe" if os.name == "nt" else ""
+    return OUTPUT / label / "host" / "bundle" / "bin" / f"main{suffix}"
+
+
+def build_native_host(dart, label):
+    directory = OUTPUT / label
+    package_config = directory / "package_config.json"
+    build_output = (directory / "host").resolve()
+    if not build_output.is_relative_to(OUTPUT) or build_output == OUTPUT:
+        raise RuntimeError("The host build output must stay inside the rehearsal directory.")
+    if not package_config.is_file():
+        raise RuntimeError("Run tool/timezone_rehearsal_builds.py before building the rehearsal hosts.")
+    shutil.copyfile(ROOT / ".dart_tool" / "package_graph.json", directory / "package_graph.json")
+    shutil.copyfile(
+        ROOT / "packages" / "serverpod_calendar_core" / "pubspec.yaml",
+        directory / "serverpod_calendar_core" / "pubspec.yaml",
+    )
+    subprocess.run(
+        [dart, "build", "cli", f"--packages={package_config}", "--target=bin/main.dart",
+         f"--output={build_output}"],
+        cwd=SERVER, check=True, timeout=300,
+    )
+
+
+def configure_runtime(database):
+    runtime = OUTPUT / database
+    runtime.mkdir()
+    for name in ("config", "migrations", "web"):
+        if (SERVER / name).is_dir():
+            shutil.copytree(SERVER / name, runtime / name)
+    test_config = runtime / "config" / "test.yaml"
+    contents = test_config.read_text(encoding="utf-8")
+    original = "name: calendar_example_test"
+    if contents.count(original) != 1:
+        raise RuntimeError("The synthetic database setting could not be isolated.")
+    test_config.write_text(contents.replace(original, f"name: {database}"), encoding="utf-8")
+    return runtime
+
+
+def set_gate(database, label, generation, mode):
+    manifest = json.loads((OUTPUT / label / "toolchain.json").read_text(encoding="utf-8"))["timezone"]
+    if label not in ("old", "candidate") or mode not in ("active", "maintenance"):
+        raise ValueError("Invalid synthetic gate transition.")
+    if not manifest["iana"].isascii() or not manifest["iana"].isalnum() or len(manifest["iana"]) != 5:
+        raise ValueError("Invalid synthetic release.")
+    digest = manifest["tzfSha256"]
+    if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+        raise ValueError("Invalid synthetic digest.")
+    sql(database, f"""
+        UPDATE public.serverpod_calendar_timezone_activation
+        SET "activeIanaRelease" = '{manifest["iana"]}', "activeArtifactDigest" = '{digest}',
+            generation = {generation}, mode = '{mode}' WHERE id = 1;
+    """)
+
+
+def stop(host):
+    if host.poll() is not None:
+        return
+    host.terminate()
+    try:
+        host.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        host.kill()
+        host.wait(timeout=20)
+
+
+def verify_admission(dart, runtime, database):
+    hosts = []
+
+    def start(label, generation, port, apply_migrations=False):
+        log = runtime / f"{label}-{generation}.log"
+        env = dict(os.environ, CALENDAR_EXAMPLE_SEED_DEMO="true",
+                   CALENDAR_EXAMPLE_TIMEZONE_ACTIVATION_GENERATION=str(generation),
+                   SERVERPOD_API_SERVER_PORT=str(port), SERVERPOD_INSIGHTS_SERVER_PORT=str(port + 1),
+                   SERVERPOD_WEB_SERVER_PORT=str(port + 2))
+        args = [str(bundle(label)), "--mode=test", f"--server-id=tz-{label}"]
+        if apply_migrations:
+            args.append("--apply-migrations")
+        with log.open("w", encoding="utf-8") as stream:
+            host = subprocess.Popen(args, cwd=runtime, env=env, stdout=stream, stderr=subprocess.STDOUT)
+        hosts.append(host)
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline and host.poll() is None:
+            if "Synthetic demo accounts are ready" in log.read_text(encoding="utf-8", errors="replace"):
+                return host
+            time.sleep(0.5)
+        raise RuntimeError(f"Synthetic host {label} did not start. See {log}.")
+
+    def check(phase):
+        subprocess.run([dart, "run", str(CLIENT), phase], cwd=ROOT, check=True, timeout=90)
+
+    try:
+        sql(database, BASELINE.read_text(encoding="utf-8"))
+        set_gate(database, "old", 1, "active")
+        old = start("old", 1, OLD_PORT, apply_migrations=True)
+        start("candidate", 2, CANDIDATE_PORT)
+        check("old")
+        set_gate(database, "candidate", 2, "maintenance")
+        check("closed")
+        set_gate(database, "candidate", 2, "active")
+        check("candidate")
+        set_gate(database, "old", 3, "maintenance")
+        check("closed")
+        set_gate(database, "old", 3, "active")
+        check("closed")
+        stop(old)
+        start("old", 3, OLD_PORT)
+        check("old")
+    finally:
+        for host in reversed(hosts):
+            stop(host)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reuse-bundles", action="store_true", help="Run using previously built rehearsal bundles.")
+    args = parser.parse_args()
+    dart = shutil.which("dart")
+    if dart is None:
+        raise RuntimeError("The pinned Dart toolchain must be available on PATH.")
+    for label in ("old", "candidate"):
+        if not args.reuse_bundles:
+            build_native_host(dart, label)
+        if not bundle(label).is_file():
+            raise RuntimeError(f"The {label} rehearsal bundle is missing.")
+
+    database = f"calendar_tz_host_{uuid4().hex}"
+    runtime = configure_runtime(database)
+    sql("postgres", f'CREATE DATABASE "{database}";')
+    try:
+        verify_admission(dart, runtime, database)
+    finally:
+        sql("postgres", f'DROP DATABASE "{database}";')
+
+
+if __name__ == "__main__":
+    main()
