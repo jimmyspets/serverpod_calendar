@@ -188,7 +188,11 @@ the evidence during bounded abort. Current firing proofs, snoozes,
 personal actions, host authorization and delivery decisions still
 need reconciliation. The [unchanged alarm work proposal](../timezone-alarm-carry-forward-proposal.md)
 defines the first carry-forward action for plans and firings that pass
-those checks.
+those checks. The maintainer approved it in PR #369. The
+[owner preflight](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_alarm_carry_forward_v1.sql)
+rechecks complete inventories, unchanged timing and the exact host audit
+binding. It accounts for verified carry-forward without queue writes.
+Changed plans and unresolved deliveries still require separate actions.
 
 An immutable scheduling or free/busy command with a changed or
 unprovable source projection cannot submit or retry under the old
