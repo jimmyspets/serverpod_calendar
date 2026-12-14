@@ -1,23 +1,53 @@
--- Install after timezone_organizer_carry_forward_stage_v1.sql and
--- timezone_final_activation_guards_v1.sql.
+-- Install after the organizer transport and source stages and final activation guards.
 BEGIN;
 
-CREATE OR REPLACE FUNCTION public.serverpod_calendar_preflight_timezone_organizer_carry_forward(
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_organizer_acceptance_audit_values(
+    requested_upgrade uuid, item jsonb, receipt text, write_time timestamp without time zone
+) RETURNS jsonb
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog
+AS $values$
+    SELECT jsonb_build_object(
+        'upgradeId', requested_upgrade, 'deliveryId', item->'deliveryId', 'attemptId', item->'attemptId',
+        'inputDigest', item->'inputDigest', 'auditDigest', item->'auditDigest',
+        'receipt', receipt, 'recordedAt', write_time
+    );
+$values$;
+REVOKE ALL ON FUNCTION public.serverpod_calendar_organizer_acceptance_audit_values(uuid, jsonb, text, timestamp) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_plan_timezone_organizer_activation(
     requested_upgrade uuid, admitted_generation bigint, expected_preparation_revision bigint,
     current_release text, current_digest text, current_profile bigint,
     candidate_release text, candidate_digest text, candidate_profile bigint,
     authorized_deliveries jsonb
-) RETURNS integer
+) RETURNS jsonb
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $preflight$
 DECLARE
     scope_checkpoint record;
     checked record;
-    expected_count integer;
+    authority jsonb;
+    transport jsonb;
+    publication public.serverpod_calendar_scheduling_publication%ROWTYPE;
+    sibling public.serverpod_calendar_scheduling_delivery%ROWTYPE;
+    roster text[];
+    seen text[];
+    checked_publications uuid[] := ARRAY[]::uuid[];
     checked_count integer := 0;
+    write_rows integer := 0;
+    rewrite_bytes bigint := 0;
+    write_time timestamp without time zone;
+    retry_limit integer;
+    pending_count integer;
+    accepted_count integer;
+    final_outcome text;
+    provider_receipt text;
+    accepted jsonb := '[]'::jsonb;
+    retries jsonb := '[]'::jsonb;
+    aggregates jsonb := '[]'::jsonb;
+    changed_scopes bigint[];
 BEGIN
     IF jsonb_typeof(authorized_deliveries) IS DISTINCT FROM 'object'
-        OR octet_length(authorized_deliveries::text) > 262144 THEN
+        OR octet_length(authorized_deliveries::text) > 8388608 THEN
         RAISE EXCEPTION 'Invalid organizer activation authority inputs';
     END IF;
     PERFORM public.serverpod_calendar_lock_timezone_activation_inputs(
@@ -25,8 +55,8 @@ BEGIN
         current_release, current_digest, current_profile,
         candidate_release, candidate_digest, candidate_profile
     );
+    write_time := clock_timestamp() AT TIME ZONE 'UTC';
 
-    SELECT count(*) INTO expected_count FROM jsonb_object_keys(authorized_deliveries);
     FOR scope_checkpoint IN
         SELECT prep.scope_id, checkpoint.inventory_complete, checkpoint.review_required
         FROM public.serverpod_calendar_timezone_scope_preparation AS prep
@@ -50,22 +80,163 @@ BEGIN
         WHERE work.upgrade_id = requested_upgrade AND work.family = 'organizerScheduling'
         ORDER BY work.scope_id, work.delivery_id
     LOOP
-        IF checked.classification <> 'pendingRequiresProof' THEN
+        authority := authorized_deliveries->(checked.delivery_id::text);
+        IF checked.classification = 'pendingRequiresProof' THEN
+            IF jsonb_typeof(authority) IS DISTINCT FROM 'string' THEN
+                RAISE EXCEPTION 'Organizer activation requires exact staged delivery coverage';
+            END IF;
+            PERFORM public.serverpod_calendar_check_timezone_organizer_carry_forward(
+                requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id,
+                authorized_deliveries->>(checked.delivery_id::text)
+            );
+        ELSIF checked.classification = 'claimRequiresReview' AND jsonb_typeof(authority) = 'object' THEN
+            retry_limit := NULL;
+            IF authority ? 'retryLimit' THEN
+                IF (jsonb_typeof(authority->'retryLimit') = 'number'
+                    AND (authority->>'retryLimit') ~ '^([1-9]|[12][0-9]|3[012])$'
+                    AND (authority->>'authorityDigest') ~ '^[0-9a-f]{64}$') IS NOT TRUE
+                    OR authority - ARRAY['auditDigest', 'authorityDigest', 'retryLimit'] <> '{}'::jsonb THEN
+                    RAISE EXCEPTION 'Invalid organizer retry activation authority';
+                END IF;
+                retry_limit := (authority->>'retryLimit')::integer;
+            ELSIF authority - 'auditDigest' <> '{}'::jsonb THEN
+                RAISE EXCEPTION 'Invalid organizer acceptance activation authority';
+            END IF;
+            IF ((authority->>'auditDigest') ~ '^[0-9a-f]{64}$') IS NOT TRUE THEN
+                RAISE EXCEPTION 'Invalid organizer transport activation audit';
+            END IF;
+            transport := public.serverpod_calendar_check_timezone_organizer_transport(
+                requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id,
+                authority->>'auditDigest', retry_limit
+            );
+            IF retry_limit IS NOT NULL THEN
+                PERFORM public.serverpod_calendar_check_timezone_organizer_carry_forward(
+                    requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id,
+                    authority->>'authorityDigest', retry_limit, authority->>'auditDigest'
+                );
+                IF transport->'requiresLeaseReset' = 'true'::jsonb THEN
+                    retries := retries || jsonb_build_array(transport);
+                    write_rows := write_rows + 1;
+                    rewrite_bytes := rewrite_bytes + octet_length(jsonb_build_object(
+                        'state', 'pending', 'leaseOwner', NULL, 'leaseToken', NULL, 'leaseUntil', NULL
+                    )::text);
+                END IF;
+            ELSE
+                SELECT saved.provider_receipt INTO STRICT provider_receipt
+                FROM public.serverpod_calendar_timezone_organizer_transport AS saved
+                WHERE saved.upgrade_id = requested_upgrade AND saved.scope_id = checked.scope_id
+                    AND saved.delivery_id = checked.delivery_id;
+                accepted := accepted || jsonb_build_array(transport);
+                write_rows := write_rows + 2;
+                rewrite_bytes := rewrite_bytes + octet_length(jsonb_build_object(
+                    'state', 'accepted', 'resultCode', 'accepted', 'terminalAt', write_time,
+                    'leaseOwner', NULL, 'leaseToken', NULL, 'leaseUntil', NULL
+                )::text) + octet_length(public.serverpod_calendar_organizer_acceptance_audit_values(
+                    requested_upgrade, transport, provider_receipt, write_time
+                )::text);
+            END IF;
+            PERFORM public.serverpod_calendar_check_timezone_activation_write_budget(2 + write_rows, rewrite_bytes);
+            IF NOT ((transport->>'publicationId')::uuid = ANY(checked_publications)) THEN
+                checked_publications := array_append(checked_publications, (transport->>'publicationId')::uuid);
+            END IF;
+        ELSE
             RAISE EXCEPTION 'Organizer activation has unresolved transport or delivery state';
         END IF;
-        IF jsonb_typeof(authorized_deliveries->(checked.delivery_id::text)) IS DISTINCT FROM 'string' THEN
-            RAISE EXCEPTION 'Organizer activation requires exact staged delivery coverage';
-        END IF;
-        PERFORM public.serverpod_calendar_check_timezone_organizer_carry_forward(
-            requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id,
-            authorized_deliveries->>(checked.delivery_id::text)
-        );
         checked_count := checked_count + 1;
     END LOOP;
-    IF checked_count <> expected_count THEN
+    IF checked_count <> (SELECT count(*) FROM jsonb_object_keys(authorized_deliveries)) THEN
         RAISE EXCEPTION 'Organizer activation requires exact staged delivery coverage';
     END IF;
-    RETURN checked_count;
+
+    FOR publication IN
+        SELECT * FROM public.serverpod_calendar_scheduling_publication
+        WHERE id = ANY(checked_publications) ORDER BY id
+    LOOP
+        IF publication."completedAt" IS NOT NULL OR publication.outcome <> 'pending'
+            OR jsonb_typeof(publication.recipients::jsonb) IS DISTINCT FROM 'array'
+            OR jsonb_array_length(publication.recipients::jsonb) NOT BETWEEN 1 AND 64 THEN
+            RAISE EXCEPTION 'Organizer activation requires the current published roster';
+        END IF;
+        roster := ARRAY(SELECT value FROM jsonb_array_elements_text(publication.recipients::jsonb));
+        seen := ARRAY[]::text[];
+        pending_count := 0;
+        accepted_count := 0;
+        FOR sibling IN
+            SELECT * FROM public.serverpod_calendar_scheduling_delivery
+            WHERE "publicationId" = publication.id ORDER BY id LIMIT 65
+        LOOP
+            IF sibling."scopeKey" IS DISTINCT FROM publication."scopeKey"
+                OR (sibling."recipientAddress" = ANY(roster)) IS NOT TRUE OR sibling."recipientAddress" = ANY(seen) THEN
+                RAISE EXCEPTION 'Organizer activation requires the current published roster';
+            END IF;
+            seen := array_append(seen, sibling."recipientAddress");
+            IF sibling."terminalAt" IS NOT NULL THEN
+                IF sibling.state NOT IN ('accepted', 'failed', 'expired', 'superseded', 'blocked')
+                    OR sibling."leaseOwner" IS NOT NULL OR sibling."leaseToken" IS NOT NULL OR sibling."leaseUntil" IS NOT NULL THEN
+                    RAISE EXCEPTION 'Organizer activation has inconsistent terminal sibling state';
+                END IF;
+                IF sibling.state = 'accepted' THEN accepted_count := accepted_count + 1; END IF;
+            ELSIF accepted @> jsonb_build_array(jsonb_build_object('deliveryId', sibling.id)) THEN
+                accepted_count := accepted_count + 1;
+            ELSE
+                IF NOT (authorized_deliveries ? sibling.id::text) THEN
+                    RAISE EXCEPTION 'Organizer activation requires every pending publication sibling';
+                END IF;
+                pending_count := pending_count + 1;
+            END IF;
+        END LOOP;
+        IF cardinality(seen) <> cardinality(roster) THEN
+            RAISE EXCEPTION 'Organizer activation requires the current published roster';
+        END IF;
+        IF pending_count = 0 THEN
+            final_outcome := CASE WHEN accepted_count = cardinality(roster) THEN 'accepted'
+                WHEN accepted_count > 0 THEN 'partial' ELSE 'notAccepted' END;
+            aggregates := aggregates || jsonb_build_array(jsonb_build_object(
+                'publicationId', publication.id, 'outcome', final_outcome
+            ));
+            write_rows := write_rows + 1;
+            rewrite_bytes := rewrite_bytes + octet_length(jsonb_build_object(
+                'completedAt', write_time, 'outcome', final_outcome
+            )::text);
+            PERFORM public.serverpod_calendar_check_timezone_activation_write_budget(2 + write_rows, rewrite_bytes);
+        END IF;
+    END LOOP;
+    SELECT ARRAY(
+        SELECT DISTINCT (value->>'scopeId')::bigint
+        FROM jsonb_array_elements(accepted || retries) ORDER BY 1
+    ) INTO changed_scopes;
+    RETURN jsonb_build_object(
+        'checkedDeliveries', checked_count, 'writeRows', write_rows, 'rewriteBytes', rewrite_bytes,
+        'writeTime', write_time, 'changedScopes', changed_scopes,
+        'accepted', accepted, 'retries', retries, 'aggregates', aggregates
+    );
+END;
+$preflight$;
+
+REVOKE ALL ON FUNCTION public.serverpod_calendar_plan_timezone_organizer_activation(
+    uuid, bigint, bigint, text, text, bigint, text, text, bigint, jsonb
+) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_preflight_timezone_organizer_carry_forward(
+    requested_upgrade uuid, admitted_generation bigint, expected_preparation_revision bigint,
+    current_release text, current_digest text, current_profile bigint,
+    candidate_release text, candidate_digest text, candidate_profile bigint,
+    authorized_deliveries jsonb
+) RETURNS integer
+LANGUAGE plpgsql SET search_path = pg_catalog
+AS $preflight$
+DECLARE
+    plan jsonb;
+BEGIN
+    plan := public.serverpod_calendar_plan_timezone_organizer_activation(
+        requested_upgrade, admitted_generation, expected_preparation_revision,
+        current_release, current_digest, current_profile,
+        candidate_release, candidate_digest, candidate_profile, authorized_deliveries
+    );
+    IF (plan->>'writeRows')::integer <> 0 THEN
+        RAISE EXCEPTION 'Organizer carry-forward preflight requires a zero-write plan';
+    END IF;
+    RETURN (plan->>'checkedDeliveries')::integer;
 END;
 $preflight$;
 

@@ -3,7 +3,8 @@
 This proposal covers interrupted organizer invitation and information
 delivery under [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md).
 Use exact transport evidence to resolve the existing delivery. Keep
-unknown or conflicting outcomes blocked.
+unknown or conflicting outcomes blocked. The maintainer approved the
+design in PR #377.
 
 ## Proposed dispositions
 
@@ -31,6 +32,27 @@ unknown or conflicting outcomes blocked.
   the publication open. Apply receipt inserts, terminal and retry
   updates, aggregate writes, scope revisions and the activation receipt
   together within the approved budgets.
+
+## Implementation
+
+The [transport stage](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_transport_v1.sql)
+captures the full ledger and binds the positive audit to both artifacts.
+For retry, pass its audit digest to the trusted
+`CalendarModule.stageTimezoneOrganizerCarryForward` and
+`CalendarModule.checkTimezoneOrganizerCarryForward` calls. They reuse
+the worker's coordinated source and route authority and its configured
+attempt limit.
+
+The owner activation input accepts an organizer delivery map. Unattempted
+delivery proofs retain their string authority values. Verified acceptance
+uses an object with `auditDigest`. Retry uses `auditDigest`,
+`authorityDigest` and `retryLimit`. The
+[organizer plan](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_activation_preflight_v1.sql)
+checks the full roster before charging closure and delivery writes. The
+[write step](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_activation_write_v1.sql)
+keeps the original attempt record and stores an acceptance audit under
+the delivery's retention. An accepted sibling and a separately verified
+retry can share one publication without closing it early.
 
 ## Acceptance
 

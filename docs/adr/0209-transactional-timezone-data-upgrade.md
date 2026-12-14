@@ -362,7 +362,12 @@ unresolved organizer invitation or information delivery. It accounts for
 approved carry-forward without queue writes and blocks attempted work.
 The owner activation procedure calls this preflight under the final
 activation locks. The [interrupted organizer delivery proposal](../timezone-organizer-interrupted-delivery-proposal.md)
-defines the additional transport outcomes needed for attempted work.
+was approved in PR #377. The transport stage verifies acceptance or
+complete non-acceptance and binds the current ledger. The owner
+activation procedure checks each publication roster and applies the
+approved delivery, audit and aggregate writes together. It preserves
+the existing attempt observations. A changed packet and unresolved
+transport still require a separately verified disposition.
 
 ## Database activation model under review
 

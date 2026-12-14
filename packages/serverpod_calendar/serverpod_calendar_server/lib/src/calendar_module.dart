@@ -566,6 +566,7 @@ abstract final class CalendarModule {
     required UuidValue deliveryId,
     required String reviewedDigest,
     required String hostAuthorityDigest,
+    String? retryAuditDigest,
   }) => _timezoneOrganizerCarryForward(
     session,
     transaction,
@@ -574,6 +575,7 @@ abstract final class CalendarModule {
     deliveryId: deliveryId,
     reviewedDigest: reviewedDigest,
     hostAuthorityDigest: hostAuthorityDigest,
+    retryAuditDigest: retryAuditDigest,
   );
 
   /// Reauthorize an exact organizer delivery inside the host's final
@@ -585,6 +587,7 @@ abstract final class CalendarModule {
     required int scopeId,
     required UuidValue deliveryId,
     required String hostAuthorityDigest,
+    String? retryAuditDigest,
   }) => _timezoneOrganizerCarryForward(
     session,
     transaction,
@@ -592,6 +595,7 @@ abstract final class CalendarModule {
     scopeId: scopeId,
     deliveryId: deliveryId,
     hostAuthorityDigest: hostAuthorityDigest,
+    retryAuditDigest: retryAuditDigest,
   );
 
   static Future<void> _timezoneOrganizerCarryForward(
@@ -602,6 +606,7 @@ abstract final class CalendarModule {
     required UuidValue deliveryId,
     required String hostAuthorityDigest,
     String? reviewedDigest,
+    String? retryAuditDigest,
   }) {
     final runtime = _installed[session.serverpod];
     if (runtime?.scheduling == null) {
@@ -614,6 +619,7 @@ abstract final class CalendarModule {
       deliveryId: deliveryId,
       reviewedDigest: reviewedDigest,
       hostAuthorityDigest: hostAuthorityDigest,
+      retryAuditDigest: retryAuditDigest,
     );
   }
 
