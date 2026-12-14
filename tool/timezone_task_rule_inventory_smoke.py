@@ -3721,6 +3721,125 @@ def verify(database):
     assert withdraw_rollback[-7:-1] == ["claimed|1|1", "pending|0|0", "pending|f|t", "0", "0", "1"]
 
 
+    # The fixture records coordinated host decisions with synthetic digests.
+    resend = "66000000-0000-4000-8000-000000000001"
+    request = "66000000-0000-4000-8000-000000000002"
+    refresh_delivery = "public.serverpod_calendar_refresh_resend"
+    refresh_request = "public.serverpod_calendar_refresh_request"
+    refresh_attempt = "public.serverpod_calendar_refresh_attempt"
+    refresh_args = f"'{upgrade}', 1, 10, '{resend}'"
+    refresh_setup = f"""
+        INSERT INTO {refresh_request} (id, "scopeKey", "meetingId", namespace, "deliveryKey", "originReference",
+            "sourceDigest", "attendeeAddress", "sourceStamp", comments, "receivedAt", "expiresAt")
+        VALUES ('{request}', 'synthetic-source-inventory', '{organizer_meeting}', 'synthetic', 'verified-key',
+            'synthetic-private-origin', repeat('a',64), 'synthetic-recipient@example.test',
+            now(), '[]', now(), now() + interval '1 day');
+        INSERT INTO {refresh_delivery} (id, "scopeKey", "meetingId", "requestId", "commandId", "actorId",
+            "publicationId", generation, "payloadDigest", "recipientAddress", "routeRef", "createdAt",
+            "expiresAt", "nextAttemptAt")
+        SELECT '{resend}', "scopeKey", "meetingId", '{request}', gen_random_uuid(), 'synthetic-private-actor',
+            id, generation, "payloadDigest", 'synthetic-recipient@example.test', 'synthetic-private-route',
+            now(), now() + interval '1 day', now()
+        FROM {organizer_p} WHERE id = '{organizer_publication}';
+        {capture_delivery("organizerRefresh")}
+        INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
+        VALUES ('{upgrade}', 20, 'organizerRefresh', true);
+    """
+    refresh_read = f"SELECT public.serverpod_calendar_read_timezone_organizer_refresh({refresh_args});"
+    # Preserve exact time-bound row digests across each stage/plan transaction.
+    sql(database, f"BEGIN; {refresh_setup} COMMIT;")
+    refresh_page = json.loads(sql(database, refresh_read))
+    refresh_facts = json.loads(refresh_page["factsJson"])
+    assert refresh_facts["detached"] is False
+    assert "private" not in refresh_page["factsJson"] and "@example.test" not in refresh_page["factsJson"]
+    verified_wire = proof_cli(refresh_page, mode="--organizer-refresh-wire")
+    assert verified_wire.returncode == 0, verified_wire.stderr
+    keep_wire = json.loads(verified_wire.stdout)
+    assert keep_wire["outcome"] == "wireEquivalent"
+    refresh_input = refresh_page["inputDigest"]
+
+    def refresh_worker_proof(side, authority):
+        return f"""
+            SELECT public.serverpod_calendar_record_timezone_organizer_refresh_source(
+                {refresh_args}, '{side}', '{refresh_input}', repeat('{authority}', 64));
+        """
+
+    def stage_refresh(wire, handoff="NULL"):
+        return f"""
+            SELECT public.serverpod_calendar_stage_timezone_organizer_refresh(
+                {refresh_args}, $wire${json.dumps(wire)}$wire$, repeat('c', 64), {handoff});
+        """
+
+    def refresh_plan(authority):
+        return f"""
+            SELECT public.serverpod_calendar_plan_timezone_organizer_refresh_activation(
+                '{upgrade}', 1, $authority${json.dumps({resend: authority})}$authority$);
+        """.strip()
+
+    refresh_current = refresh_worker_proof("current", "a")
+    refresh_candidate = refresh_worker_proof("candidate", "b")
+    stage_keep = stage_refresh(keep_wire)
+    keep_authority = {
+        "authorityDigest": "c" * 64, "currentAuthorityDigest": "a" * 64, "candidateAuthorityDigest": "b" * 64,
+    }
+    sql(database, f"BEGIN; {refresh_current} {stage_keep} ROLLBACK;",
+        expected_error="requires current coordinated worker proofs")
+    sql(database, f"BEGIN; {refresh_current} {refresh_candidate} {stage_keep} "
+        f"{refresh_plan(dict(keep_authority, candidateAuthorityDigest='d' * 64))} ROLLBACK;",
+        expected_error="requires the exact current stage and coordinated authority")
+    keep_result = sql(database,
+        f"BEGIN; {refresh_current} {refresh_candidate} {stage_keep} {stage_keep} {refresh_plan(keep_authority)} ROLLBACK;"
+    ).splitlines()
+    assert keep_result[-4:-2] == ["1", "0"]
+    assert json.loads(keep_result[-2])["writeRows"] == 0
+    sql(database, f"""
+        BEGIN; {refresh_current} {refresh_candidate} {stage_keep}
+        UPDATE {refresh_delivery} SET "routeRef" = 'changed-route' WHERE id = '{resend}';
+        {refresh_plan(keep_authority)}
+        ROLLBACK;
+    """, expected_error="requires the exact current stage and coordinated authority")
+    sql(database, f"""
+        BEGIN;
+        INSERT INTO {refresh_attempt} ("resendId", "attemptNumber", "leaseToken", "startedAt", outcome)
+        VALUES ('{resend}', 1, gen_random_uuid(), now(), 'uncertain');
+        {refresh_read}
+        ROLLBACK;
+    """, expected_error="requires a current never-attempted resend")
+    # Use a synthetic changed result to test activation independently of the
+    # already-tested native artifact proof tool.
+    stage_withdraw_refresh = stage_refresh(dict(keep_wire, outcome="wireChanged"), "repeat('d', 64)")
+    withdrawal_authority = {"authorityDigest": "c" * 64, "currentAuthorityDigest": "a" * 64, "handoffAudit": "d" * 64}
+    planned_refresh = refresh_plan(withdrawal_authority)
+    write_refresh = planned_refresh.removeprefix("SELECT ").removesuffix(";")
+    refresh_observation = f"""
+        SELECT state, "attemptCount", "terminalAt" IS NOT NULL FROM {refresh_delivery} WHERE id = '{resend}';
+        SELECT count(*) FROM public.serverpod_calendar_timezone_organizer_refresh_audit WHERE delivery_id = '{resend}';
+    """
+    ready_refresh = refresh_current + stage_withdraw_refresh
+    observed_refresh = sql(database, f"""
+        BEGIN; {ready_refresh}
+        SELECT public.serverpod_calendar_apply_timezone_organizer_refresh_plan('{upgrade}', 1, {write_refresh});
+        {refresh_observation}
+        ROLLBACK;
+    """).splitlines()
+    assert observed_refresh[-3:-1] == ["superseded|0|t", "1"]
+    assert sql(database, refresh_observation).splitlines() == ["pending|0|f", "0"]
+    sql(database, f"""
+        BEGIN; {ready_refresh}
+        SELECT public.serverpod_calendar_apply_timezone_organizer_refresh_plan(
+            '{upgrade}', 1, jsonb_set({write_refresh}, '{{writeRows}}', '1'));
+        ROLLBACK;
+    """, expected_error="Organizer REFRESH writes differ from their activation plan")
+    sql(database, f"""
+        BEGIN;
+        DELETE FROM {delivery_work} WHERE upgrade_id = '{upgrade}' AND family = 'organizerRefresh';
+        DELETE FROM {checkpoint_table} WHERE upgrade_id = '{upgrade}' AND family = 'organizerRefresh';
+        DELETE FROM {refresh_delivery} WHERE id = '{resend}';
+        DELETE FROM {refresh_request} WHERE id = '{request}';
+        COMMIT;
+    """)
+
+
     lose_session(database, valid_pair + stage_carry(), committed=False, function_name=stage_recorder)
     assert sql(database, f"SELECT count(*) FROM {stage_table};") == "0"
     cleaned = sql(database, f"""
@@ -3909,6 +4028,8 @@ def install_activation_sql(database, *, definition=None, include_baseline=True):
             "timezone_organizer_transport_v1.sql",
             "timezone_organizer_carry_forward_inputs_v1.sql",
             "timezone_organizer_carry_forward_stage_v1.sql", "timezone_organizer_withdrawal_v1.sql",
+            "timezone_organizer_refresh_inputs_v1.sql", "timezone_organizer_refresh_stage_v1.sql",
+            "timezone_organizer_refresh_activation_v1.sql",
             "timezone_organizer_activation_preflight_v1.sql", "timezone_organizer_activation_write_v1.sql",
             "timezone_final_activation_v1.sql", "timezone_final_reopen_v1.sql",
             "timezone_committed_upgrade_identity_v1.sql", "timezone_final_activation_cleanup_v1.sql",

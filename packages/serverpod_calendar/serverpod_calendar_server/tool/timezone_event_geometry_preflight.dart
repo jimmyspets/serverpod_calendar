@@ -122,6 +122,7 @@ void main(List<String> args) {
   final organizerCheckpoint =
       args.firstOrNull == '--organizer-checkpoint' || candidateCheckpoint;
   final organizerWire = args.firstOrNull == '--organizer-wire';
+  final organizerRefreshWire = args.firstOrNull == '--organizer-refresh-wire';
   final freeBusySourceRefs = args.firstOrNull == '--freebusy-source-refs';
   final tasks = args.firstOrNull == '--tasks';
   final availabilityHorizon = args.firstOrNull == '--availability-horizon';
@@ -137,6 +138,7 @@ void main(List<String> args) {
       fixedAlarm ||
       organizerCheckpoint ||
       organizerWire ||
+      organizerRefreshWire ||
       freeBusySourceRefs ||
       freeBusySnapshot ||
       calendarCombined ||
@@ -153,7 +155,7 @@ void main(List<String> args) {
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--resource-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--organizer-wire|--organizer-checkpoint|--organizer-checkpoint-candidate|--fixed-alarm|--relative-alarm|--relative-alarm-candidate|--alarm-plan|--alarm-plan-candidate|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--resource-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--organizer-wire|--organizer-refresh-wire|--organizer-checkpoint|--organizer-checkpoint-candidate|--fixed-alarm|--relative-alarm|--relative-alarm-candidate|--alarm-plan|--alarm-plan-candidate|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
@@ -166,7 +168,7 @@ void main(List<String> args) {
         ? 7 * 1024 * 1024
         : freeBusySourceRefs
         ? 5 * 1024 * 1024
-        : organizerWire || relativeAlarm || alarmPlan
+        : organizerWire || organizerRefreshWire || relativeAlarm || alarmPlan
         ? 3 * 1024 * 1024
         : freeBusySnapshot
         ? 2 * 1024 * 1024
@@ -201,6 +203,8 @@ void main(List<String> args) {
         ? _proveOrganizerCheckpoint(page, paths, candidate: candidateCheckpoint)
         : organizerWire
         ? _proveOrganizerWire(page, paths)
+        : organizerRefreshWire
+        ? _proveOrganizerRefreshWire(page, paths)
         : freeBusySourceRefs
         ? _proveFreeBusySourceRefs(page, paths)
         : freeBusySnapshot

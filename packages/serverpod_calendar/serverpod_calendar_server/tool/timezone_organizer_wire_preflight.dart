@@ -72,17 +72,89 @@ Map<String, Object?> _proveOrganizerWire(Object? page, List<String> paths) {
     'payloadDigest': input['payloadDigest'],
     'wireInputDigest': page['wireInputDigest'],
   };
-  Map<String, Object?> blocked(String reason) => {
+  return {
     ...identity,
+    ..._organizerWireResult(
+      payload: input['payload'] as String,
+      payloadDigest: input['payloadDigest'] as String,
+      method: input['method'] as String,
+      uidDigest: sha256.convert(utf8.encode(input['uid'] as String)).toString(),
+      artifacts: artifacts,
+    ),
+  };
+}
+
+Map<String, Object?> _proveOrganizerRefreshWire(
+  Object? page,
+  List<String> paths,
+) {
+  if (page is! Map ||
+      page['factsJson'] is! String ||
+      page['payload'] is! String ||
+      !_isDigest(page['inputDigest'])) {
+    throw const FormatException('Invalid organizer REFRESH wire proof page.');
+  }
+  final encoded = page['factsJson'] as String;
+  if (encoded.length > 8192 ||
+      sha256.convert(utf8.encode(encoded)).toString() != page['inputDigest']) {
+    throw const FormatException(
+      'Organizer REFRESH wire proof input digest mismatch.',
+    );
+  }
+  final facts = jsonDecode(encoded);
+  if (facts is! Map ||
+      !_isUuid(facts['upgradeId']) ||
+      !_isUuid(facts['deliveryId']) ||
+      !_isUuid(facts['publicationId']) ||
+      facts['family'] != 'organizerRefresh' ||
+      !_isDigest(facts['wireDigest']) ||
+      !_isDigest(facts['uidDigest'])) {
+    throw const FormatException(
+      'Invalid organizer REFRESH wire proof identity.',
+    );
+  }
+  final artifacts = RetainedSourceZoneProof.files(paths);
+  requireCompiledCurrentArtifact(artifacts);
+  final expected = artifacts.artifactIdentity;
+  if (!_sameArtifact(facts['currentArtifact'], expected['currentArtifact']) ||
+      !_sameArtifact(
+        facts['candidateArtifact'],
+        expected['candidateArtifact'],
+      ) ||
+      facts['profile'] != expected['profile']) {
+    throw const FormatException(
+      'Organizer REFRESH wire proof artifacts do not match.',
+    );
+  }
+  return {
+    'inputDigest': page['inputDigest'],
+    'wireDigest': facts['wireDigest'],
+    ..._organizerWireResult(
+      payload: page['payload'] as String,
+      payloadDigest: facts['wireDigest'] as String,
+      method: 'REQUEST',
+      uidDigest: facts['uidDigest'] as String,
+      artifacts: artifacts,
+    ),
+  };
+}
+
+Map<String, Object?> _organizerWireResult({
+  required String payload,
+  required String payloadDigest,
+  required String method,
+  required String uidDigest,
+  required RetainedSourceZoneProof artifacts,
+}) {
+  Map<String, Object?> blocked(String reason) => {
     'outcome': 'blocked',
     'reason': reason,
   };
 
-  final payload = input['payload'] as String;
   if (payload.length > 524288) return blocked('payloadLimit');
   final bytes = utf8.encode(payload);
   if (bytes.length > 524288) return blocked('payloadLimit');
-  if (sha256.convert(bytes).toString() != input['payloadDigest']) {
+  if (sha256.convert(bytes).toString() != payloadDigest) {
     return blocked('payloadDigestMismatch');
   }
 
@@ -92,8 +164,8 @@ Map<String, Object?> _proveOrganizerWire(Object? page, List<String> paths) {
       syntaxLimits: const IcalendarSyntaxLimits(maxBytes: 524288),
       sharedWorkBudget: RecurrenceWorkBudget(maxWork: 200000),
     );
-    if (message.method.name.toUpperCase() != input['method'] ||
-        message.uid != input['uid']) {
+    if (message.method.name.toUpperCase() != method ||
+        sha256.convert(utf8.encode(message.uid)).toString() != uidDigest) {
       return blocked('publicationIdentityMismatch');
     }
     final keys = message.timeZones.keys.toSet();
@@ -116,10 +188,10 @@ Map<String, Object?> _proveOrganizerWire(Object? page, List<String> paths) {
     if (keys.length > 64) return blocked('wireZoneLimit');
     final failure = artifacts.blocker(keys.toList()..sort());
     if (failure == 'sourceZoneChanged') {
-      return {...identity, 'outcome': 'wireChanged', 'zoneCount': keys.length};
+      return {'outcome': 'wireChanged', 'zoneCount': keys.length};
     }
     if (failure != null) return blocked(failure);
-    return {...identity, 'outcome': 'wireEquivalent', 'zoneCount': keys.length};
+    return {'outcome': 'wireEquivalent', 'zoneCount': keys.length};
   } on RecurrenceLimitException {
     return blocked('wireWorkLimit');
   } on IcalendarSyntaxException {

@@ -58,6 +58,7 @@ part 'calendar_timezone_alarm_carry_forward.dart';
 part 'calendar_timezone_free_busy_carry_forward.dart';
 part 'calendar_timezone_free_busy_command_binding.dart';
 part 'calendar_timezone_organizer_carry_forward.dart';
+part 'calendar_timezone_organizer_refresh.dart';
 part 'calendar_timezone_organizer_checkpoint.dart';
 part 'calendar_publication.dart';
 part 'calendar_invitations.dart';
@@ -620,6 +621,36 @@ abstract final class CalendarModule {
       reviewedDigest: reviewedDigest,
       hostAuthorityDigest: hostAuthorityDigest,
       retryAuditDigest: retryAuditDigest,
+    );
+  }
+
+  /// Verify the queued resend through the exact build's read-only worker
+  /// path and coordinated host decision. Repeat the check in the owner's
+  /// final locked transaction before supplying the same authority digest.
+  static Future<void> checkTimezoneOrganizerRefreshSource(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int admittedGeneration,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required bool candidate,
+    required String reviewedDigest,
+    required String hostAuthorityDigest,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.scheduling?.refresh == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(session, runtime!)._timezoneOrganizerRefreshSource(
+      transaction,
+      upgradeId: upgradeId,
+      admittedGeneration: admittedGeneration,
+      scopeId: scopeId,
+      deliveryId: deliveryId,
+      candidate: candidate,
+      reviewedDigest: reviewedDigest,
+      hostAuthorityDigest: hostAuthorityDigest,
     );
   }
 

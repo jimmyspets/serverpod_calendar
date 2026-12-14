@@ -37,3 +37,28 @@ changed route, missing occurrence, malformed packet, incomplete
 inventory, active and historical leases, refused or stale authority
 and transaction rollback. Rehearse unchanged and superseded resends
 on two hosts sharing storage with a synthetic transport.
+
+## Implementation
+
+Read the captured resend through the
+[REFRESH input procedure](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_refresh_inputs_v1.sql).
+The `--organizer-refresh-wire` proof tool compares the retained master
+or detached packet under the exact artifact pair. A keep decision also
+requires the candidate build to reproduce the actual worker submission
+and authorize its source and route. The current build verifies the
+same worker path for both dispositions and repeats the coordinated
+authority check inside the final activation transaction. The exact
+captured source and artifact binding protects the recorded candidate
+proof from later source changes.
+
+Use `CalendarModule.checkTimezoneOrganizerRefreshSource` to record
+each coordinated build check and repeat the current-side check.
+Then call `serverpod_calendar_stage_timezone_organizer_refresh`
+with the wire report, current host decision and, for withdrawal,
+verified no-handoff evidence. Pass `organizerRefresh` in the owner
+activation input. Each delivery uses `authorityDigest`,
+`currentAuthorityDigest` and either `candidateAuthorityDigest` for
+a keep or `handoffAudit` for withdrawal. The owner SQL rechecks
+complete inventory and all stored bindings before charging writes.
+Withdrawals produce a private audit linked to the resend's retention.
+A verified keep has no delivery write.
