@@ -31,6 +31,8 @@ DECLARE
     authority jsonb;
     retry_limit integer;
     retry_audit text;
+    acceptance jsonb;
+    covered_count integer := 0;
     expected_authority jsonb;
     bindings jsonb := '[]'::jsonb;
     sibling_count integer := 0;
@@ -112,8 +114,23 @@ BEGIN
             CONTINUE;
         END IF;
 
-        pending_count := pending_count + 1;
+        covered_count := covered_count + 1;
         authority := authorized_deliveries->(delivery.id::text);
+        IF authority ? 'acceptanceAuditDigest' THEN
+            IF authority IS DISTINCT FROM jsonb_build_object(
+                'acceptanceAuditDigest', authority->>'acceptanceAuditDigest'
+            ) THEN
+                RAISE EXCEPTION 'Free/busy command sibling has conflicting outcomes';
+            END IF;
+            acceptance := public.serverpod_calendar_check_timezone_freebusy_acceptance(
+                requested_upgrade, admitted_generation, requested_scope, delivery.id,
+                authority->>'acceptanceAuditDigest'
+            );
+            bindings := bindings || jsonb_build_array(authority || acceptance);
+            CONTINUE;
+        END IF;
+
+        pending_count := pending_count + 1;
         IF (authority->>'hostAuthorityDigest' ~ '^[0-9a-f]{64}$') IS NOT TRUE THEN
             RAISE EXCEPTION 'Free/busy command binding requires authority for every pending sibling';
         END IF;
@@ -146,7 +163,7 @@ BEGIN
         END IF;
         bindings := bindings || jsonb_build_array(authority || jsonb_build_object('deliveryId', delivery.id));
     END LOOP;
-    IF pending_count = 0 OR pending_count <> (SELECT count(*) FROM jsonb_object_keys(authorized_deliveries)) THEN
+    IF pending_count = 0 OR covered_count <> (SELECT count(*) FROM jsonb_object_keys(authorized_deliveries)) THEN
         RAISE EXCEPTION 'Free/busy command binding requires exact pending sibling coverage';
     END IF;
 

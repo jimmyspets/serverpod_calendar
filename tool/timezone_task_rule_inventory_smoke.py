@@ -1332,6 +1332,9 @@ def verify(database):
 
         if action == "request":
             other_inventory = f"""
+                UPDATE public.{deliveries} SET state = 'withdrawn', "terminalAt" = '2020-01-03',
+                    "leaseUntil" = NULL, "leaseOwner" = NULL, "leaseToken" = NULL
+                WHERE "commandId" = '{data_free_command}' AND id <> '{data_free_id}';
                 DELETE FROM public.{deliveries} WHERE id = '{delivery_prefix}7';
                 INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
                 VALUES ('{upgrade}', 20, 'freeBusy', true);
@@ -1679,6 +1682,14 @@ def verify(database):
     """, expected_error="requires a current transport audit")
 
 
+    def terminalize_freebusy_siblings(command_id, *keep_ids):
+        kept = ", ".join(f"'{delivery_id}'" for delivery_id in keep_ids)
+        return f"""
+            UPDATE public.{deliveries} SET state = 'withdrawn', "terminalAt" = '2020-01-03',
+                "leaseUntil" = NULL, "leaseOwner" = NULL, "leaseToken" = NULL
+            WHERE "commandId" = '{command_id}' AND id NOT IN ({kept});
+        """
+
     data_retry_inventory = f"""
         DELETE FROM public.{deliveries} WHERE id = '{delivery_prefix}7';
         INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
@@ -1688,6 +1699,7 @@ def verify(database):
         UPDATE {checkpoint_table} SET review_required = 1
         WHERE upgrade_id = '{upgrade}' AND scope_id = 10 AND family = 'freeBusy';
     """
+    data_only_inventory = data_retry_inventory + terminalize_freebusy_siblings(data_free_command, acceptance_delivery)
     old_retry_build = {"iana": timezone["iana"], "sha256": timezone["tzfSha256"], "profile": timezone["profile"]}
     candidate_retry_build = dict(old_retry_build, iana="2026f")
 
@@ -1703,17 +1715,17 @@ def verify(database):
     retry_audits = {acceptance_delivery: {"retryLimit": 8, "auditDigest": "a" * 64}}
     activated = json.loads(sql(database, f"""
         BEGIN; {approved_retry_setup} {source_stage} {staged_retry_source}
-        {data_retry_inventory} {retry_activation(retry_audits)} ROLLBACK;
+        {data_only_inventory} {retry_activation(retry_audits)} ROLLBACK;
     """).splitlines()[-2])
     assert activated["writeRows"] == 1 and activated["changedScopes"] == [10]
     assert activated["commandRewrites"] == [] and activated["retryRewrites"][0]["deliveryId"] == acceptance_delivery
     sql(database, f"""
         BEGIN; {approved_retry_setup} {source_stage} {staged_retry_source}
-        {data_retry_inventory} {retry_activation({})} ROLLBACK;
+        {data_only_inventory} {retry_activation({})} ROLLBACK;
     """, expected_error="requires an unattempted delivery")
     sql(database, f"""
         BEGIN; {approved_retry_setup} {source_stage} {staged_retry_source}
-        {data_retry_inventory} {retry_activation(dict(retry_audits, extra=retry_audits[acceptance_delivery]))} ROLLBACK;
+        {data_only_inventory} {retry_activation(dict(retry_audits, extra=retry_audits[acceptance_delivery]))} ROLLBACK;
     """, expected_error="requires exact staged retry coverage")
 
     snapshot_read = f'''
@@ -2253,6 +2265,156 @@ def verify(database):
                         $old${json.dumps(old_build)}$old$, $new${json.dumps(candidate_build)}$new$,
                         $approved${json.dumps(authority)}$approved$);
                 """
+
+            mixed_setup = setup + acceptance_setup + proofs + terminalize_freebusy_siblings(
+                carry_command_id, carry_delivery_id, acceptance_delivery)
+            mixed_capture = json.loads(sql(database,
+                f"BEGIN; {mixed_setup} {acceptance_read} ROLLBACK;").splitlines()[-2])
+            mixed_report = {key: mixed_capture[key] for key in accepted if key != "outcome"}
+            mixed_acceptance = stage_acceptance(dict(mixed_report, outcome="accepted"))
+            mixed_authority = authorized | {acceptance_delivery: {"acceptanceAuditDigest": "a" * 64}}
+            mixed_binding = binding_call(binding_stage, siblings=mixed_authority)
+            mixed_inventory = data_retry_inventory.replace(
+                f"delivery_id <> '{acceptance_delivery}'",
+                f"delivery_id NOT IN ('{acceptance_delivery}', '{carry_delivery_id}')").replace(
+                "review_required = 1", "review_required = 2")
+
+            def mixed_preflight(authority, audits, retries=None):
+                return f"""
+                    SELECT * FROM {preflight_function}('{upgrade}', 1, 1,
+                        $old${json.dumps(old_build)}$old$, $new${json.dumps(candidate_build)}$new$,
+                        $approved${json.dumps(authority)}$approved$, '{{}}',
+                        $retry${json.dumps(retries or {})}$retry$, $audits${json.dumps(audits)}$audits$);
+                """
+
+            staged_mixed = mixed_setup + mixed_acceptance + mixed_inventory + mixed_binding
+            mixed_call = mixed_preflight({carry_command_id: mixed_authority}, {acceptance_delivery: "a" * 64})
+            mixed_plan = json.loads(sql(database,
+                f"BEGIN; {staged_mixed} {mixed_call} ROLLBACK;").splitlines()[-2])
+            assert mixed_plan["writeRows"] == 2 and mixed_plan["changedScopes"] == [10]
+            assert mixed_plan["terminalCommands"] == []
+            assert mixed_plan["acceptedDeliveries"][0]["deliveryId"] == acceptance_delivery
+            assert mixed_plan["commandRewrites"][0]["commandId"] == carry_command_id
+            sql(database, f"BEGIN; {staged_mixed} {mixed_preflight({carry_command_id: mixed_authority}, {})} ROLLBACK;",
+                expected_error="Invalid free/busy transport audit digest")
+            sql(database, f"""
+                BEGIN; {staged_mixed}
+                {mixed_preflight({carry_command_id: authorized}, {acceptance_delivery: "a" * 64})} ROLLBACK;
+            """, expected_error="unresolved or unstaged delivery work")
+            sql(database, f"""
+                BEGIN; {staged_mixed}
+                UPDATE public.{deliveries} SET state = 'queued', "terminalAt" = NULL
+                WHERE id = '{delivery_prefix}4';
+                {mixed_call} ROLLBACK;
+            """, expected_error="incomplete or inconsistent command siblings")
+
+            terminal_setup = (setup + acceptance_setup + mixed_acceptance + data_retry_inventory
+                              + terminalize_freebusy_siblings(carry_command_id, acceptance_delivery))
+            terminal_call = mixed_preflight({}, {acceptance_delivery: "a" * 64})
+            terminal_plan = json.loads(sql(database,
+                f"BEGIN; {terminal_setup} {terminal_call} ROLLBACK;").splitlines()[-2])
+            assert terminal_plan["writeRows"] == 2 and terminal_plan["commandRewrites"] == []
+            assert terminal_plan["terminalCommands"] == [{"scopeId": 10, "commandId": carry_command_id}]
+
+            def read_two_sibling_states():
+                return f"""
+                    SELECT d.state, d."providerReceipt", d."attemptCount", d."leaseFence", c."timezoneIdentity"
+                    FROM public.{deliveries} AS d JOIN public.{commands} AS c ON c.id = d."commandId"
+                    WHERE d.id IN ('{acceptance_delivery}', '{carry_delivery_id}') ORDER BY d.id;
+                """
+
+            preflight_expression = mixed_call.strip().removeprefix("SELECT * FROM ").removesuffix(";")
+            apply = "public.serverpod_calendar_apply_timezone_freebusy_plan"
+            result = sql(database, f"""
+                BEGIN; {staged_mixed}
+                SELECT {apply}('{upgrade}', 1, {preflight_expression});
+                {read_two_sibling_states()} ROLLBACK;
+            """).splitlines()
+            assert result[-3:-1] == [
+                f"queued||0|0|{'b' * 64}", f"accepted|synthetic-receipt|1|1|{'b' * 64}"]
+            after_failure = sql(database, f"""
+                BEGIN; {staged_mixed}
+                DO $rollback$
+                DECLARE
+                    checked_plan jsonb := {preflight_expression};
+                BEGIN
+                    BEGIN
+                        PERFORM {apply}('{upgrade}', 1, jsonb_set(
+                            checked_plan, '{{commandRewrites,0,targetIdentity}}', to_jsonb(repeat('c', 64))
+                        ));
+                        RAISE EXCEPTION 'Fixture expected a later command write to fail';
+                    EXCEPTION WHEN raise_exception THEN
+                        IF SQLERRM <> 'Free/busy command identity write did not match its plan' THEN RAISE; END IF;
+                    END;
+                END;
+                $rollback$;
+                {read_two_sibling_states()} ROLLBACK;
+            """).splitlines()
+            assert after_failure[-3:-1] == [
+                f"queued||0|0|{'a' * 64}", f"submitting||1|1|{'a' * 64}"]
+
+            retry_expression = snapshot_activation(retry_audits).strip().removeprefix("SELECT ").removesuffix(";")
+            retry_applied = sql(database, f"""
+                BEGIN; {staged_snapshot_setup}
+                SELECT {apply}('{upgrade}', 1, {retry_expression});
+                SELECT state, "attemptCount", "leaseFence", "leaseUntil" IS NULL
+                FROM public.{deliveries} WHERE id = '{acceptance_delivery}';
+                ROLLBACK;
+            """).splitlines()
+            assert retry_applied[-2] == "queued|2|2|t"
+
+            second_attempt = "69000000-0000-4000-8000-000000000005"
+            second_submission = f"""
+                UPDATE public.{deliveries} SET state = 'submitting', "attemptCount" = 1
+                WHERE id = '{carry_delivery_id}';
+                UPDATE {delivery_work} SET classification = 'claimRequiresReview'
+                WHERE upgrade_id = '{upgrade}' AND delivery_id = '{carry_delivery_id}' AND family = 'freeBusy';
+            """ + acceptance_setup.replace(acceptance_attempt, second_attempt).replace(
+                acceptance_delivery, carry_delivery_id)
+            pair_setup = mixed_setup + second_submission + mixed_inventory + mixed_acceptance
+            second_capture = json.loads(sql(database,
+                f"BEGIN; {pair_setup} {acceptance_read.replace(acceptance_delivery, carry_delivery_id)} ROLLBACK;"
+            ).splitlines()[-2])
+            second_report = {key: second_capture[key] for key in accepted if key != "outcome"}
+            second_acceptance = stage_acceptance(dict(second_report, outcome="accepted"), audit="b").replace(
+                acceptance_delivery, carry_delivery_id)
+            pair_call = mixed_preflight({}, {acceptance_delivery: "a" * 64, carry_delivery_id: "b" * 64})
+            pair_plan = json.loads(sql(database,
+                f"BEGIN; {pair_setup} {second_acceptance} {pair_call} ROLLBACK;").splitlines()[-2])
+            assert pair_plan["writeRows"] == 3 and pair_plan["changedScopes"] == [10]
+            assert len(pair_plan["acceptedDeliveries"]) == 2 and pair_plan["terminalCommands"] == [
+                {"scopeId": 10, "commandId": carry_command_id}]
+
+            retry_pair_setup = (snapshot_retry_setup + snapshot_transport + proofs_for_retry
+                                + terminalize_freebusy_siblings(carry_command_id, carry_delivery_id, acceptance_delivery)
+                                + second_submission + mixed_inventory)
+            retry_pair_capture = json.loads(sql(database,
+                f"BEGIN; {retry_pair_setup} {acceptance_read.replace(acceptance_delivery, carry_delivery_id)} ROLLBACK;"
+            ).splitlines()[-2])
+            retry_pair_report = {key: retry_pair_capture[key] for key in accepted if key != "outcome"}
+            retry_pair_acceptance = stage_acceptance(dict(retry_pair_report, outcome="accepted"), audit="b").replace(
+                acceptance_delivery, carry_delivery_id)
+            retry_pair_authority = snapshot_authorizations | {carry_delivery_id: {"acceptanceAuditDigest": "b" * 64}}
+            retry_pair_binding = binding_call(binding_stage, siblings=retry_pair_authority)
+            retry_pair_expression = mixed_preflight(
+                {carry_command_id: retry_pair_authority}, {carry_delivery_id: "b" * 64}, retry_audits
+            ).strip().removeprefix("SELECT * FROM ").removesuffix(";")
+            retry_pair_applied = sql(database, f"""
+                BEGIN; {retry_pair_setup} {retry_pair_acceptance} {retry_pair_binding}
+                SELECT {apply}('{upgrade}', 1, {retry_pair_expression});
+                {read_two_sibling_states()} ROLLBACK;
+            """).splitlines()
+            assert retry_pair_applied[-3:-1] == [
+                f"accepted|synthetic-receipt|1|1|{'b' * 64}", f"queued||2|2|{'b' * 64}"]
+
+            terminal_expression = terminal_call.strip().removeprefix("SELECT * FROM ").removesuffix(";")
+            terminal_applied = sql(database, f"""
+                BEGIN; {terminal_setup}
+                SELECT {apply}('{upgrade}', 1, {terminal_expression});
+                SELECT "terminalAt" IS NOT NULL, "timezoneIdentity" FROM public.{commands} WHERE id = '{carry_command_id}';
+                ROLLBACK;
+            """).splitlines()
+            assert terminal_applied[-2] == f"t|{'a' * 64}"
 
             preflight_call = preflight({carry_command_id: authorized})
             sql(database, f"BEGIN; {isolated} {staged} {preflight_call} ROLLBACK;",
@@ -2944,6 +3106,7 @@ def main():
                 "timezone_freebusy_nonacceptance_v1.sql",
                 "timezone_freebusy_command_binding_stage_v1.sql",
                 "timezone_freebusy_command_activation_preflight_v1.sql",
+                "timezone_freebusy_activation_write_v1.sql",
                 "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
                 "timezone_organizer_carry_forward_inputs_v1.sql",
                 "timezone_organizer_carry_forward_stage_v1.sql",

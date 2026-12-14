@@ -284,7 +284,12 @@ with the other delivery dispositions.
 binds the whole interrupted ledger. Retry preflight requires exact
 packet and source evidence and the current coordinated audit. Data-free
 work counts any needed lease reset, while snapshot work also counts
-the approved command validation identity rewrite.
+the approved command validation identity rewrite. The maintainer approved
+[composition of sibling outcomes](../timezone-freebusy-sibling-composition-proposal.md)
+in PR #366. Combined preflight accounts for acceptance, lease resets and
+at most one write per command. The owner-only free/busy write step uses
+the checked plan and verifies the row and byte totals. It remains to be
+called by the final activation procedure.
 
 The [organizer delivery evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_delivery_evidence_v1.sql)
 rechecks captured organizer invitation and information deliveries
