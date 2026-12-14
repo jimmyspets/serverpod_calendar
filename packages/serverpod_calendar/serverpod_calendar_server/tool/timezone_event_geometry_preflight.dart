@@ -61,6 +61,7 @@ import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
         TimedBookingHorizon,
         compareCalendarBookingCoverageFiles,
         compareCalendarBookingOverlapsFiles,
+        compareResourceBookingOverlapsFiles,
         compareCombinedCalendarCoverageFiles,
         compareCalendarAvailabilityCoverageFiles,
         compareAvailabilityHorizonFiles,
@@ -79,6 +80,7 @@ part 'timezone_availability_geometry_preflight.dart';
 part 'timezone_availability_horizon_preflight.dart';
 part 'timezone_calendar_availability_preflight.dart';
 part 'timezone_calendar_booking_preflight.dart';
+part 'timezone_resource_booking_preflight.dart';
 part 'timezone_calendar_combined_preflight.dart';
 part 'timezone_freebusy_snapshot_preflight.dart';
 part 'timezone_freebusy_source_refs_preflight.dart';
@@ -103,6 +105,7 @@ final _digest = RegExp(r'^[0-9a-f]{64}$');
 
 void main(List<String> args) {
   final calendarAvailability = args.firstOrNull == '--calendar-availability';
+  final bookingGroup = args.firstOrNull == '--resource-booking-overlaps';
   final bookingOverlaps = args.firstOrNull == '--calendar-booking-overlaps';
   final calendarBooking =
       args.firstOrNull == '--calendar-bookings' || bookingOverlaps;
@@ -137,6 +140,7 @@ void main(List<String> args) {
       freeBusySourceRefs ||
       freeBusySnapshot ||
       calendarCombined ||
+      bookingGroup ||
       calendarAvailability ||
       calendarBooking ||
       tasks ||
@@ -149,14 +153,16 @@ void main(List<String> args) {
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--organizer-wire|--organizer-checkpoint|--organizer-checkpoint-candidate|--fixed-alarm|--relative-alarm|--relative-alarm-candidate|--alarm-plan|--alarm-plan-candidate|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--resource-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--organizer-wire|--organizer-checkpoint|--organizer-checkpoint-candidate|--fixed-alarm|--relative-alarm|--relative-alarm-candidate|--alarm-plan|--alarm-plan-candidate|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
     return;
   }
   try {
-    final pageLimit = organizerCheckpoint
+    final pageLimit = bookingGroup
+        ? 64 * 1024 * 1024
+        : organizerCheckpoint
         ? 7 * 1024 * 1024
         : freeBusySourceRefs
         ? 5 * 1024 * 1024
@@ -203,6 +209,8 @@ void main(List<String> args) {
         ? _proveCombinedCalendarCoverage(page, paths)
         : calendarAvailability
         ? _proveCalendarAvailability(page, paths)
+        : bookingGroup
+        ? _proveResourceBookingGroup(page, paths)
         : calendarBooking
         ? _proveCalendarBooking(page, paths, overlaps: bookingOverlaps)
         : eventOriginals || taskOriginals || eventSpans

@@ -574,6 +574,103 @@ def verify(database):
     sql(database, f"BEGIN; {unchanged_setup} {scan_other} {activation_review} ROLLBACK;",
         expected_error="context contains unreviewed calendars")
 
+    group_source = f"""
+        {changed_setup}
+        INSERT INTO public.serverpod_calendar_data (
+            "calendarId", "displayName", "availabilityZoneId", "noRuleFallback", "createdAt", "updatedAt"
+        ) VALUES ('{other}', 'Synthetic second resource calendar', 'Etc/UTC', 'free', '2020-01-01', '2020-01-01');
+        UPDATE public.serverpod_calendar_availability SET "deletedAt" = '2020-01-01' WHERE "calendarId" = '{other}';
+        INSERT INTO public.serverpod_calendar_event (id, "calendarId", revision)
+        VALUES ('50000000-0000-4000-8000-000000000022', '{other}', 1);
+        INSERT INTO public.serverpod_calendar_event_data (
+            "eventId", "calendarId", "protocolUid", "uidDigest", content, "createdAt", "updatedAt"
+        ) SELECT '50000000-0000-4000-8000-000000000022', '{other}', 'synthetic-group-peer',
+            repeat('f',64), content, '2020-01-01', '2020-01-01'
+        FROM public.serverpod_calendar_event_data WHERE "eventId" = '{fixture_booking["eventId"]}';
+        SELECT * FROM {CALENDARS}('{upgrade}', 1, 20, $proof${report}$proof$);
+        SELECT * FROM {EVENTS}('{upgrade}', 1, 20);
+        SELECT * FROM {EVENTS}('{upgrade}', 1, 20);
+        SELECT * FROM {SCAN}('{upgrade}', 1, 20, 'availability');
+        SELECT * FROM {SCAN}('{upgrade}', 1, 20, 'availability');
+    """
+    group_peer = json.loads(sql(database, f"""
+        BEGIN; {group_source}
+        SELECT {READ_COMBINED}('{upgrade}', 1, 20, '{other}');
+        ROLLBACK;
+    """).splitlines()[-2])
+    peer_coverage = proof_cli(group_peer, mode="--calendar-coverage")
+    peer_overlap = proof_cli(group_peer["bookings"], mode="--calendar-booking-overlaps")
+    assert peer_coverage.returncode == peer_overlap.returncode == 0, (peer_coverage.stderr, peer_overlap.stderr)
+    assert json.loads(peer_coverage.stdout)["outcome"] == "unchanged"
+    group_setup = group_source + f"""
+        SELECT {RECORD_COMBINED}('{upgrade}', 1, 20, '{other}', $peer${peer_coverage.stdout}$peer$);
+        SELECT public.serverpod_calendar_record_timezone_booking_overlap(
+            '{upgrade}', 1, 20, '{other}', $peer${peer_overlap.stdout}$peer$);
+    """
+    group_reader = "public.serverpod_calendar_read_timezone_booking_group"
+    group_recorder = "public.serverpod_calendar_record_timezone_booking_group"
+    group_table = "public.serverpod_calendar_timezone_booking_group_review"
+    membership = [{"scopeId": 10, "calendarId": calendar}, {"scopeId": 20, "calendarId": other}]
+    frozen_policy = "b" * 64
+    grouping_key = "a" * 64
+
+    def group_arguments(members=membership, policy=frozen_policy):
+        return f"""
+            '{upgrade}', 1, 1, '{timezone["iana"]}', '{timezone["tzfSha256"]}', {timezone["profile"]},
+            '2026f', '{timezone["tzfSha256"]}', {timezone["profile"]},
+            '{grouping_key}', '{policy}', $members${json.dumps(members)}$members$
+        """
+
+    group_capture = json.loads(sql(database,
+        f"BEGIN; {group_setup} SELECT {group_reader}({group_arguments()}); ROLLBACK;").splitlines()[-2])
+    assert "private" not in group_capture["groupInputJson"].lower()
+    group_projection = proof_cli(group_capture, mode="--resource-booking-overlaps")
+    assert group_projection.returncode == 0, group_projection.stderr
+    group_report = json.loads(group_projection.stdout)
+    assert group_report["outcome"] == "unchanged" and group_report["currentSummary"]["pairs"] == 1
+    assert group_report["changedCalendars"] == []
+    sql(database, f"BEGIN; {group_setup} SELECT {group_reader}({group_arguments(membership[:1])}); ROLLBACK;",
+        expected_error="Invalid timezone booking group size")
+    sql(database, f"BEGIN; {group_setup} SELECT {group_reader}({group_arguments([membership[0], membership[0]])}); ROLLBACK;",
+        expected_error="Duplicate timezone booking group calendar")
+
+    def record_group(proof=group_report, approved=True):
+        return f"""
+            SELECT * FROM {group_recorder}({group_arguments()},
+                $group${json.dumps(proof)}$group$, {str(approved).lower()}, 'test-group-review');
+        """
+
+    def group_preflight(groups=None, policy=frozen_policy):
+        current = {calendar: {"groupingDigest": grouping_key, "policyDigest": frozen_policy, "groupSize": 2}}
+        if groups is None:
+            groups = {grouping_key: {"policyDigest": policy, "members": membership}}
+        return booking_preflight(current).replace(
+            "$ctx$\n", f"$ctx$, $groups${json.dumps(groups)}$groups$\n")
+
+    sql(database, f"BEGIN; {group_setup} {group_preflight()} ROLLBACK;",
+        expected_error="requires a current affirmative group decision")
+    sql(database, f"BEGIN; {group_setup} {record_group(approved=False)} {group_preflight()} ROLLBACK;",
+        expected_error="requires a current affirmative group decision")
+    sql(database, f"BEGIN; {group_setup} {record_group()} {group_preflight(policy='e' * 64)} ROLLBACK;",
+        expected_error="requires a current affirmative group decision")
+    sql(database, f"BEGIN; {group_setup} {record_group()} {group_preflight(groups={})} ROLLBACK;",
+        expected_error="requires exact staged group coverage")
+    approved_group = sql(database,
+        f"BEGIN; {group_setup} {record_group()} {record_group()} {group_preflight()} ROLLBACK;").splitlines()
+    assert approved_group[-4:-1] == ["1", "0", "1|{10}"]
+    changed_group = dict(group_report, outcome="changed", changedCalendars=[calendar, other],
+                         candidateSummary=dict(group_report["candidateSummary"], digest="e" * 64))
+    changed_group_plan = sql(database,
+        f"BEGIN; {group_setup} {record_group(changed_group)} {group_preflight()} ROLLBACK;").splitlines()
+    assert changed_group_plan[-2] == "1|{10,20}"
+    assert sql(database, f"""
+        BEGIN; {group_setup} {record_group()}
+        SELECT * FROM {ABORT}('{upgrade}', 1, 1, 64);
+        SELECT count(*) FROM {group_table};
+        ROLLBACK;
+    """).splitlines()[-2] == "0"
+
+
     review_table = "public.serverpod_calendar_timezone_booking_review"
     lose_session(database, changed_setup + record_review(), committed=False, function_name=review_recorder)
     assert sql(database, f"SELECT count(*) FROM {review_table};") == "0"
@@ -3676,7 +3773,7 @@ def install_activation_sql(database, *, definition=None, include_baseline=True):
             "timezone_final_activation_guards_v1.sql", "timezone_final_activation_receipt_v1.sql",
             "timezone_final_baseline_preflight_v1.sql", "timezone_final_baseline_write_v1.sql",
             "timezone_source_proof_activation_preflight_v1.sql",
-            "timezone_booking_review_preflight_v1.sql",
+            "timezone_booking_group_review_v1.sql", "timezone_booking_review_preflight_v1.sql",
             "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
             "timezone_alarm_firing_evidence_v1.sql", "timezone_relative_alarm_inputs_v1.sql",
             "timezone_relative_alarm_results_v1.sql",

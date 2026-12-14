@@ -238,7 +238,11 @@ Map<String, Object> compareCalendarBookingCoverage({
   };
 }
 
-typedef _OccupiedBooking = ({String event, AvailabilityInterval interval});
+typedef _OccupiedBooking = ({
+  String event,
+  String original,
+  AvailabilityInterval interval,
+});
 
 typedef _CoverageBookings = ({
   List<_OccupiedBooking> before,
@@ -312,6 +316,7 @@ _CoverageBookings _projectCalendarBookings(
         if (bookings.length == 5000) return null;
         bookings.add((
           event: id,
+          original: entry.key,
           interval: AvailabilityInterval(window: clipped, kind: kind),
         ));
         occupied[entry.key] = clipped;

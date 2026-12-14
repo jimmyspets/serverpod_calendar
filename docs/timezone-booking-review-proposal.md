@@ -17,9 +17,8 @@ and what changes are acceptable.
   whose combined coverage, individual booking occupancy, or overlap
   geometry changes. Bind the decision to both report digests and the
   host's reviewed resource grouping and policy version. Require a host
-  policy review when a resource's bookings span calendars. In the first
-  implementation, an affected multi-calendar resource blocks activation
-  until group-wide overlap evidence is available.
+  policy review when a resource's bookings span calendars. An affected multi-calendar resource requires the approved group-wide
+  overlap evidence and group decision.
 - Use the schema owner's offline preparation command for recording
   decisions. The host supplies the authenticated operator decision and
   an opaque audit reference through its trusted maintenance entry point.
@@ -59,8 +58,8 @@ calendar, the trusted host records the binding digest, its policy version
 digest, its resource grouping digest and size, the explicit decision
 and an opaque audit reference. The grouping size is zero for a calendar
 outside a resource grouping and one for a single-calendar resource. Higher
-values require group-wide evidence before approval. The [shared resource review proposal](timezone-booking-group-review-proposal.md)
-defines the additional evidence and decision for these groups.
+values require the additional evidence and decision in the approved
+[shared resource review](timezone-booking-group-review-proposal.md).
 
 In the activation transaction, the host must keep its reviewed policy and
 grouping facts coordinated with the maintenance freeze and pass those
