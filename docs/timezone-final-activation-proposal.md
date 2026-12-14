@@ -89,8 +89,13 @@ free/busy and alarm actions together. It applies the checked writes,
 advances each affected scope once, replaces the artifact identity and
 records the completion receipt in the same transaction. An exact replay
 returns the receipt. An uncovered delivery family needs a complete
-inventory with zero unresolved work. The separate reopen transition and
-end-to-end candidate-worker validation remain open.
+inventory with zero unresolved work. The
+[owner reopen procedure](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_reopen_v1.sql)
+requires completed cleanup, the exact candidate probe, and the trusted
+host's reconciliation and rehearsal digests. It binds that evidence to
+the completion receipt and opens the same generation. An exact replay
+returns the existing receipt. End-to-end candidate delivery remains a
+separate validation step.
 
 The [cleanup command](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_activation_cleanup_v1.sql)
 uses the committed receipt to authorize each page of at most 64 private
@@ -106,9 +111,7 @@ requires a profile rewrite, measuring each full proposed JSON value.
 The [baseline write step](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_baseline_write_v1.sql)
 applies only the staged profile field to the matched event, task or
 availability baseline. It returns each changed scope once and checks
-the actual row count and byte total against preflight. The final
-activation procedure still needs to call this inside the switch
-transaction.
+the actual row count and byte total against preflight. The owner activation procedure calls this inside the switch transaction.
 
 The [upgrade identity guard](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_committed_upgrade_identity_v1.sql)
 rejects a pending upgrade that reuses the most recent committed receipt's
@@ -120,9 +123,9 @@ its trusted owner connection after the switch. The probe reads the same
 locked gate row used for ordinary admission, requires maintenance mode
 and the exact compiled artifact and configured generation, and reads
 the matching committed receipt. Its result binds that rehearsal to the
-receipt. The probe leaves admission closed. The future reopen command
-must also require completed reconciliation and successful synthetic
-rehearsal evidence.
+receipt. The probe leaves admission closed. The owner reopen procedure requires the host to verify completed
+reconciliation and a successful synthetic rehearsal before supplying
+their audit digests.
 
 ## Distinct rehearsal builds
 
@@ -147,6 +150,11 @@ The two hosts exercise ordinary generated-client writes across synthetic
 old, maintenance and candidate gate states. Returning to the old artifact
 fences both running hosts until the old build starts with a fresh
 generation. The test stops its owned processes and removes its test
-database. The gate changes in that two-host test are fixture SQL. The
-two-host rehearsal still needs to exercise the owner activation
-procedure, worker reconciliation and a second switch for rollback.
+database. The original admission-only rehearsal changes the gate with fixture SQL.
+Run `python tool/timezone_rehearsal_hosts.py --atomic` to exercise the
+owner activation, cleanup and reopen procedures with the two live
+builds. This rehearsal creates and deletes synthetic calendars through
+the ordinary generated client to exercise captured scopes with no
+active calendar data. It switches forward and back through two
+different upgrade IDs and fences both previous admissions. Pending
+worker reconciliation still needs a nonempty two-host fixture.

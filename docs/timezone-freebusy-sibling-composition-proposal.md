@@ -52,9 +52,9 @@ and any snapshot command stage. The
 [free/busy write step](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_activation_write_v1.sql)
 applies this plan under the same activation transaction. It preserves
 packets, delivery keys, attempt records, and fences. It requires the
-actual row and byte counts to match the plan. The final activation
-procedure still has to call this write step after all families pass
-their preflights and commit the gate and receipt together.
+actual row and byte counts to match the plan. The owner activation
+procedure calls this write step after all families pass their preflights
+and commits the gate and receipt together.
 
 ## Acceptance
 
