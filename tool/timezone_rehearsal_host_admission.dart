@@ -11,6 +11,9 @@ import 'client_smoke.dart' show MemoryAuthStorage;
 Future<void> main(List<String> args) async {
   final phase = args.first;
   final leaveEmpty = args.length == 2 && args.last == '--leave-empty';
+  final fixturePath =
+      Platform.environment['CALENDAR_TIMEZONE_REHEARSAL_ACTIVE_FIXTURE'];
+  final fixture = fixturePath == null ? null : File(fixturePath);
   final clients = [18180, 18280]
       .map(
         (port) => Client('http://127.0.0.1:$port/')
@@ -64,11 +67,81 @@ Future<void> main(List<String> args) async {
       if (allowed != expectAllowed) {
         throw StateError('Wrong admission result for host $index');
       }
+      if (fixture != null) {
+        await _checkActiveEvent(client, fixture, expectAllowed);
+      }
     }
     stdout.writeln('PASS: expected host admission for $phase');
   } finally {
     for (final client in clients) {
       client.close();
+    }
+  }
+}
+
+Future<void> _checkActiveEvent(
+  Client client,
+  File fixture,
+  bool expectAllowed,
+) async {
+  final module = client.modules.serverpod_calendar;
+  const summary = 'Synthetic retained timezone rehearsal event';
+  if (!fixture.existsSync()) {
+    if (!expectAllowed) {
+      throw StateError('The retained event fixture is missing');
+    }
+    final calendar = (await module.calendar.create(
+      cal.CalendarCreateRequest(
+        displayName: 'Synthetic retained timezone rehearsal calendar',
+        availabilityZoneId: 'Test/Activation',
+        noRuleFallback: cal.CalendarNoRuleFallback.free,
+      ),
+    ))!.calendarId;
+    final event = (await module.calendarEvent.create(
+      cal.CalendarEventCreateRequest(
+        calendarId: calendar,
+        content: cal.CalendarEventContent(
+          summary: summary,
+          timing: cal.CalendarEventTiming(
+            kind: cal.CalendarEventTimeKind.utc,
+            start: cal.CalendarEventCivil(
+              year: 2030,
+              month: 1,
+              day: 4,
+              hour: 9,
+            ),
+            duration: cal.CalendarEventDuration(hours: 1),
+          ),
+        ),
+      ),
+    ))!;
+    fixture.writeAsStringSync(
+      jsonEncode({
+        'eventId': event.eventId.toString(),
+        'calendarId': calendar.toString(),
+        'revision': event.revision,
+      }),
+    );
+  }
+
+  final expected = jsonDecode(fixture.readAsStringSync()) as Map;
+  try {
+    final event = await module.calendarEvent.getEvent(
+      cal.UuidValue.fromString(expected['eventId'] as String),
+      cal.CalendarEventFieldGroup.values,
+    );
+    if (!expectAllowed ||
+        event.summary != summary ||
+        event.calendarId.toString() != expected['calendarId'] ||
+        event.revision != expected['revision'] ||
+        event.timing?.kind != cal.CalendarEventTimeKind.utc ||
+        event.timing?.start.hour != 9 ||
+        event.timing?.duration?.hours != 1) {
+      throw StateError('The retained event or its access changed unexpectedly');
+    }
+  } on cal.CalendarException catch (error) {
+    if (expectAllowed || error.code != cal.CalendarFailureCode.unavailable) {
+      rethrow;
     }
   }
 }

@@ -17,6 +17,8 @@ from timezone_task_rule_inventory_smoke import install_activation_sql
 
 SERVER = ROOT / "example" / "calendar_example" / "calendar_example_server"
 CLIENT = ROOT / "tool" / "timezone_rehearsal_host_admission.dart"
+TZ_COMPARE = ROOT / "packages/serverpod_calendar_core/tool/compare_timezone_artifacts.dart"
+PROOF_CLI = ROOT / "packages/serverpod_calendar/serverpod_calendar_server/tool/timezone_event_geometry_preflight.dart"
 OLD_PORT = 18180
 CANDIDATE_PORT = 18280
 
@@ -88,7 +90,19 @@ def stop(host):
         host.wait(timeout=20)
 
 
-def activate_and_reopen(dart, database, current_label, candidate_label, generation, check):
+def file_report(dart, command, arguments, input_path, page):
+    input_path.write_text(json.dumps(page), encoding="utf-8")
+    return json.loads(subprocess.check_output(
+        [dart, *command, *map(str, arguments), str(input_path)], cwd=ROOT, text=True, timeout=120
+    ))
+
+
+def activate_and_reopen(dart, database, current_label, candidate_label, generation, check, runtime, fixture=None):
+    artifact_paths = [
+        OUTPUT / label / file
+        for label in (current_label, candidate_label)
+        for file in ("bounded.tzf", "toolchain.json")
+    ]
     upgrade = str(uuid4())
     current = json.loads(subprocess.check_output(
         [dart, str(OUTPUT / current_label / "compiled_timezone_identity.dill")], cwd=ROOT, text=True, timeout=30
@@ -97,8 +111,21 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
         [dart, str(OUTPUT / candidate_label / "compiled_timezone_identity.dill")], cwd=ROOT, text=True, timeout=30
     ))
     manifest = json.loads((OUTPUT / current_label / "toolchain.json").read_text(encoding="utf-8"))["timezone"]
-    if sql(database, 'SELECT count(*) FROM public.serverpod_calendar_identity WHERE "deletedAt" IS NULL;') != "0":
-        raise RuntimeError("The admission rehearsal needs calendar scopes without active calendar sources.")
+    calendars = json.loads(sql(database, """
+        SELECT coalesce(jsonb_agg(jsonb_build_object(
+            'scopeId', scope.id, 'calendarId', identity.id, 'zone', data."availabilityZoneId"
+        )), '[]'::jsonb)
+        FROM public.serverpod_calendar_identity AS identity
+        JOIN public.serverpod_calendar_data AS data ON data."calendarId" = identity.id
+        JOIN public.serverpod_calendar_scope AS scope ON scope."scopeKey" = identity."scopeKey"
+        WHERE identity."deletedAt" IS NULL;
+    """))
+    if fixture is None and calendars:
+        raise RuntimeError("Unexpected active calendar in the empty-scope rehearsal.")
+    if fixture is not None:
+        expected = json.loads(fixture.read_text(encoding="utf-8"))
+        if [calendar["calendarId"] for calendar in calendars] != [expected["calendarId"]]:
+            raise RuntimeError("The retained calendar fixture was not captured exactly.")
     sql(database, """
         UPDATE public.serverpod_calendar_timezone_activation SET mode = 'maintenance' WHERE id = 1;
     """)
@@ -114,21 +141,34 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
     report = {"current": {key: current[key] for key in ("iana", "sha256")},
               "candidate": {key: candidate[key] for key in ("iana", "sha256")},
               "profile": current["profile"], "utcPadding": manifest["utcPadding"], "availabilityZoneImpact": {}}
+    proof_kernel = runtime / "active-data-proof.dill"
+    if calendars:
+        zone_report = file_report(
+            dart, ["run", str(TZ_COMPARE)], artifact_paths, runtime / "zone-input.json",
+            sorted({row["zone"] for row in calendars}),
+        )
+        report["availabilityZoneImpact"] = zone_report["availabilityZoneImpact"]
+        if not proof_kernel.is_file():
+            subprocess.run([dart, "compile", "kernel", str(PROOF_CLI), "-o", str(proof_kernel)],
+                           cwd=ROOT, check=True, timeout=180)
+
+    def complete(statement):
+        for _ in range(128):
+            if sql(database, statement).endswith("|t"):
+                return
+        raise RuntimeError("The rehearsal inventory did not finish.")
+
     scope_ids = sql(database, """
         SELECT id FROM public.serverpod_calendar_scope ORDER BY id;
     """).splitlines()
     for scope in map(int, scope_ids):
         setup = f"'{upgrade}', {generation}, {scope}"
-        assert sql(database, f"""
+        complete(f"""
             SELECT * FROM public.serverpod_calendar_scan_timezone_calendars({setup}, $report${json.dumps(report)}$report$);
-        """).endswith("|t")
-        assert sql(database, f"""
-            SELECT * FROM public.serverpod_calendar_capture_timezone_events({setup});
-        """).endswith("|t")
+        """)
+        complete(f"SELECT * FROM public.serverpod_calendar_capture_timezone_events({setup});")
         for family in ("task", "availability"):
-            assert sql(database, f"""
-                SELECT * FROM public.serverpod_calendar_capture_timezone_sources({setup}, '{family}');
-            """).endswith("|t")
+            complete(f"SELECT * FROM public.serverpod_calendar_capture_timezone_sources({setup}, '{family}');")
         assert sql(database, f"""
             SELECT bool_and(captured.scan_complete AND captured.review_required = 0)
             FROM unnest(public.serverpod_calendar_timezone_delivery_families()) AS family(name)
@@ -136,6 +176,28 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
                 {setup}, family.name, 0
             ) AS captured;
         """) == "t"
+
+    for calendar in calendars:
+        member = f"'{upgrade}', {generation}, {calendar['scopeId']}, '{calendar['calendarId']}'"
+        page = json.loads(sql(database,
+            f"SELECT public.serverpod_calendar_read_timezone_combined_coverage({member});"))
+        coverage = file_report(
+            dart, [str(proof_kernel), "--calendar-coverage"], artifact_paths, runtime / "proof-input.json", page,
+        )
+        overlap = file_report(
+            dart, [str(proof_kernel), "--calendar-booking-overlaps"], artifact_paths,
+            runtime / "proof-input.json", page["bookings"],
+        )
+        if coverage["outcome"] != "unchanged" or coverage["changedBookingEvents"] or overlap["outcome"] != "unchanged":
+            raise RuntimeError("The supported retained UTC fixture unexpectedly changed its booking projection.")
+        assert sql(database, f"""
+            SELECT public.serverpod_calendar_record_timezone_combined_coverage({member},
+                $coverage${json.dumps(coverage)}$coverage$);
+        """) == "1"
+        assert sql(database, f"""
+            SELECT public.serverpod_calendar_record_timezone_booking_overlap({member},
+                $overlap${json.dumps(overlap)}$overlap$);
+        """) == "1"
 
     activate = f"""
         SELECT public.serverpod_calendar_activate_timezone_upgrade('{upgrade}', {generation}, {generation},
@@ -164,7 +226,7 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
     assert json.loads(sql(database, reopen)) == receipt
 
 
-def verify_admission(dart, runtime, database, atomic=False):
+def verify_admission(dart, runtime, database, atomic=False, active_data=False):
     hosts = []
 
     def start(label, generation, port, apply_migrations=False):
@@ -188,7 +250,11 @@ def verify_admission(dart, runtime, database, atomic=False):
 
     def check(phase):
         options = ["--leave-empty"] if atomic else []
-        subprocess.run([dart, "run", str(CLIENT), phase, *options], cwd=ROOT, check=True, timeout=90)
+        env = dict(os.environ)
+        env.pop("CALENDAR_TIMEZONE_REHEARSAL_ACTIVE_FIXTURE", None)
+        if active_data:
+            env["CALENDAR_TIMEZONE_REHEARSAL_ACTIVE_FIXTURE"] = str(runtime / "active-fixture.json")
+        subprocess.run([dart, "run", str(CLIENT), phase, *options], cwd=ROOT, env=env, check=True, timeout=90)
 
     try:
         sql(database, BASELINE.read_text(encoding="utf-8"))
@@ -198,15 +264,16 @@ def verify_admission(dart, runtime, database, atomic=False):
         if atomic:
             install_activation_sql(database, include_baseline=False)
         check("old")
+        fixture = runtime / "active-fixture.json" if active_data else None
         if atomic:
-            activate_and_reopen(dart, database, "old", "candidate", 1, check)
+            activate_and_reopen(dart, database, "old", "candidate", 1, check, runtime, fixture)
         else:
             set_gate(database, "candidate", 2, "maintenance")
             check("closed")
             set_gate(database, "candidate", 2, "active")
         check("candidate")
         if atomic:
-            activate_and_reopen(dart, database, "candidate", "old", 2, check)
+            activate_and_reopen(dart, database, "candidate", "old", 2, check, runtime, fixture)
         else:
             set_gate(database, "old", 3, "maintenance")
             check("closed")
@@ -224,7 +291,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reuse-bundles", action="store_true", help="Run using previously built rehearsal bundles.")
     parser.add_argument("--atomic", action="store_true", help="Run the real owner switch and reopen procedures.")
+    parser.add_argument("--active-data", action="store_true", help="Keep a synthetic calendar and event through both switches.")
     args = parser.parse_args()
+    if args.active_data and not args.atomic:
+        parser.error("--active-data requires --atomic")
     dart = shutil.which("dart")
     if dart is None:
         raise RuntimeError("The pinned Dart toolchain must be available on PATH.")
@@ -238,7 +308,7 @@ def main():
     runtime = configure_runtime(database)
     sql("postgres", f'CREATE DATABASE "{database}";')
     try:
-        verify_admission(dart, runtime, database, atomic=args.atomic)
+        verify_admission(dart, runtime, database, atomic=args.atomic, active_data=args.active_data)
     finally:
         sql("postgres", f'DROP DATABASE "{database}";')
 
