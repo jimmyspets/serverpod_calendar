@@ -62,3 +62,6 @@ attempt ledger, conflicting provider results and a publication with both
 accepted and retryable deliveries. Verify rollback and exact activation
 receipt replay. After reopen, only the matching candidate worker may
 claim the existing eligible delivery.
+
+The [changed packet withdrawal proposal](timezone-organizer-changed-withdrawal-proposal.md)
+covers a separate decision for deliveries whose candidate projection changes.
