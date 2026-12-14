@@ -1290,8 +1290,10 @@ def verify(database):
     alarm_carry_reader = "public.serverpod_calendar_read_timezone_alarm_carry_forward"
     alarm_activation_preflight = "public.serverpod_calendar_preflight_timezone_alarm_carry_forward"
 
-    def read_alarm_carry(audits):
-        return f"SELECT {alarm_carry_reader}('{upgrade}', 1, 10, '{alarm_plan_id}', $audits${json.dumps(audits)}$audits$);"
+    def read_alarm_carry(audits, rebuild=False):
+        approval = ", repeat('d', 64)" if rebuild else ""
+        return (f"SELECT {alarm_carry_reader}('{upgrade}', 1, 10, '{alarm_plan_id}', "
+                f"$audits${json.dumps(audits)}$audits${approval});")
 
     def alarm_activation(authority):
         return f"""
@@ -1364,6 +1366,64 @@ def verify(database):
             sql(database, f"""
                 BEGIN; {carried} {empty_alarm_scope} {alarm_activation(changed_audit)} ROLLBACK;
             """, expected_error="requires current coordinated plan authority")
+
+        changed_plan = carry_setup + record_alarm_plan(
+            carry_plan, dict(carry_plan, validatedArtifact="candidate", projectionDigest="c" * 64))
+        rebuild_reader = read_alarm_carry(audits, rebuild=True)
+        if scenario == "snooze":
+            sql(database, f"BEGIN; {changed_plan} {rebuild_reader} ROLLBACK;",
+                expected_error="cannot replace a pending fixed firing or snooze")
+            continue
+        planned_rebuild = json.loads(sql(database,
+            f"BEGIN; {changed_plan} {rebuild_reader} ROLLBACK;").splitlines()[-2])
+        assert planned_rebuild["alarmGeneration"] == 2 and planned_rebuild["planFence"] == 3
+        assert planned_rebuild["changedProjection"]["candidate"]["projectionDigest"] == "c" * 64
+        rebuild_authority = {alarm_plan_id: dict(
+            authority[alarm_plan_id],
+            carryForwardDigest=planned_rebuild["carryForwardDigest"], rebuildApprovalDigest="d" * 64
+        )}
+        rebuild_call = alarm_activation(rebuild_authority)
+        rebuild_expression = rebuild_call.strip().removeprefix("SELECT ").removesuffix(";")
+        checked_rebuild = json.loads(sql(database, f"""
+            BEGIN; {changed_plan} {empty_alarm_scope} {rebuild_call} ROLLBACK;
+        """).splitlines()[-2])
+        assert checked_rebuild["writeRows"] == 2 + len(audits)
+        assert checked_rebuild["rewriteBytes"] > 0 and checked_rebuild["changedScopes"] == [10]
+
+        alarm_rebuild_writer = "public.serverpod_calendar_apply_timezone_alarm_rebuilds"
+        read_alarm_rows = f"""
+            SELECT alarm.generation, plan.generation, plan.dirty, plan."leaseFence"
+            FROM public.serverpod_calendar_alarm AS alarm
+            JOIN public.serverpod_calendar_alarm_plan AS plan ON plan."alarmId" = alarm.id
+            WHERE alarm.id = '{alarm_id}';
+            SELECT string_agg(state || '|' || coalesce(reason, '') || '|' || "leaseFence"::text, ',')
+            FROM public.serverpod_calendar_alarm_firing WHERE "alarmId" = '{alarm_id}';
+        """
+        applied_rebuild = sql(database, f"""
+            BEGIN; {changed_plan} {empty_alarm_scope}
+            SELECT {alarm_rebuild_writer}('{upgrade}', 1, {rebuild_expression});
+            {read_alarm_rows} ROLLBACK;
+        """).splitlines()
+        assert applied_rebuild[-3] == "3|3|t|4"
+        assert applied_rebuild[-2] == ("suppressed|timezoneRebuild|1" if audits else "")
+        failed_rebuild = sql(database, f"""
+            BEGIN; {changed_plan} {empty_alarm_scope}
+            DO $rollback$
+            DECLARE planned jsonb := {rebuild_expression};
+            BEGIN
+                BEGIN
+                    PERFORM {alarm_rebuild_writer}('{upgrade}', 1,
+                        jsonb_set(planned, '{{rebuilds,0,planFence}}', '4'::jsonb));
+                    RAISE EXCEPTION 'Fixture expected alarm rebuild plan mismatch';
+                EXCEPTION WHEN raise_exception THEN
+                    IF SQLERRM <> 'Alarm rebuild plan write did not match its plan' THEN RAISE; END IF;
+                END;
+            END;
+            $rollback$;
+            {read_alarm_rows} ROLLBACK;
+        """).splitlines()
+        assert failed_rebuild[-3] == "2|2|f|3"
+        assert failed_rebuild[-2] == ("pending||0" if audits else "")
 
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
@@ -3247,6 +3307,7 @@ def main():
                 "timezone_fixed_alarm_inputs_v1.sql", "timezone_fixed_alarm_results_v1.sql",
                 "timezone_alarm_plan_evidence_v1.sql", "timezone_alarm_plan_inputs_v1.sql",
                 "timezone_alarm_plan_results_v1.sql", "timezone_alarm_carry_forward_v1.sql",
+                "timezone_alarm_rebuild_write_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",

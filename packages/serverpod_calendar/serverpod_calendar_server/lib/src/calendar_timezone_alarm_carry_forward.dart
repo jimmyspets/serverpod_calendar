@@ -8,6 +8,7 @@ extension _TimezoneAlarmCarryForward on CalendarService {
     required UuidValue planId,
     required Map<UuidValue, String> handoffAuditDigests,
     required String hostAuthorityDigest,
+    required String? rebuildApprovalDigest,
   }) async {
     final gate = _runtime.timezoneActivation;
     final alarms = _runtime.alarms;
@@ -31,7 +32,7 @@ extension _TimezoneAlarmCarryForward on CalendarService {
     final rows = await _session.db.unsafeQuery(
       'SELECT public.serverpod_calendar_read_timezone_alarm_carry_forward('
       'CAST(@upgrade AS uuid), @generation, @scope, CAST(@plan AS uuid), '
-      'CAST(@audits AS jsonb))::text',
+      'CAST(@audits AS jsonb), CAST(@approval AS text))::text',
       transaction: tx,
       parameters: QueryParameters.named({
         'upgrade': upgradeId.toString(),
@@ -39,6 +40,7 @@ extension _TimezoneAlarmCarryForward on CalendarService {
         'scope': scopeId,
         'plan': planId.toString(),
         'audits': jsonEncode(audits),
+        'approval': rebuildApprovalDigest,
       }),
     );
     final checked =
@@ -93,6 +95,7 @@ extension _TimezoneAlarmCarryForward on CalendarService {
       'carryForwardDigest': checked['carryForwardDigest'],
       'hostAuthorityDigest': hostAuthorityDigest,
       'handoffAudits': audits,
+      'rebuildApprovalDigest': ?rebuildApprovalDigest,
     };
   }
 }

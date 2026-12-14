@@ -4,7 +4,7 @@ This proposal covers the first rebuild action under
 [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md). It applies to a
 ready event or task plan whose paired proofs show a changed relative
 schedule. The owner explicitly approves the exact changed projection
-before staging the rebuild.
+before staging the rebuild. The maintainer approved the design in PR #371.
 
 - Finish the plan and firing inventories under the closed gate. Require a
   current ready plan with a verified changed projection, complete coverage
@@ -30,6 +30,15 @@ before staging the rebuild.
   worker must complete a fresh window with normal authority, suppression,
   expiry, coalescing and retry rules before it claims replacement work.
   New firings use the candidate plan generation and new delivery IDs.
+
+Pass the explicit approval as `rebuildApprovalDigest` when calling
+`CalendarModule.reviewTimezoneAlarmCarryForward`. The alarm preflight
+binds it to the paired changed projection and accounts for the complete
+checked write set. The [alarm rebuild write step](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_alarm_rebuild_write_v1.sql)
+applies that plan in the final activation transaction and checks the
+actual row and byte totals. A pending firing still needs time remaining
+when reviewed. Retained acceptance or attempted transport for this alarm
+blocks the rebuild while no safe disjoint replacement is established.
 
 Use synthetic authority and delivery to verify a changed relative firing,
 a changed plan with no pending rows, stale evidence, active claim,
