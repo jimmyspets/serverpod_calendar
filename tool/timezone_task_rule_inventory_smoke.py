@@ -3609,6 +3609,118 @@ def verify(database):
     """).splitlines()[-2] == "0"
 
 
+    # Positively changed evidence uses a synthetic result in this SQL fixture.
+    # The independent artifact rehearsal exercises the current-build comparator.
+    withdraw_audit = "public.serverpod_calendar_timezone_organizer_withdrawal_audit"
+    withdraw_args = f"'{upgrade}', 1, 10, '{retry_delivery}'"
+    withdrawal_read = f"""
+        SELECT public.serverpod_calendar_read_timezone_organizer_withdrawal({withdraw_args}, repeat('d', 64));
+    """
+    withdrawal_setup = interrupted_setup.replace(
+        f"WHERE id IN ('{retry_delivery}', '{accepted_delivery}');", f"WHERE id = '{accepted_delivery}';"
+    ).replace(
+        f"FROM (VALUES ('{retry_attempt}'::uuid, '{retry_delivery}'::uuid),\n                     ('{acceptance_attempt}'::uuid, '{accepted_delivery}'::uuid))",
+        f"FROM (VALUES ('{acceptance_attempt}'::uuid, '{accepted_delivery}'::uuid))"
+    )
+    changed_capture = json.loads(sql(database,
+        f"BEGIN; {withdrawal_setup} {organizer_wire_read} ROLLBACK;").splitlines()[-2])
+    comparison = proof_cli(changed_capture, mode="--organizer-wire")
+    assert comparison.returncode == 0, comparison.stderr
+    unchanged_wire = json.loads(comparison.stdout)
+    changed_wire = dict(unchanged_wire, outcome="wireChanged")
+    record_changed = record_organizer_wire(changed_wire)
+    sql(database, f"BEGIN; {withdrawal_setup} {record_organizer_wire(unchanged_wire)} {withdrawal_read} ROLLBACK;",
+        expected_error="requires current positive changed wire proof")
+    sql(database, f"BEGIN; {withdrawal_setup} {record_organizer_wire(dict(changed_wire, zoneCount=0))} ROLLBACK;",
+        expected_error="changed wire proof requires a named zone")
+    sql(database, f"BEGIN; {interrupted_setup} {withdrawal_read} ROLLBACK;",
+        expected_error="requires a never-attempted delivery")
+    sql(database, f"""
+        BEGIN; {withdrawal_setup} {record_changed}
+        UPDATE {organizer_p} SET recipients = '["synthetic-recipient@example.test","verified-recipient@example.test","missing@example.test"]'
+        WHERE id = '{organizer_publication}';
+        {withdrawal_read}
+        ROLLBACK;
+    """, expected_error="requires current positive changed wire proof")
+    reviewed = json.loads(sql(database,
+        f"BEGIN; {withdrawal_setup} {record_changed} {withdrawal_read} ROLLBACK;").splitlines()[-2])
+    assert reviewed["disposition"] == "withdrawChangedWire" and len(reviewed["rosterDigest"]) == 64
+    assert "private" not in json.dumps(reviewed) and "@example.test" not in json.dumps(reviewed)
+
+    stage_withdraw = f"""
+        SELECT public.serverpod_calendar_stage_timezone_organizer_withdrawal(
+            {withdraw_args}, '{reviewed["inputDigest"]}', repeat('e', 64), repeat('d', 64)
+        );
+    """
+    # Recapture the acceptance audit with the other delivery never claimed.
+    accepting = json.loads(sql(database, f"""
+        BEGIN; {withdrawal_setup} {transport_input(accepted_delivery)} ROLLBACK;
+    """).splitlines()[-2])
+    stage_accepted_sibling = stage_transport(
+        accepted_delivery, dict(accept_report, inputDigest=accepting["inputDigest"]),
+        "a", "'synthetic-verified-receipt'"
+    )
+    approved_withdrawal = {
+        retry_delivery: {"withdrawalAuditDigest": "d" * 64, "authorityDigest": "e" * 64},
+        accepted_delivery: {"auditDigest": "a" * 64},
+    }
+    withdrawal_plan = plan_transport(approved_withdrawal)
+    withdrawal_case = withdrawal_setup + record_changed + stage_accepted_sibling
+    sql(database, f"BEGIN; {withdrawal_case} {withdrawal_plan} ROLLBACK;",
+        expected_error="requires a current disposition and authority binding")
+    ready_withdrawal = withdrawal_case + stage_withdraw
+    sql(database, f"""
+        BEGIN; {ready_withdrawal}
+        UPDATE {organizer_d} SET "routeRef" = 'changed-sibling-route' WHERE id = '{accepted_delivery}';
+        {withdrawal_plan} ROLLBACK;
+    """, expected_error="requires a current disposition and authority binding")
+    sql(database, f"""
+        BEGIN; {ready_withdrawal}
+        UPDATE {organizer_d} SET "leaseFence" = 1 WHERE id = '{retry_delivery}';
+        {withdrawal_plan} ROLLBACK;
+    """, expected_error="Captured organizer delivery observation changed")
+    staged_withdrawals = sql(database,
+        f"BEGIN; {withdrawal_case} {stage_withdraw} {stage_withdraw} {withdrawal_plan} ROLLBACK;").splitlines()
+    assert staged_withdrawals[-4:-2] == ["1", "0"]
+    withdraw_plan = json.loads(staged_withdrawals[-2])
+    assert withdraw_plan["writeRows"] == 5 and withdraw_plan["changedScopes"] == [10]
+    assert withdraw_plan["aggregates"] == [{"publicationId": organizer_publication, "outcome": "partial"}]
+    withdrawal_expression = withdrawal_plan.removeprefix("SELECT ").removesuffix(";")
+    withdraw_state = f"""
+        SELECT state, "attemptCount", "leaseFence" FROM {organizer_d}
+        WHERE id IN ('{retry_delivery}', '{accepted_delivery}') ORDER BY state;
+        SELECT outcome, "completedAt" IS NOT NULL, "payloadDigest" = '{unchanged_wire["payloadDigest"]}'
+        FROM {organizer_p} WHERE id = '{organizer_publication}';
+        SELECT count(*) FROM {withdraw_audit} WHERE delivery_id = '{retry_delivery}';
+        SELECT count(*) FROM {acceptance_audit} WHERE delivery_id = '{accepted_delivery}';
+        SELECT count(*) FROM {organizer_a} WHERE id = '{acceptance_attempt}' AND outcome = 'started';
+    """
+    withdraw_applied = sql(database, f"""
+        BEGIN; {ready_withdrawal}
+        SELECT {organizer_writer}('{upgrade}', 1, {withdrawal_expression});
+        {withdraw_state}
+        ROLLBACK;
+    """).splitlines()
+    assert withdraw_applied[-7:-1] == ["accepted|1|1", "superseded|0|0", "partial|t|t", "1", "1", "1"]
+    withdraw_rollback = sql(database, f"""
+        BEGIN; {ready_withdrawal}
+        DO $rollback$
+        DECLARE plan jsonb := {withdrawal_expression};
+        BEGIN
+            BEGIN
+                PERFORM {organizer_writer}('{upgrade}', 1, jsonb_set(plan, '{{aggregates,0,outcome}}', '"accepted"'));
+                RAISE EXCEPTION 'Fixture expected a later organizer write to fail';
+            EXCEPTION WHEN raise_exception THEN
+                IF SQLERRM <> 'Organizer aggregate write did not match its plan' THEN RAISE; END IF;
+            END;
+        END;
+        $rollback$;
+        {withdraw_state}
+        ROLLBACK;
+    """).splitlines()
+    assert withdraw_rollback[-7:-1] == ["claimed|1|1", "pending|0|0", "pending|f|t", "0", "0", "1"]
+
+
     lose_session(database, valid_pair + stage_carry(), committed=False, function_name=stage_recorder)
     assert sql(database, f"SELECT count(*) FROM {stage_table};") == "0"
     cleaned = sql(database, f"""
@@ -3796,7 +3908,7 @@ def install_activation_sql(database, *, definition=None, include_baseline=True):
             "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
             "timezone_organizer_transport_v1.sql",
             "timezone_organizer_carry_forward_inputs_v1.sql",
-            "timezone_organizer_carry_forward_stage_v1.sql",
+            "timezone_organizer_carry_forward_stage_v1.sql", "timezone_organizer_withdrawal_v1.sql",
             "timezone_organizer_activation_preflight_v1.sql", "timezone_organizer_activation_write_v1.sql",
             "timezone_final_activation_v1.sql", "timezone_final_reopen_v1.sql",
             "timezone_committed_upgrade_identity_v1.sql", "timezone_final_activation_cleanup_v1.sql",

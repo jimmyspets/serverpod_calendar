@@ -115,6 +115,9 @@ Map<String, Object?> _proveOrganizerWire(Object? page, List<String> paths) {
     message.source.components.forEach(collectZones);
     if (keys.length > 64) return blocked('wireZoneLimit');
     final failure = artifacts.blocker(keys.toList()..sort());
+    if (failure == 'sourceZoneChanged') {
+      return {...identity, 'outcome': 'wireChanged', 'zoneCount': keys.length};
+    }
     if (failure != null) return blocked(failure);
     return {...identity, 'outcome': 'wireEquivalent', 'zoneCount': keys.length};
   } on RecurrenceLimitException {

@@ -7,7 +7,7 @@ CREATE TABLE public.serverpod_calendar_timezone_organizer_wire_evidence (
     delivery_id uuid NOT NULL,
     family text NOT NULL DEFAULT 'organizerScheduling' CHECK (family = 'organizerScheduling'),
     binding_digest bytea NOT NULL CHECK (octet_length(binding_digest) = 32),
-    outcome text NOT NULL CHECK (outcome IN ('wireEquivalent', 'blocked')),
+    outcome text NOT NULL CHECK (outcome IN ('wireEquivalent', 'wireChanged', 'blocked')),
     evidence jsonb NOT NULL,
     PRIMARY KEY (upgrade_id, scope_id, delivery_id),
     FOREIGN KEY (upgrade_id, scope_id, family, delivery_id)
@@ -56,12 +56,15 @@ BEGIN
     END IF;
 
     result := proof->>'outcome';
-    IF result = 'wireEquivalent' THEN
+    IF result IN ('wireEquivalent', 'wireChanged') THEN
         IF jsonb_typeof(proof->'zoneCount') IS DISTINCT FROM 'number'
             OR coalesce(proof->>'zoneCount', '') !~ '^(0|[1-9][0-9]?)$'
             OR proof IS DISTINCT FROM jsonb_build_object('outcome', result, 'zoneCount', proof->'zoneCount')
         THEN
             RAISE EXCEPTION 'Invalid organizer wire zone count';
+        END IF;
+        IF result = 'wireChanged' AND (proof->>'zoneCount')::integer = 0 THEN
+            RAISE EXCEPTION 'Organizer changed wire proof requires a named zone';
         END IF;
         IF (proof->>'zoneCount')::integer > 64 THEN
             RAISE EXCEPTION 'Organizer wire zone count exceeds its bound';

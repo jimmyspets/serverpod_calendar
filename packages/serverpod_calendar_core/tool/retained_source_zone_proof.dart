@@ -42,6 +42,7 @@ final class RetainedSourceZoneProof {
 
   /// Returns a blocker without disclosing exact source zone identities.
   String? blocker(List<String> zones) {
+    var changed = false;
     for (final zone in _availabilityZoneKeys(zones)) {
       final current = _current.zones[zone];
       final candidate = _candidate.zones[zone];
@@ -65,8 +66,8 @@ final class RetainedSourceZoneProof {
           findings.contains('candidateUnknown')) {
         return 'sourceZoneUnknown';
       }
-      if (!findings.contains('unchanged')) return 'sourceZoneChanged';
+      changed |= !findings.contains('unchanged');
     }
-    return null;
+    return changed ? 'sourceZoneChanged' : null;
   }
 }

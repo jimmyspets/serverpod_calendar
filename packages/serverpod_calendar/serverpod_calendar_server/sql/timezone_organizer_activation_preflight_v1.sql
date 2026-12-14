@@ -14,6 +14,19 @@ AS $values$
 $values$;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_organizer_acceptance_audit_values(uuid, jsonb, text, timestamp) FROM PUBLIC;
 
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_organizer_withdrawal_audit_values(
+    requested_upgrade uuid, item jsonb, write_time timestamp without time zone
+) RETURNS jsonb
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog
+AS $values$
+    SELECT jsonb_build_object(
+        'upgradeId', requested_upgrade, 'deliveryId', item->'deliveryId',
+        'inputDigest', item->'inputDigest', 'authorityDigest', item->'authorityDigest',
+        'handoffAuditDigest', item->'handoffAuditDigest', 'recordedAt', write_time
+    );
+$values$;
+REVOKE ALL ON FUNCTION public.serverpod_calendar_organizer_withdrawal_audit_values(uuid, jsonb, timestamp) FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_plan_timezone_organizer_activation(
     requested_upgrade uuid, admitted_generation bigint, expected_preparation_revision bigint,
     current_release text, current_digest text, current_profile bigint,
@@ -43,6 +56,9 @@ DECLARE
     provider_receipt text;
     accepted jsonb := '[]'::jsonb;
     retries jsonb := '[]'::jsonb;
+    withdrawals jsonb := '[]'::jsonb;
+    withdrawal jsonb;
+    withdrawn_publications uuid[] := ARRAY[]::uuid[];
     aggregates jsonb := '[]'::jsonb;
     changed_scopes bigint[];
 BEGIN
@@ -81,7 +97,38 @@ BEGIN
         ORDER BY work.scope_id, work.delivery_id
     LOOP
         authority := authorized_deliveries->(checked.delivery_id::text);
-        IF checked.classification = 'pendingRequiresProof' THEN
+        IF checked.classification = 'pendingRequiresProof' AND jsonb_typeof(authority) = 'object' THEN
+            IF ((authority->>'withdrawalAuditDigest') ~ '^[0-9a-f]{64}$'
+                AND (authority->>'authorityDigest') ~ '^[0-9a-f]{64}$') IS NOT TRUE
+                OR authority - ARRAY['withdrawalAuditDigest', 'authorityDigest'] <> '{}'::jsonb THEN
+                RAISE EXCEPTION 'Invalid organizer withdrawal activation authority';
+            END IF;
+            withdrawal := public.serverpod_calendar_read_timezone_organizer_withdrawal(
+                requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id,
+                authority->>'withdrawalAuditDigest'
+            );
+            IF NOT EXISTS (
+                SELECT FROM public.serverpod_calendar_timezone_organizer_carry_forward AS stage
+                WHERE stage.upgrade_id = requested_upgrade AND stage.scope_id = checked.scope_id
+                    AND stage.delivery_id = checked.delivery_id
+                    AND stage.carry_digest = decode(withdrawal->>'inputDigest', 'hex')
+                    AND stage.authority_digest = decode(authority->>'authorityDigest', 'hex')
+            ) THEN
+                RAISE EXCEPTION 'Organizer withdrawal requires a current disposition and authority binding';
+            END IF;
+            withdrawal := withdrawal || jsonb_build_object('authorityDigest', authority->'authorityDigest');
+            withdrawals := withdrawals || jsonb_build_array(withdrawal);
+            write_rows := write_rows + 2;
+            rewrite_bytes := rewrite_bytes + octet_length(jsonb_build_object(
+                'state', 'superseded', 'resultCode', 'superseded', 'terminalAt', write_time
+            )::text) + octet_length(public.serverpod_calendar_organizer_withdrawal_audit_values(
+                requested_upgrade, withdrawal, write_time
+            )::text);
+            PERFORM public.serverpod_calendar_check_timezone_activation_write_budget(2 + write_rows, rewrite_bytes);
+            IF NOT ((withdrawal->>'publicationId')::uuid = ANY(withdrawn_publications)) THEN
+                withdrawn_publications := array_append(withdrawn_publications, (withdrawal->>'publicationId')::uuid);
+            END IF;
+        ELSIF checked.classification = 'pendingRequiresProof' THEN
             IF jsonb_typeof(authority) IS DISTINCT FROM 'string' THEN
                 RAISE EXCEPTION 'Organizer activation requires exact staged delivery coverage';
             END IF;
@@ -150,7 +197,7 @@ BEGIN
 
     FOR publication IN
         SELECT * FROM public.serverpod_calendar_scheduling_publication
-        WHERE id = ANY(checked_publications) ORDER BY id
+        WHERE id = ANY(checked_publications || withdrawn_publications) ORDER BY id
     LOOP
         IF publication."completedAt" IS NOT NULL OR publication.outcome <> 'pending'
             OR jsonb_typeof(publication.recipients::jsonb) IS DISTINCT FROM 'array'
@@ -178,7 +225,7 @@ BEGIN
                 IF sibling.state = 'accepted' THEN accepted_count := accepted_count + 1; END IF;
             ELSIF accepted @> jsonb_build_array(jsonb_build_object('deliveryId', sibling.id)) THEN
                 accepted_count := accepted_count + 1;
-            ELSE
+            ELSIF NOT (withdrawals @> jsonb_build_array(jsonb_build_object('deliveryId', sibling.id))) THEN
                 IF NOT (authorized_deliveries ? sibling.id::text) THEN
                     RAISE EXCEPTION 'Organizer activation requires every pending publication sibling';
                 END IF;
@@ -187,6 +234,9 @@ BEGIN
         END LOOP;
         IF cardinality(seen) <> cardinality(roster) THEN
             RAISE EXCEPTION 'Organizer activation requires the current published roster';
+        END IF;
+        IF pending_count <> 0 AND publication.id = ANY(withdrawn_publications) THEN
+            RAISE EXCEPTION 'Organizer withdrawal cannot leave a changed packet eligible for delivery';
         END IF;
         IF pending_count = 0 THEN
             final_outcome := CASE WHEN accepted_count = cardinality(roster) THEN 'accepted'
@@ -203,12 +253,12 @@ BEGIN
     END LOOP;
     SELECT ARRAY(
         SELECT DISTINCT (value->>'scopeId')::bigint
-        FROM jsonb_array_elements(accepted || retries) ORDER BY 1
+        FROM jsonb_array_elements(accepted || retries || withdrawals) ORDER BY 1
     ) INTO changed_scopes;
     RETURN jsonb_build_object(
         'checkedDeliveries', checked_count, 'writeRows', write_rows, 'rewriteBytes', rewrite_bytes,
         'writeTime', write_time, 'changedScopes', changed_scopes,
-        'accepted', accepted, 'retries', retries, 'aggregates', aggregates
+        'accepted', accepted, 'retries', retries, 'withdrawals', withdrawals, 'aggregates', aggregates
     );
 END;
 $preflight$;
