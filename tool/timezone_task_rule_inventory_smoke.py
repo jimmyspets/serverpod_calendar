@@ -761,6 +761,40 @@ def verify(database):
         {baseline_preflight} {rendered_bytes} ROLLBACK;
     """).splitlines()
     assert activation_totals[-3] == f"1|1|{activation_totals[-2]}"
+    baseline_writer = "public.serverpod_calendar_apply_timezone_baselines"
+    baseline_setup = clean_setup + good_retained + stage_stmt + only_one_required + scan_empty_scope
+    exact_baseline_plan = activation_totals[-2]
+    baseline_row = f"""
+        SELECT to_jsonb(data) - 'importBaseline', data."importBaseline"::jsonb
+        FROM public.serverpod_calendar_availability_data AS data
+        JOIN {stage_table} AS stage ON stage.source_id = data."availabilityId"
+        WHERE stage.upgrade_id = '{upgrade}';
+    """
+    exact_baseline = sql(database, f"""
+        BEGIN; {baseline_setup} {baseline_row}
+        SELECT {baseline_writer}('{upgrade}', 1, 1, {exact_baseline_plan});
+        {baseline_row} ROLLBACK;
+    """).splitlines()
+    assert exact_baseline[-3] == "{10}"
+    old_values = [json.loads(part) for part in exact_baseline[-4].split("|", 1)]
+    new_values = [json.loads(part) for part in exact_baseline[-2].split("|", 1)]
+    assert old_values[0] == new_values[0]
+    assert new_values[1] == dict(old_values[1], profile=stage_report["candidateBaselineProfile"])
+    failed_baseline = sql(database, f"""
+        BEGIN; {baseline_setup}
+        DO $rollback$
+        BEGIN
+            BEGIN
+                PERFORM {baseline_writer}('{upgrade}', 1, 1, {exact_baseline_plan} + 1);
+                RAISE EXCEPTION 'Fixture expected baseline plan mismatch';
+            EXCEPTION WHEN raise_exception THEN
+                IF SQLERRM <> 'Timezone baseline writes did not match their activation plan' THEN RAISE; END IF;
+            END;
+        END;
+        $rollback$;
+        {baseline_row} ROLLBACK;
+    """).splitlines()
+    assert failed_baseline[-2] == exact_baseline[-4]
     sql(database, f"""
         BEGIN; {clean_setup} {good_retained} {stage_stmt} {only_one_required}
         UPDATE {SCOPES} SET revision = revision + 1 WHERE id = 20;
@@ -3013,6 +3047,46 @@ def verify(database):
     checked = sql(database, f"BEGIN; {valid_pair} {stage_carry()} {check_carry()} {delivery_row} ROLLBACK;")
     assert json.loads(checked.splitlines()[-2]) == json.loads(before)
 
+    organizer_preflight = "public.serverpod_calendar_preflight_timezone_organizer_carry_forward"
+    complete_other_organizer_scope = f"""
+        INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
+        VALUES ('{upgrade}', 20, 'organizerScheduling', true);
+    """
+
+    def organizer_activation(authority):
+        return f"""
+            SELECT {organizer_preflight}('{upgrade}', 1, 1, '{timezone["iana"]}',
+                '{timezone["tzfSha256"]}', {timezone["profile"]}, '2026f',
+                '{timezone["tzfSha256"]}', {timezone["profile"]}, $auth${json.dumps(authority)}$auth$);
+        """
+
+    organizer_plan = organizer_activation({organizer_delivery: "a" * 64})
+    organizer_staged = valid_pair + stage_carry()
+    organizer_checked = organizer_staged + complete_other_organizer_scope
+    sql(database, f"BEGIN; {organizer_staged} {organizer_plan} ROLLBACK;",
+        expected_error="requires complete delivery inventory")
+    sql(database, f"BEGIN; {valid_pair} {complete_other_organizer_scope} {organizer_plan} ROLLBACK;",
+        expected_error="requires a current disposition and authority binding")
+    sql(database, f"BEGIN; {organizer_checked} {organizer_activation({})} ROLLBACK;",
+        expected_error="requires exact staged delivery coverage")
+    sql(database, f"""
+        BEGIN; {organizer_checked}
+        {organizer_activation({organizer_delivery: "a" * 64, "extra": "b" * 64})} ROLLBACK;
+    """, expected_error="requires exact staged delivery coverage")
+    sql(database, f"""
+        BEGIN; {organizer_checked} {organizer_attempt} {organizer_plan} ROLLBACK;
+    """, expected_error="requires an unattempted delivery")
+    sql(database, f"""
+        BEGIN; {organizer_checked}
+        UPDATE {delivery_work} SET classification = 'claimRequiresReview'
+        WHERE upgrade_id = '{upgrade}' AND delivery_id = '{organizer_delivery}' AND family = 'organizerScheduling';
+        {organizer_plan} ROLLBACK;
+    """, expected_error="has unresolved transport or delivery state")
+    organizer_final = sql(database,
+        f"BEGIN; {organizer_checked} {organizer_plan} {organizer_plan} {delivery_row} ROLLBACK;").splitlines()
+    assert organizer_final[-4:-2] == ["1", "1"]
+    assert json.loads(organizer_final[-2]) == json.loads(before)
+
     lose_session(database, valid_pair + stage_carry(), committed=False, function_name=stage_recorder)
     assert sql(database, f"SELECT count(*) FROM {stage_table};") == "0"
     cleaned = sql(database, f"""
@@ -3087,7 +3161,7 @@ def main():
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
                 "timezone_baseline_staging_v1.sql", "timezone_baseline_stage_status_v1.sql",
                 "timezone_final_activation_guards_v1.sql", "timezone_final_activation_receipt_v1.sql",
-                "timezone_final_baseline_preflight_v1.sql",
+                "timezone_final_baseline_preflight_v1.sql", "timezone_final_baseline_write_v1.sql",
                 "timezone_booking_review_preflight_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
                 "timezone_alarm_firing_evidence_v1.sql", "timezone_relative_alarm_inputs_v1.sql",
@@ -3110,6 +3184,7 @@ def main():
                 "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
                 "timezone_organizer_carry_forward_inputs_v1.sql",
                 "timezone_organizer_carry_forward_stage_v1.sql",
+                "timezone_organizer_activation_preflight_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))

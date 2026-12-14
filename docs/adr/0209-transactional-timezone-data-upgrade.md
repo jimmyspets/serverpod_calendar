@@ -340,8 +340,12 @@ remaining. The [staged disposition](../../packages/serverpod_calendar/serverpod_
 binds the captured proof to an opaque host authority digest and rechecks
 both before activation. Trusted maintenance calls reuse the scheduling
 worker's method-specific source and route authorization in the same
-host-coordinated transaction. The final activation writer still needs to
-require a checked disposition for every unresolved organizer delivery.
+host-coordinated transaction. The
+[organizer preflight](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_activation_preflight_v1.sql)
+requires complete inventory and fresh coordinated authority for every
+unresolved organizer invitation or information delivery. It accounts for
+approved carry-forward without queue writes and blocks attempted work.
+The final activation procedure still has to call this preflight.
 
 ## Database activation model under review
 
@@ -807,7 +811,11 @@ rechecks each staged source, recorded equivalence, derived target profile,
 and measured bytes under the closed gate. It accounts for every retained
 source required by the captured scope inventories. Missing or blocked
 proofs prevent completion. A complete baseline scope satisfies only the
-baseline staging prerequisite for the final activation transaction.
+baseline staging prerequisite for the final activation transaction. The
+[owner baseline write step](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_baseline_write_v1.sql)
+uses the preflight totals and preserves all fields outside the baseline
+profile. The outer activation procedure still has to call it alongside
+the other writes.
 
 ## Alternatives and rollback
 

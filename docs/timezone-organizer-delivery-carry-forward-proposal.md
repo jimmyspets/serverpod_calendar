@@ -73,5 +73,10 @@ Use `CalendarModule.checkTimezoneOrganizerCarryForward` in the same
 transaction as the future final activation writer, after it locks the
 complete scope set. The call obtains a fresh coordinated host check and
 recaptures the exact staged disposition. The writer must require this
-check for the whole unresolved organizer inventory. Abort and
-post-commit cleanup discard staged dispositions before delivery work.
+check for the whole unresolved organizer inventory. The
+[organizer activation preflight](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_activation_preflight_v1.sql)
+requires completed checkpoints for every captured scope and one exact
+current authorization per unresolved delivery. It accounts for verified
+carry-forward without writing queue rows. Attempted or unresolved
+submissions still block this preflight. Abort and post-commit cleanup
+discard staged dispositions before delivery work.

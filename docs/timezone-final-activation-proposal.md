@@ -97,8 +97,12 @@ The [baseline activation preflight](../packages/serverpod_calendar/serverpod_cal
 rechecks staged baseline coverage for each captured scope in the locked
 transaction. It reports the total verified stages and the subset that
 requires a profile rewrite, measuring each full proposed JSON value.
-The final writer must use the same value and verify actual totals
-before it commits.
+The [baseline write step](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_baseline_write_v1.sql)
+applies only the staged profile field to the matched event, task or
+availability baseline. It returns each changed scope once and checks
+the actual row count and byte total against preflight. The final
+activation procedure still needs to call this inside the switch
+transaction.
 
 The [upgrade identity guard](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_committed_upgrade_identity_v1.sql)
 rejects a pending upgrade that reuses the most recent committed receipt's
