@@ -297,6 +297,10 @@ the approved command validation identity rewrite. The maintainer approved
 [composition of sibling outcomes](../timezone-freebusy-sibling-composition-proposal.md)
 in PR #366. The [verified changed snapshot withdrawal proposal](../timezone-freebusy-snapshot-withdrawal-proposal.md)
 defines a separate disposition for changed publish or share snapshots.
+The maintainer approved it in PR #373. The free/busy preflight can
+compose verified withdrawal and acceptance for the same command. The
+owner write step preserves the old packet and records one private
+withdrawal audit per withdrawn delivery.
 Combined preflight accounts for acceptance, lease resets and
 at most one write per command. The owner-only free/busy write step uses
 the checked plan and verifies the row and byte totals. It remains to be

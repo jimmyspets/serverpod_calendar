@@ -2,6 +2,17 @@
 -- owner activation transaction, with the locked plan produced by that preflight.
 BEGIN;
 
+CREATE TABLE IF NOT EXISTS public.serverpod_calendar_timezone_freebusy_withdrawal_audit (
+    delivery_id uuid PRIMARY KEY REFERENCES public.serverpod_calendar_fb_delivery (id) ON DELETE CASCADE,
+    upgrade_id uuid NOT NULL,
+    reason text NOT NULL CHECK (reason = 'timezoneSnapshotChanged'),
+    recorded_at timestamp without time zone NOT NULL,
+    input_digest text NOT NULL CHECK (input_digest ~ '^[0-9a-f]{64}$'),
+    authority_digest text NOT NULL CHECK (authority_digest ~ '^[0-9a-f]{64}$'),
+    handoff_audit_digest text NOT NULL CHECK (handoff_audit_digest ~ '^[0-9a-f]{64}$')
+);
+REVOKE ALL ON TABLE public.serverpod_calendar_timezone_freebusy_withdrawal_audit FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_apply_timezone_freebusy_plan(
     requested_upgrade uuid, admitted_generation bigint, plan jsonb
 ) RETURNS void
@@ -72,6 +83,35 @@ BEGIN
         write_bytes := write_bytes + octet_length(jsonb_build_object(
             'state', 'queued', 'leaseOwner', NULL, 'leaseToken', NULL, 'leaseUntil', NULL
         )::text);
+    END LOOP;
+
+    FOR item IN SELECT value FROM jsonb_array_elements(plan->'withdrawals')
+    LOOP
+        UPDATE public.serverpod_calendar_fb_delivery AS delivery
+        SET state = 'withdrawn', "terminalAt" = write_time
+        WHERE id = (item->>'deliveryId')::uuid AND "commandId" = (item->>'commandId')::uuid
+            AND state = 'queued' AND "terminalAt" IS NULL AND "providerReceipt" IS NULL
+            AND "attemptCount" = 0 AND "leaseFence" = 0
+            AND "leaseOwner" IS NULL AND "leaseToken" IS NULL AND "leaseUntil" IS NULL
+            AND write_time IS NOT NULL;
+        GET DIAGNOSTICS written = ROW_COUNT;
+        IF written <> 1 THEN
+            RAISE EXCEPTION 'Free/busy withdrawal did not match its queued delivery plan';
+        END IF;
+        INSERT INTO public.serverpod_calendar_timezone_freebusy_withdrawal_audit (
+            delivery_id, upgrade_id, reason, recorded_at, input_digest, authority_digest, handoff_audit_digest
+        ) VALUES (
+            (item->>'deliveryId')::uuid, requested_upgrade, 'timezoneSnapshotChanged', write_time,
+            item->>'carryForwardDigest', item->>'hostAuthorityDigest', item->>'withdrawalAuditDigest'
+        );
+        write_rows := write_rows + 2;
+        write_bytes := write_bytes + octet_length(jsonb_build_object('state', 'withdrawn', 'terminalAt', write_time)::text)
+            + octet_length(jsonb_build_object(
+                'deliveryId', item->'deliveryId', 'upgradeId', requested_upgrade,
+                'reason', 'timezoneSnapshotChanged', 'recordedAt', write_time,
+                'inputDigest', item->'carryForwardDigest', 'authorityDigest', item->'hostAuthorityDigest',
+                'handoffAuditDigest', item->'withdrawalAuditDigest'
+            )::text);
     END LOOP;
 
     FOR item IN SELECT value FROM jsonb_array_elements(plan->'terminalCommands')

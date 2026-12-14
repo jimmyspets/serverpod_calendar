@@ -8,6 +8,7 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
     required UuidValue deliveryId,
     required String reviewedDigest,
     String? retryAuditDigest,
+    String? withdrawalAuditDigest,
   }) async {
     await _reviewTimezoneFreeBusyCarryForward(
       tx,
@@ -16,6 +17,7 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
       deliveryId: deliveryId,
       reviewedDigest: reviewedDigest,
       retryAuditDigest: retryAuditDigest,
+      withdrawalAuditDigest: withdrawalAuditDigest,
     );
   }
 
@@ -27,6 +29,7 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
     required String reviewedDigest,
     String? dataFreeArtifact,
     String? retryAuditDigest,
+    String? withdrawalAuditDigest,
   }) async {
     final gate = _runtime.timezoneActivation;
     if (gate == null ||
@@ -43,12 +46,14 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
     final reader = dataFreeArtifact == null
         ? 'serverpod_calendar_read_timezone_freebusy_carry_forward'
         : 'serverpod_calendar_read_timezone_freebusy_data_free';
-    final retryArguments = retryAuditDigest == null
-        ? ''
-        : ', @retryLimit, @retryAudit';
+    final optionalArguments = withdrawalAuditDigest != null
+        ? ', NULL, NULL, CAST(@withdrawalAudit AS text)'
+        : retryAuditDigest != null
+        ? ', @retryLimit, @retryAudit'
+        : '';
     final rows = await _session.db.unsafeQuery(
       'SELECT public.$reader('
-      'CAST(@upgrade AS uuid), @generation, @scope, CAST(@delivery AS uuid)$retryArguments)::text',
+      'CAST(@upgrade AS uuid), @generation, @scope, CAST(@delivery AS uuid)$optionalArguments)::text',
       transaction: tx,
       parameters: QueryParameters.named({
         'upgrade': upgradeId.toString(),
@@ -58,6 +63,7 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
         if (retryAuditDigest != null)
           'retryLimit': _fbRuntime.options.maxAttempts,
         'retryAudit': ?retryAuditDigest,
+        'withdrawalAudit': ?withdrawalAuditDigest,
       }),
     );
     final captured =
@@ -99,15 +105,52 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
         throw _failure(CalendarFailureCode.unavailable);
       }
     }
-    try {
-      await _fbDispatchCheck(
-        command,
-        delivery,
+    if (withdrawalAuditDigest != null) {
+      final parent = await _activeInScope(
+        command.scopeKey,
+        command.calendarId!,
+        tx,
+      );
+      final source = command.sourceId == null
+          ? null
+          : await CalendarFreeBusySourceRecord.db.findById(
+              _session,
+              command.sourceId!,
+              transaction: tx,
+            );
+      await _fbAuthorize(
+        CalendarFreeBusyExchangePolicyContext(
+          operation: CalendarFreeBusyExchangeOperation.withdraw,
+          scopeKey: command.scopeKey,
+          ownerKey: command.ownerKey,
+          mailbox: _fbCommandMailbox(command),
+          calendar: parent.snapshot,
+          sourceMessage: source == null ? null : _fbStoredSource(source),
+          originRef: source?.originRef,
+          commandId: command.id,
+          sourceId: command.sourceId,
+          payloadDigest: command.payloadDigest,
+          message: _fbParse(command.payload!),
+          deliveryKey: deliveryId.toString(),
+          route: CalendarSchedulingRoute(
+            delivery.recipientAddress!,
+            delivery.routeRef!,
+          ),
+        ),
         tx,
         CalendarAuthorizationPhase.finalWrite,
       );
-    } on _FreeBusyBasisChanged {
-      throw _failure(CalendarFailureCode.unavailable);
+    } else {
+      try {
+        await _fbDispatchCheck(
+          command,
+          delivery,
+          tx,
+          CalendarAuthorizationPhase.finalWrite,
+        );
+      } on _FreeBusyBasisChanged {
+        throw _failure(CalendarFailureCode.unavailable);
+      }
     }
     if (_fbRuntime.host.guarantee !=
         CalendarAuthorizationGuarantee.coordinated) {

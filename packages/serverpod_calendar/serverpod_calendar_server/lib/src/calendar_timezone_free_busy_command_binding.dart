@@ -15,19 +15,27 @@ extension _TimezoneFreeBusyCommandBinding on CalendarService {
     required bool stage,
     required Map<UuidValue, String> retryAuditDigests,
     required Map<UuidValue, String> acceptanceAuditDigests,
+    required Map<UuidValue, String> withdrawalAuditDigests,
   }) async {
     final gate = _runtime.timezoneActivation;
     if (gate == null ||
         authorizedDeliveries.isEmpty ||
         authorizedDeliveries.length + acceptanceAuditDigests.length > 64 ||
         acceptanceAuditDigests.keys.any(authorizedDeliveries.containsKey) ||
-        !retryAuditDigests.keys.every(authorizedDeliveries.containsKey)) {
+        !retryAuditDigests.keys.every(authorizedDeliveries.containsKey) ||
+        (withdrawalAuditDigests.isNotEmpty &&
+            (retryAuditDigests.isNotEmpty ||
+                withdrawalAuditDigests.length != authorizedDeliveries.length ||
+                !withdrawalAuditDigests.keys.every(
+                  authorizedDeliveries.containsKey,
+                )))) {
       throw _failure(CalendarFailureCode.unavailable);
     }
 
     final reviewedCandidate = Map<String, Object>.unmodifiable(candidateBuild);
     final reviewedDeliveries = Map.unmodifiable(authorizedDeliveries);
     final reviewedAudits = Map.unmodifiable(retryAuditDigests);
+    final reviewedWithdrawals = Map.unmodifiable(withdrawalAuditDigests);
     final authorization = <String, Object>{
       for (final entry in acceptanceAuditDigests.entries)
         entry.key.toString(): {'acceptanceAuditDigest': entry.value},
@@ -37,6 +45,7 @@ extension _TimezoneFreeBusyCommandBinding on CalendarService {
     for (final deliveryId in deliveryIds) {
       final fact = reviewedDeliveries[deliveryId]!;
       final audit = reviewedAudits[deliveryId];
+      final withdrawalAudit = reviewedWithdrawals[deliveryId];
       await _authorizeTimezoneFreeBusyCarryForward(
         tx,
         upgradeId: upgradeId,
@@ -44,12 +53,14 @@ extension _TimezoneFreeBusyCommandBinding on CalendarService {
         deliveryId: deliveryId,
         reviewedDigest: fact.carryForwardDigest,
         retryAuditDigest: audit,
+        withdrawalAuditDigest: withdrawalAudit,
       );
       authorization[deliveryId.toString()] = {
         'carryForwardDigest': fact.carryForwardDigest,
         'hostAuthorityDigest': fact.hostAuthorityDigest,
         if (audit != null) 'retryLimit': _fbRuntime.options.maxAttempts,
         'retryAuditDigest': ?audit,
+        'withdrawalAuditDigest': ?withdrawalAudit,
       };
     }
 

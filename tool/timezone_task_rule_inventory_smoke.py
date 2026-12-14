@@ -2579,6 +2579,81 @@ def verify(database):
             assert retry_pair_applied[-3:-1] == [
                 f"accepted|synthetic-receipt|1|1|{'b' * 64}", f"queued||2|2|{'b' * 64}"]
 
+            candidate_partition = dict(snapshot_proof["partition"]["candidate"], digest="e" * 64)
+            changed_snapshot = dict(snapshot_proof, outcome="changed", partition={
+                "current": snapshot_proof["partition"]["current"], "candidate": candidate_partition,
+            })
+            changed_proofs = record_snapshot(changed_snapshot) + record_refs(source_proof)
+            withdrawal_setup = setup + acceptance_setup + changed_proofs + terminalize_freebusy_siblings(
+                carry_command_id, carry_delivery_id, acceptance_delivery)
+            withdrawal_audit = "d" * 64
+            withdrawal_read = f"""
+                SELECT public.serverpod_calendar_read_timezone_freebusy_carry_forward(
+                    '{upgrade}', 1, 10, '{carry_delivery_id}', NULL, NULL, '{withdrawal_audit}');
+            """
+            sql(database, f"BEGIN; {mixed_setup} {withdrawal_read} ROLLBACK;",
+                expected_error="requires changed snapshot and matched source proofs")
+            withdrawn = json.loads(sql(database,
+                f"BEGIN; {withdrawal_setup} {withdrawal_read} ROLLBACK;").splitlines()[-2])
+            withdrawal_authority = {
+                "carryForwardDigest": withdrawn["carryForwardDigest"], "hostAuthorityDigest": "c" * 64,
+                "withdrawalAuditDigest": withdrawal_audit,
+            }
+            mixed_withdrawal_auth = {carry_delivery_id: withdrawal_authority,
+                                     acceptance_delivery: {"acceptanceAuditDigest": "a" * 64}}
+            withdraw_binding = binding_call(binding_stage, siblings=mixed_withdrawal_auth)
+            mixed_withdrawal = withdrawal_setup + mixed_acceptance + mixed_inventory + withdraw_binding
+            withdraw_call = mixed_preflight({carry_command_id: mixed_withdrawal_auth}, {acceptance_delivery: "a" * 64})
+            account_withdrawal = json.loads(sql(database, f"""
+                BEGIN; {mixed_withdrawal} {withdraw_call} ROLLBACK;
+            """).splitlines()[-2])
+            assert account_withdrawal["writeRows"] == 4 and account_withdrawal["changedScopes"] == [10]
+            assert account_withdrawal["commandRewrites"] == []
+            assert account_withdrawal["terminalCommands"] == [{"scopeId": 10, "commandId": carry_command_id}]
+            assert account_withdrawal["withdrawals"][0]["deliveryId"] == carry_delivery_id
+            sql(database, f"""
+                BEGIN; {mixed_withdrawal}
+                UPDATE public.{deliveries} SET "routeRef" = 'changed-route' WHERE id = '{carry_delivery_id}';
+                {withdraw_call} ROLLBACK;
+            """, expected_error="sibling evidence changed")
+            sql(database, f"BEGIN; {withdrawal_setup} {mixed_inventory} {withdraw_binding} ROLLBACK;",
+                expected_error="requires a current disposition and transport audit")
+
+            audit_table = "public.serverpod_calendar_timezone_freebusy_withdrawal_audit"
+            withdrawal_expression = withdraw_call.strip().removeprefix("SELECT * FROM ").removesuffix(";")
+            result_withdrawal = sql(database, f"""
+                BEGIN; {mixed_withdrawal}
+                SELECT {apply}('{upgrade}', 1, {withdrawal_expression});
+                {read_two_sibling_states()}
+                SELECT reason FROM {audit_table};
+                SELECT "terminalAt" IS NOT NULL FROM public.{commands} WHERE id = '{carry_command_id}';
+                ROLLBACK;
+            """).splitlines()
+            assert result_withdrawal[-5:-1] == [
+                f"withdrawn||0|0|{'a' * 64}", f"accepted|synthetic-receipt|1|1|{'a' * 64}",
+                "timezoneSnapshotChanged", "t"]
+            failed_withdrawal = sql(database, f"""
+                BEGIN; {mixed_withdrawal}
+                DO $rollback$
+                DECLARE checked_plan jsonb := {withdrawal_expression};
+                BEGIN
+                    BEGIN
+                        PERFORM {apply}('{upgrade}', 1, jsonb_set(
+                            checked_plan, '{{terminalCommands,0,commandId}}', to_jsonb(gen_random_uuid())
+                        ));
+                        RAISE EXCEPTION 'Fixture expected a later command write to fail';
+                    EXCEPTION WHEN raise_exception THEN
+                        IF SQLERRM <> 'Free/busy terminal command write did not match its plan' THEN RAISE; END IF;
+                    END;
+                END;
+                $rollback$;
+                {read_two_sibling_states()}
+                SELECT count(*) FROM {audit_table};
+                ROLLBACK;
+            """).splitlines()
+            assert failed_withdrawal[-4:-1] == [
+                f"queued||0|0|{'a' * 64}", f"submitting||1|1|{'a' * 64}", "0"]
+
             terminal_expression = terminal_call.strip().removeprefix("SELECT * FROM ").removesuffix(";")
             terminal_applied = sql(database, f"""
                 BEGIN; {terminal_setup}

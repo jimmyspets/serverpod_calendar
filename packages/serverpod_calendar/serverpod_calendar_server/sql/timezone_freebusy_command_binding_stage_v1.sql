@@ -31,6 +31,8 @@ DECLARE
     authority jsonb;
     retry_limit integer;
     retry_audit text;
+    withdrawal_audit text;
+    withdrawals jsonb := '[]'::jsonb;
     acceptance jsonb;
     covered_count integer := 0;
     expected_authority jsonb;
@@ -45,7 +47,7 @@ BEGIN
     IF jsonb_typeof(old_build) IS DISTINCT FROM 'object' OR octet_length(old_build::text) > 1024
         OR jsonb_typeof(candidate_build) IS DISTINCT FROM 'object' OR octet_length(candidate_build::text) > 1024
         OR jsonb_typeof(authorized_deliveries) IS DISTINCT FROM 'object'
-        OR octet_length(authorized_deliveries::text) > 16384
+        OR octet_length(authorized_deliveries::text) > 32768
     THEN
         RAISE EXCEPTION 'Invalid free/busy command binding inputs';
     END IF;
@@ -134,6 +136,7 @@ BEGIN
         IF (authority->>'hostAuthorityDigest' ~ '^[0-9a-f]{64}$') IS NOT TRUE THEN
             RAISE EXCEPTION 'Free/busy command binding requires authority for every pending sibling';
         END IF;
+        withdrawal_audit := authority->>'withdrawalAuditDigest';
         retry_limit := NULL;
         retry_audit := NULL;
         IF authority ?| ARRAY['retryLimit', 'retryAuditDigest'] THEN
@@ -147,7 +150,8 @@ BEGIN
             retry_audit := authority->>'retryAuditDigest';
         END IF;
         delivery_evidence := public.serverpod_calendar_read_timezone_freebusy_carry_forward(
-            requested_upgrade, admitted_generation, requested_scope, delivery.id, retry_limit, retry_audit
+            requested_upgrade, admitted_generation, requested_scope, delivery.id, retry_limit, retry_audit,
+            withdrawal_audit
         );
         expected_authority := jsonb_build_object(
             'carryForwardDigest', delivery_evidence->'carryForwardDigest',
@@ -156,6 +160,12 @@ BEGIN
         IF retry_limit IS NOT NULL THEN
             expected_authority := expected_authority || jsonb_build_object(
                 'retryLimit', retry_limit, 'retryAuditDigest', retry_audit
+            );
+        END IF;
+        IF withdrawal_audit IS NOT NULL THEN
+            expected_authority := expected_authority || jsonb_build_object('withdrawalAuditDigest', withdrawal_audit);
+            withdrawals := withdrawals || jsonb_build_array(
+                expected_authority || jsonb_build_object('deliveryId', delivery.id)
             );
         END IF;
         IF authority IS DISTINCT FROM expected_authority THEN
@@ -167,6 +177,10 @@ BEGIN
         RAISE EXCEPTION 'Free/busy command binding requires exact pending sibling coverage';
     END IF;
 
+    IF jsonb_array_length(withdrawals) NOT IN (0, pending_count) THEN
+        RAISE EXCEPTION 'Free/busy withdrawal requires one disposition for the whole pending snapshot';
+    END IF;
+
     binding := jsonb_build_object(
         'upgradeId', requested_upgrade, 'generation', admitted_generation, 'scopeId', requested_scope,
         'preparationRevision', activation.preparation_revision, 'commandId', requested_command,
@@ -174,8 +188,11 @@ BEGIN
     );
     RETURN jsonb_build_object('inputDigest', encode(sha256(convert_to(binding::text, 'UTF8')), 'hex'),
         'oldIdentity', old_identity, 'targetIdentity', target_identity, 'pendingCount', pending_count,
-        'writeRows', CASE WHEN old_identity = target_identity THEN 0 ELSE 1 END,
-        'rewriteBytes', CASE WHEN old_identity = target_identity THEN 0 ELSE octet_length(target_identity) END);
+        'writeRows', CASE WHEN old_identity = target_identity OR jsonb_array_length(withdrawals) > 0 THEN 0 ELSE 1 END,
+        'rewriteBytes', CASE WHEN old_identity = target_identity OR jsonb_array_length(withdrawals) > 0
+            THEN 0 ELSE octet_length(target_identity) END)
+        || CASE WHEN jsonb_array_length(withdrawals) > 0
+            THEN jsonb_build_object('withdrawals', withdrawals) ELSE '{}'::jsonb END;
 END;
 $read$;
 
