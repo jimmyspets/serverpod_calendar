@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import time
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from timezone_activation_smoke import BASELINE, sql
 from timezone_rehearsal_builds import OUTPUT, ROOT
@@ -97,6 +97,60 @@ def file_report(dart, command, arguments, input_path, page):
     ))
 
 
+def withdrawal_evidence(dart, database, runtime, artifact_paths, proof_kernel, setup, publication):
+    delivery, delivery_key = sql(database, f"""
+        SELECT id, "deliveryKey" FROM public.serverpod_calendar_scheduling_delivery
+        WHERE "publicationId" = '{publication}' AND state = 'pending'
+            AND "attemptCount" = 0 AND "leaseFence" = 0 AND "terminalAt" IS NULL;
+    """).split("|")
+    delivery, delivery_key = str(UUID(delivery)), str(UUID(delivery_key))
+    spool = (runtime / "../../../.local/scheduling-mail").resolve()
+    if any(spool.glob(f"{delivery_key}-*.json")):
+        raise RuntimeError("The supposedly unattempted synthetic delivery reached the transport.")
+    args = f"{setup}, '{delivery}'"
+    page = json.loads(sql(database,
+        f"SELECT public.serverpod_calendar_read_timezone_organizer_wire({args});"))
+    report = file_report(
+        dart, [str(proof_kernel), "--organizer-wire"], artifact_paths, runtime / "withdrawal-proof.json", page,
+    )
+    if report["outcome"] != "wireChanged":
+        raise RuntimeError("The queued organizer wire proof did not positively change.")
+    assert sql(database, f"""
+        SELECT public.serverpod_calendar_record_timezone_organizer_wire({args}, $wire${json.dumps(report)}$wire$);
+    """) == "1"
+    # This disposable host uses the real synthetic transport. The ledger and
+    # spool checks establish the fixture no-handoff evidence. The test owner
+    # attests the exact captured input while the gate is closed.
+    audit = sha256(f"synthetic-no-handoff:{delivery_key}".encode()).hexdigest()
+    proof = json.loads(sql(database, f"""
+        SELECT public.serverpod_calendar_read_timezone_organizer_withdrawal({args}, '{audit}');
+    """))
+    authority = sha256(f"synthetic-coordinated-withdrawal:{proof['inputDigest']}".encode()).hexdigest()
+    assert sql(database, f"""
+        SELECT public.serverpod_calendar_stage_timezone_organizer_withdrawal(
+            {args}, '{proof['inputDigest']}', '{authority}', '{audit}');
+    """) == "1"
+    return {delivery: {"authorityDigest": authority, "withdrawalAuditDigest": audit}}
+
+
+def verify_withdrawn_delivery(database, runtime, publication):
+    result = sql(database, f"""
+        SELECT delivery."deliveryKey", delivery.state, delivery."attemptCount", delivery."leaseFence", publication.outcome,
+            audit.delivery_id IS NOT NULL
+        FROM public.serverpod_calendar_scheduling_publication AS publication
+        JOIN public.serverpod_calendar_scheduling_delivery AS delivery ON delivery."publicationId" = publication.id
+        LEFT JOIN public.serverpod_calendar_timezone_organizer_withdrawal_audit AS audit ON audit.delivery_id = delivery.id
+        WHERE publication.id = '{publication}' AND NOT EXISTS (
+            SELECT FROM public.serverpod_calendar_scheduling_attempt WHERE "deliveryId" = delivery.id
+        );
+    """).split("|")
+    if len(result) != 6 or result[1:] != ["superseded", "0", "0", "notAccepted", "t"]:
+        raise RuntimeError("Withdrawal did not preserve the exact terminal delivery and empty attempt history.")
+    spool = (runtime / "../../../.local/scheduling-mail").resolve()
+    if any(spool.glob(f"{UUID(result[0])}-*.json")):
+        raise RuntimeError("The withdrawn synthetic packet reached the transport.")
+
+
 def activate_and_reopen(dart, database, current_label, candidate_label, generation, check, runtime, fixture=None):
     artifact_paths = [
         OUTPUT / label / file
@@ -122,10 +176,13 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
     """))
     if fixture is None and calendars:
         raise RuntimeError("Unexpected active calendar in the empty-scope rehearsal.")
+    publication = None
     if fixture is not None:
         expected = json.loads(fixture.read_text(encoding="utf-8"))
         if [calendar["calendarId"] for calendar in calendars] != [expected["calendarId"]]:
             raise RuntimeError("The retained calendar fixture was not captured exactly.")
+        if expected["publicationId"] is not None:
+            publication = str(UUID(expected["publicationId"]))
     sql(database, """
         UPDATE public.serverpod_calendar_timezone_activation SET mode = 'maintenance' WHERE id = 1;
     """)
@@ -141,7 +198,7 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
     report = {"current": {key: current[key] for key in ("iana", "sha256")},
               "candidate": {key: candidate[key] for key in ("iana", "sha256")},
               "profile": current["profile"], "utcPadding": manifest["utcPadding"], "availabilityZoneImpact": {}}
-    proof_kernel = runtime / "active-data-proof.dill"
+    proof_kernel = runtime / f"active-data-proof-{current_label}.dill"
     if calendars:
         zone_report = file_report(
             dart, ["run", str(TZ_COMPARE)], artifact_paths, runtime / "zone-input.json",
@@ -149,7 +206,8 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
         )
         report["availabilityZoneImpact"] = zone_report["availabilityZoneImpact"]
         if not proof_kernel.is_file():
-            subprocess.run([dart, "compile", "kernel", str(PROOF_CLI), "-o", str(proof_kernel)],
+            packages = [f"--packages={OUTPUT / current_label / 'package_config.json'}"] if publication else []
+            subprocess.run([dart, "compile", "kernel", *packages, str(PROOF_CLI), "-o", str(proof_kernel)],
                            cwd=ROOT, check=True, timeout=180)
 
     def complete(statement):
@@ -161,6 +219,7 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
     scope_ids = sql(database, """
         SELECT id FROM public.serverpod_calendar_scope ORDER BY id;
     """).splitlines()
+    approvals = {}
     for scope in map(int, scope_ids):
         setup = f"'{upgrade}', {generation}, {scope}"
         complete(f"""
@@ -169,13 +228,32 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
         complete(f"SELECT * FROM public.serverpod_calendar_capture_timezone_events({setup});")
         for family in ("task", "availability"):
             complete(f"SELECT * FROM public.serverpod_calendar_capture_timezone_sources({setup}, '{family}');")
+        expected_pending = publication is not None and generation == 1 and scope == calendars[0]["scopeId"]
+        expected_inventory = "t|1" if expected_pending else "t|0"
         assert sql(database, f"""
-            SELECT bool_and(captured.scan_complete AND captured.review_required = 0)
+            SELECT bool_and(captured.scan_complete), sum(captured.review_required)
             FROM unnest(public.serverpod_calendar_timezone_delivery_families()) AS family(name)
             CROSS JOIN LATERAL public.serverpod_calendar_capture_timezone_delivery_inventory(
                 {setup}, family.name, 0
             ) AS captured;
-        """) == "t"
+        """) == expected_inventory
+        if publication is not None and scope == calendars[0]["scopeId"]:
+            page = json.loads(sql(database, f"""
+                SELECT public.serverpod_calendar_read_timezone_geometry_inputs({setup}, 'zoned');
+            """))
+            if [entry["eventId"] for entry in page["items"]] != [expected["eventId"]]:
+                raise RuntimeError("The queued organizer fixture did not capture its exact event.")
+            geometry = file_report(
+                dart, [str(proof_kernel)], artifact_paths, runtime / "queued-event-proof.json", page,
+            )
+            assert sql(database, f"""
+                SELECT public.serverpod_calendar_record_timezone_geometry_results(
+                    {setup}, 'zoned', NULL, 64, $geometry${json.dumps(geometry)}$geometry$);
+            """) == "1"
+        if expected_pending:
+            approvals["organizer"] = withdrawal_evidence(
+                dart, database, runtime, artifact_paths, proof_kernel, setup, publication,
+            )
 
     for calendar in calendars:
         member = f"'{upgrade}', {generation}, {calendar['scopeId']}, '{calendar['calendarId']}'"
@@ -201,11 +279,15 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
 
     activate = f"""
         SELECT public.serverpod_calendar_activate_timezone_upgrade('{upgrade}', {generation}, {generation},
-            $current${json.dumps(current)}$current$, $candidate${json.dumps(candidate)}$candidate$, '{{}}');
+            $current${json.dumps(current)}$current$, $candidate${json.dumps(candidate)}$candidate$, $approvals${json.dumps(approvals)}$approvals$);
     """
     receipt = json.loads(sql(database, activate))
     assert json.loads(sql(database, activate)) == receipt
     assert receipt["newGeneration"] == generation + 1 and receipt["scopeCount"] == len(scope_ids)
+    if publication is not None:
+        verify_withdrawn_delivery(database, runtime, publication)
+        expected["withdrawn"] = True
+        fixture.write_text(json.dumps(expected), encoding="utf-8")
     check("closed")
     cleanup = f"SELECT * FROM public.serverpod_calendar_cleanup_timezone_activation({args}, 64);"
     for _ in range(128):
@@ -226,7 +308,7 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
     assert json.loads(sql(database, reopen)) == receipt
 
 
-def verify_admission(dart, runtime, database, atomic=False, active_data=False):
+def verify_admission(dart, runtime, database, atomic=False, active_data=False, withdrawal=False):
     hosts = []
 
     def start(label, generation, port, apply_migrations=False):
@@ -235,6 +317,8 @@ def verify_admission(dart, runtime, database, atomic=False, active_data=False):
                    CALENDAR_EXAMPLE_TIMEZONE_ACTIVATION_GENERATION=str(generation),
                    SERVERPOD_API_SERVER_PORT=str(port), SERVERPOD_INSIGHTS_SERVER_PORT=str(port + 1),
                    SERVERPOD_WEB_SERVER_PORT=str(port + 2))
+        if withdrawal:
+            env["SERVERPOD_FUTURE_CALL_EXECUTION_ENABLED"] = "false"
         args = [str(bundle(label)), "--mode=test", f"--server-id=tz-{label}"]
         if apply_migrations:
             args.append("--apply-migrations")
@@ -252,6 +336,9 @@ def verify_admission(dart, runtime, database, atomic=False, active_data=False):
         options = ["--leave-empty"] if atomic else []
         env = dict(os.environ)
         env.pop("CALENDAR_TIMEZONE_REHEARSAL_ACTIVE_FIXTURE", None)
+        env.pop("CALENDAR_TIMEZONE_REHEARSAL_WITHDRAWAL", None)
+        if withdrawal:
+            env["CALENDAR_TIMEZONE_REHEARSAL_WITHDRAWAL"] = "true"
         if active_data:
             env["CALENDAR_TIMEZONE_REHEARSAL_ACTIVE_FIXTURE"] = str(runtime / "active-fixture.json")
         subprocess.run([dart, "run", str(CLIENT), phase, *options], cwd=ROOT, env=env, check=True, timeout=90)
@@ -272,6 +359,13 @@ def verify_admission(dart, runtime, database, atomic=False, active_data=False):
             check("closed")
             set_gate(database, "candidate", 2, "active")
         check("candidate")
+        if withdrawal:
+            evidence = json.loads(fixture.read_text(encoding="utf-8"))
+            spool = (runtime / "../../../.local/scheduling-mail").resolve()
+            control = UUID(evidence["controlDeliveryKey"])
+            if len(list(spool.glob(f"{control}-*.json"))) != 1:
+                raise RuntimeError("The candidate transport must record exactly one control submission.")
+            verify_withdrawn_delivery(database, runtime, str(UUID(evidence["publicationId"])))
         if atomic:
             activate_and_reopen(dart, database, "candidate", "old", 2, check, runtime, fixture)
         else:
@@ -282,6 +376,10 @@ def verify_admission(dart, runtime, database, atomic=False, active_data=False):
         stop(old)
         start("old", 3, OLD_PORT)
         check("old")
+        if withdrawal:
+            publication = str(UUID(json.loads(fixture.read_text(encoding="utf-8"))["publicationId"]))
+            verify_withdrawn_delivery(database, runtime, publication)
+            print("PASS: organizer withdrawal remained terminal through candidate worker and rollback.", flush=True)
     finally:
         for host in reversed(hosts):
             stop(host)
@@ -292,7 +390,10 @@ def main():
     parser.add_argument("--reuse-bundles", action="store_true", help="Run using previously built rehearsal bundles.")
     parser.add_argument("--atomic", action="store_true", help="Run the real owner switch and reopen procedures.")
     parser.add_argument("--active-data", action="store_true", help="Keep a synthetic calendar and event through both switches.")
+    parser.add_argument("--withdrawal", action="store_true", help="Publish and withdraw a zoned organizer fixture.")
     args = parser.parse_args()
+    if args.withdrawal and not args.active_data:
+        parser.error("--withdrawal requires --active-data.")
     if args.active_data and not args.atomic:
         parser.error("--active-data requires --atomic")
     dart = shutil.which("dart")
@@ -308,7 +409,7 @@ def main():
     runtime = configure_runtime(database)
     sql("postgres", f'CREATE DATABASE "{database}";')
     try:
-        verify_admission(dart, runtime, database, atomic=args.atomic, active_data=args.active_data)
+        verify_admission(dart, runtime, database, atomic=args.atomic, active_data=args.active_data, withdrawal=args.withdrawal)
     finally:
         sql("postgres", f'DROP DATABASE "{database}";')
 

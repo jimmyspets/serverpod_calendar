@@ -62,3 +62,21 @@ owner-only audit keeps the reason and the exact proof and decision
 digests until delivery retention expires. The packet, sequence,
 attempt history and prior receipts are preserved. No replacement is
 created by activation.
+
+## Two-host rehearsal
+
+Run `python tool/timezone_rehearsal_hosts.py --reuse-bundles --atomic --active-data --withdrawal`
+with the two synthetic host bundles. The exercise publishes a zoned
+invitation through the generated client and pauses automatic test
+sweeps until the gate is closed. It verifies the changed native timing
+and saved packet with the actual artifacts. The owner withdraws the
+queued delivery using synthetic host and no-handoff evidence, and
+reopens on the candidate. A UTC control packet confirms that the
+candidate worker and synthetic transport ran. The withdrawn packet
+has no attempt and creates no transport artifact after activation or
+rollback.
+
+The candidate's ordinary scheduling status read can still reject the old
+timezone-dependent checkpoint. Reading ordinary native event state
+continues to work. A candidate-compatible path for reading and replacing
+these retained publications requires further reconciliation.
