@@ -261,7 +261,7 @@ BEGIN
                     + CASE WHEN family_name IN ('organizerAdd', 'organizerCounterDecline')
                         THEN octet_length('superseded') ELSE octet_length('withdrawn') END
                     + jsonb_array_length(state_ids) * (8 + octet_length('withdrawn'));
-                PERFORM public.serverpod_calendar_check_timezone_activation_write_budget(write_rows, rewrite_bytes);
+                PERFORM public.serverpod_calendar_check_timezone_activation_write_budget(2 + write_rows, rewrite_bytes);
             ELSIF NOT EXISTS (
                 SELECT FROM public.serverpod_calendar_timezone_followup_proof AS previous
                 JOIN public.serverpod_calendar_timezone_followup_proof AS proposed
