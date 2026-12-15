@@ -184,28 +184,7 @@ final class _CounterWorker {
       return null;
     }
     try {
-      final proposal = await CalendarCounterProposalRecord.db.findById(
-        session,
-        row.proposalId,
-        transaction: tx,
-      );
-      if (proposal == null ||
-          proposal.scopeKey != row.scopeKey ||
-          proposal.disposition != CalendarEventCounterDisposition.declined ||
-          proposal.declineId != row.id ||
-          proposal.publicationId != row.publicationId) {
-        throw _failure(CalendarFailureCode.unavailable);
-      }
-      final meeting = await CalendarSchedulingMeetingRecord.db.findById(
-        session,
-        proposal.meetingId,
-        transaction: tx,
-      );
-      if (meeting == null ||
-          meeting.scopeKey != row.scopeKey ||
-          meeting.purpose != CalendarSchedulingBindingPurpose.invitation) {
-        throw _failure(CalendarFailureCode.accessDenied);
-      }
+      final (proposal, meeting) = await _source(row, tx);
       if (meeting.generation != row.generation ||
           meeting.latestPublicationId != row.publicationId) {
         await _closeAttempt(row, now, tx, 'superseded');
@@ -218,47 +197,7 @@ final class _CounterWorker {
         );
         return null;
       }
-      final basis = await service._counterBasis(
-        row.scopeKey,
-        meeting.eventId,
-        row.attendeeAddress,
-        tx,
-        publicationId: row.publicationId,
-        original: proposal.originalStart,
-      );
-      if (!await service._counterEligible(basis, tx)) {
-        throw _failure(CalendarFailureCode.accessDenied);
-      }
-      final source = service._counterStored(proposal, basis);
-      final authority = service._counterStoredRoute(row, basis, proposal);
-      await service._counterAuthorize(
-        service._counterContext(
-          CalendarEventCounterOperation.dispatchDecline,
-          basis,
-          proposal.attendeeAddress,
-          proposal.originReference,
-          source,
-          proposal.sourceDigest,
-          proposalId: proposal.id,
-          authority: authority,
-          outgoing: _counterParse(
-            utf8.encode(row.payload),
-            IcalendarSchedulingMethod.declineCounter,
-            allowInstance: basis.original != null,
-          ),
-          outgoingDigest: row.payloadDigest,
-        ),
-        tx,
-        phase,
-      );
-      return CalendarSchedulingSubmission(
-        deliveryKey: row.id!,
-        publicationId: row.publicationId,
-        scopeKey: row.scopeKey,
-        organizerAddress: row.organizerAddress,
-        recipient: authority.routes.single,
-        payload: row.payload,
-      );
+      return await _authorizedSubmission(row, proposal, meeting, tx, phase);
     } on CalendarException catch (error) {
       final retryable = error.code == CalendarFailureCode.unavailable;
       await _closeAttempt(row, now, tx, retryable ? 'unavailable' : 'blocked');
@@ -271,6 +210,86 @@ final class _CounterWorker {
       );
       return null;
     }
+  }
+
+  Future<(CalendarCounterProposalRecord, CalendarSchedulingMeetingRecord)>
+  _source(
+    CalendarCounterDeclineRecord row,
+    Transaction tx,
+  ) async {
+    final proposal = await CalendarCounterProposalRecord.db.findById(
+      session,
+      row.proposalId,
+      transaction: tx,
+    );
+    if (proposal == null ||
+        proposal.scopeKey != row.scopeKey ||
+        proposal.disposition != CalendarEventCounterDisposition.declined ||
+        proposal.declineId != row.id ||
+        proposal.publicationId != row.publicationId) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    final meeting = await CalendarSchedulingMeetingRecord.db.findById(
+      session,
+      proposal.meetingId,
+      transaction: tx,
+    );
+    if (meeting == null ||
+        meeting.scopeKey != row.scopeKey ||
+        meeting.purpose != CalendarSchedulingBindingPurpose.invitation) {
+      throw _failure(CalendarFailureCode.accessDenied);
+    }
+    return (proposal, meeting);
+  }
+
+  Future<CalendarSchedulingSubmission> _authorizedSubmission(
+    CalendarCounterDeclineRecord row,
+    CalendarCounterProposalRecord proposal,
+    CalendarSchedulingMeetingRecord meeting,
+    Transaction tx,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    final basis = await service._counterBasis(
+      row.scopeKey,
+      meeting.eventId,
+      row.attendeeAddress,
+      tx,
+      publicationId: row.publicationId,
+      original: proposal.originalStart,
+    );
+    if (!await service._counterEligible(basis, tx)) {
+      throw _failure(CalendarFailureCode.accessDenied);
+    }
+    final source = service._counterStored(proposal, basis);
+    final authority = service._counterStoredRoute(row, basis, proposal);
+    await service._counterAuthorize(
+      service._counterContext(
+        CalendarEventCounterOperation.dispatchDecline,
+        basis,
+        proposal.attendeeAddress,
+        proposal.originReference,
+        source,
+        proposal.sourceDigest,
+        proposalId: proposal.id,
+        authority: authority,
+        outgoing: _counterParse(
+          utf8.encode(row.payload),
+          IcalendarSchedulingMethod.declineCounter,
+          allowInstance: basis.original != null,
+        ),
+        outgoingDigest: row.payloadDigest,
+      ),
+      tx,
+      phase,
+    );
+    return CalendarSchedulingSubmission(
+      deliveryKey: row.id!,
+      publicationId: row.publicationId,
+      scopeKey: row.scopeKey,
+      organizerAddress: row.organizerAddress,
+      recipient: authority.routes.single,
+      payload: row.payload,
+    );
   }
 
   Future<void> _closeAttempt(

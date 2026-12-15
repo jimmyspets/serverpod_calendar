@@ -42,7 +42,7 @@ BEGIN
         OR jsonb_typeof(candidate_build) IS DISTINCT FROM 'object' OR octet_length(candidate_build::text) > 1024
         OR ((old_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
         OR ((candidate_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
-        OR approval_inputs - ARRAY['booking', 'bookingGroups', 'organizer', 'organizerRefresh', 'terminalOrganizerHistory', 'commands', 'dataFree', 'retries', 'acceptances', 'alarms'] <> '{}'::jsonb
+        OR approval_inputs - ARRAY['booking', 'bookingGroups', 'organizer', 'organizerRefresh', 'organizerFollowups', 'terminalOrganizerHistory', 'commands', 'dataFree', 'retries', 'acceptances', 'alarms'] <> '{}'::jsonb
     THEN
         RAISE EXCEPTION 'Invalid timezone activation inputs';
     END IF;
@@ -77,7 +77,6 @@ BEGIN
     IF EXISTS (
         SELECT FROM public.serverpod_calendar_timezone_scope_preparation AS prep
         CROSS JOIN (VALUES
-            ('organizerAdd'), ('organizerCounterDecline'),
             ('attendeeResponse'), ('attendeeSuffixResponse'), ('attendeeRefresh'), ('attendeeCounter')
         ) AS family(name)
         LEFT JOIN public.serverpod_calendar_timezone_delivery_checkpoint AS checkpoint
@@ -89,7 +88,8 @@ BEGIN
     ) OR EXISTS (
         SELECT FROM public.serverpod_calendar_timezone_delivery_work AS work
         WHERE work.upgrade_id = requested_upgrade
-            AND work.family NOT IN ('organizerScheduling', 'organizerRefresh', 'freeBusy', 'alarmPlan', 'alarmFiring')
+            AND work.family NOT IN ('organizerScheduling', 'organizerRefresh', 'organizerAdd', 'organizerCounterDecline',
+            'freeBusy', 'alarmPlan', 'alarmFiring')
     ) THEN
         RAISE EXCEPTION 'Timezone activation has incomplete or unsupported delivery reconciliation';
     END IF;
@@ -116,6 +116,9 @@ BEGIN
     );
     organizer_refresh := public.serverpod_calendar_plan_timezone_organizer_refresh_activation(
         requested_upgrade, admitted_generation, coalesce(approval_inputs->'organizerRefresh', '{}'::jsonb)
+    );
+    PERFORM public.serverpod_calendar_check_timezone_organizer_followups(
+        requested_upgrade, admitted_generation, coalesce(approval_inputs->'organizerFollowups', '{}'::jsonb)
     );
     freebusy := public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
         requested_upgrade, admitted_generation, expected_preparation_revision, old_build, candidate_build,
