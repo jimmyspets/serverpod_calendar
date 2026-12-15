@@ -74,14 +74,22 @@ preserves the original publication and attempts, and leaves historical
 recurring, cancellation and range compositions fenced. A replacement
 is an explicit new command with its own immutable retry receipt.
 
-The initial capture applies when organizer withdrawal closes the
-publication during activation. Publications that were already terminal
-before preparation still require a historical capture path.
+When organizer withdrawal closes a publication during activation,
+include the report with the withdrawal. For an already-terminal
+publication, use
+`serverpod_calendar_read_timezone_terminal_organizer_checkpoint`.
+Provide the exact old-build historical report and the candidate-build
+blocked checkpoint report in `terminalOrganizerHistory`, keyed by the
+selected terminal delivery ID. The owner rechecks the completed
+delivery inventory, the complete terminal roster, and the exact native
+and published source under the gate. This path records status evidence
+without modifying delivery attempts, publication outcome, or packet
+bytes. An identical existing proof can be reused.
 
 Run the scope-specific native rehearsal with
 `python tool/timezone_rehearsal_hosts.py --atomic --active-data --withdrawal --historical`.
 It verifies an authorized status read, refusal for another account,
 rejection of a stale event revision and a mismatched checkpoint proof,
 an explicit replacement, exact retry, and preservation of the original
-packet and the withdrawal through rollback. It uses synthetic transport
+packet and the withdrawal through rollback. The rollback host also reads the already-accepted replacement without replaying it. It uses synthetic transport
 and disposable PostgreSQL storage.

@@ -31,7 +31,7 @@ CREATE OR REPLACE FUNCTION public.serverpod_calendar_plan_timezone_organizer_act
     requested_upgrade uuid, admitted_generation bigint, expected_preparation_revision bigint,
     current_release text, current_digest text, current_profile bigint,
     candidate_release text, candidate_digest text, candidate_profile bigint,
-    authorized_deliveries jsonb
+    authorized_deliveries jsonb, terminal_history jsonb DEFAULT '{}'::jsonb
 ) RETURNS jsonb
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $preflight$
@@ -60,12 +60,18 @@ DECLARE
     withdrawal jsonb;
     historical jsonb := '[]'::jsonb;
     history_item jsonb;
+    archived jsonb;
+    terminal_entry record;
+    terminal_scope bigint;
+    terminal_publications uuid[] := ARRAY[]::uuid[];
     withdrawn_publications uuid[] := ARRAY[]::uuid[];
     aggregates jsonb := '[]'::jsonb;
     changed_scopes bigint[];
 BEGIN
     IF jsonb_typeof(authorized_deliveries) IS DISTINCT FROM 'object'
-        OR octet_length(authorized_deliveries::text) > 8388608 THEN
+        OR octet_length(authorized_deliveries::text) > 8388608
+        OR jsonb_typeof(terminal_history) IS DISTINCT FROM 'object'
+        OR octet_length(terminal_history::text) > 8388608 THEN
         RAISE EXCEPTION 'Invalid organizer activation authority inputs';
     END IF;
     PERFORM public.serverpod_calendar_lock_timezone_activation_inputs(
@@ -123,7 +129,7 @@ BEGIN
             IF authority ? 'historicalCheckpoint' THEN
                 history_item := public.serverpod_calendar_check_timezone_organizer_history(
                     requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id,
-                    authority->'historicalCheckpoint'
+                    authority->'historicalCheckpoint', false
                 );
                 IF historical @> jsonb_build_array(jsonb_build_object('publicationId', history_item->'publicationId')) THEN
                     RAISE EXCEPTION 'Organizer activation requires one historical checkpoint per publication';
@@ -266,9 +272,57 @@ BEGIN
             PERFORM public.serverpod_calendar_check_timezone_activation_write_budget(2 + write_rows, rewrite_bytes);
         END IF;
     END LOOP;
+    FOR terminal_entry IN SELECT key, value FROM jsonb_each(terminal_history) ORDER BY key
+    LOOP
+        authority := terminal_entry.value;
+        IF terminal_entry.key !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            OR jsonb_typeof(authority) IS DISTINCT FROM 'object'
+            OR authority - ARRAY['scopeId', 'historicalCheckpoint', 'candidateCheckpoint'] <> '{}'::jsonb
+            OR ((authority->>'scopeId') ~ '^[1-9][0-9]{0,17}$') IS NOT TRUE
+            OR authority->'candidateCheckpoint' IS DISTINCT FROM
+                ((authority->'historicalCheckpoint') - ARRAY['outcome', 'historical', 'validatedArtifact'])
+                || jsonb_build_object(
+                    'validatedArtifact', 'candidate', 'outcome', 'blocked', 'reason', 'invalidRetainedCheckpoint'
+                )
+        THEN
+            RAISE EXCEPTION 'Terminal organizer history requires matching old and candidate proof reports';
+        END IF;
+        terminal_scope := (authority->>'scopeId')::bigint;
+        history_item := public.serverpod_calendar_check_timezone_organizer_history(
+            requested_upgrade, admitted_generation, terminal_scope, terminal_entry.key::uuid,
+            authority->'historicalCheckpoint', true
+        );
+        IF (history_item->>'publicationId')::uuid = ANY(terminal_publications)
+            OR historical @> jsonb_build_array(jsonb_build_object('publicationId', history_item->'publicationId'))
+        THEN
+            RAISE EXCEPTION 'Organizer activation requires one historical checkpoint per publication';
+        END IF;
+        terminal_publications := array_append(terminal_publications, (history_item->>'publicationId')::uuid);
+        SELECT saved.evidence INTO archived
+        FROM public.serverpod_calendar_timezone_organizer_history AS saved
+        WHERE saved.publication_id = (history_item->>'publicationId')::uuid
+            AND saved.candidate_digest = history_item #>> '{candidateArtifact,sha256}';
+        IF FOUND THEN
+            IF NOT (archived @> jsonb_build_object(
+                'historical', history_item->'historical', 'candidateArtifact', history_item->'candidateArtifact',
+                'profile', history_item->'profile', 'publicationId', history_item->'publicationId',
+                'payloadDigest', history_item->'payloadDigest', 'eventId', history_item->'eventId',
+                'calendarId', history_item->'calendarId', 'meetingId', history_item->'meetingId',
+                'method', history_item->'method'
+            )) OR archived->'recipients' IS DISTINCT FROM history_item->'recipients' THEN
+                RAISE EXCEPTION 'Terminal organizer history conflicts with the retained artifact proof';
+            END IF;
+        ELSE
+            historical := historical || jsonb_build_array(history_item);
+            write_rows := write_rows + 1;
+            rewrite_bytes := rewrite_bytes + octet_length(history_item::text) + 80;
+            PERFORM public.serverpod_calendar_check_timezone_activation_write_budget(2 + write_rows, rewrite_bytes);
+        END IF;
+    END LOOP;
+
     SELECT ARRAY(
         SELECT DISTINCT (value->>'scopeId')::bigint
-        FROM jsonb_array_elements(accepted || retries || withdrawals) ORDER BY 1
+        FROM jsonb_array_elements(accepted || retries || withdrawals || historical) ORDER BY 1
     ) INTO changed_scopes;
     RETURN jsonb_build_object(
         'checkedDeliveries', checked_count, 'writeRows', write_rows, 'rewriteBytes', rewrite_bytes,
@@ -279,7 +333,7 @@ END;
 $preflight$;
 
 REVOKE ALL ON FUNCTION public.serverpod_calendar_plan_timezone_organizer_activation(
-    uuid, bigint, bigint, text, text, bigint, text, text, bigint, jsonb
+    uuid, bigint, bigint, text, text, bigint, text, text, bigint, jsonb, jsonb
 ) FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_preflight_timezone_organizer_carry_forward(
@@ -296,7 +350,7 @@ BEGIN
     plan := public.serverpod_calendar_plan_timezone_organizer_activation(
         requested_upgrade, admitted_generation, expected_preparation_revision,
         current_release, current_digest, current_profile,
-        candidate_release, candidate_digest, candidate_profile, authorized_deliveries
+        candidate_release, candidate_digest, candidate_profile, authorized_deliveries, '{}'::jsonb
     );
     IF (plan->>'writeRows')::integer <> 0 THEN
         RAISE EXCEPTION 'Organizer carry-forward preflight requires a zero-write plan';

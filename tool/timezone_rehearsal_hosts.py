@@ -144,6 +144,27 @@ def withdrawal_evidence(dart, database, runtime, artifact_paths, proof_kernel, s
     return {delivery: approval}
 
 
+def terminal_history_evidence(dart, database, runtime, artifact_paths, proof_kernel, scope, setup, publication):
+    delivery = str(UUID(sql(database, f"""
+        SELECT id FROM public.serverpod_calendar_scheduling_delivery
+        WHERE "publicationId" = '{publication}' AND state = 'accepted' AND "terminalAt" IS NOT NULL;
+    """)))
+    page = json.loads(sql(database, f"""
+        SELECT public.serverpod_calendar_read_timezone_terminal_organizer_checkpoint({setup}, '{delivery}');
+    """))
+    current = file_report(
+        dart, [str(proof_kernel), "--organizer-historical-checkpoint"], artifact_paths,
+        runtime / "terminal-checkpoint-proof.json", page,
+    )
+    candidate = file_report(
+        dart, [str(runtime / "active-data-proof-old.dill"), "--organizer-checkpoint-candidate"],
+        artifact_paths, runtime / "terminal-checkpoint-proof.json", page,
+    )
+    if current["outcome"] != "historicalCheckpointValid" or candidate["outcome"] != "blocked":
+        raise RuntimeError("The exact terminal publication must validate on the current build and block on the candidate.")
+    return {delivery: {"scopeId": scope, "historicalCheckpoint": current, "candidateCheckpoint": candidate}}
+
+
 def verify_withdrawn_delivery(database, runtime, publication):
     result = sql(database, f"""
         SELECT delivery."deliveryKey", delivery.state, delivery."attemptCount", delivery."leaseFence", publication.outcome,
@@ -265,6 +286,11 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
             approvals["organizer"] = withdrawal_evidence(
                 dart, database, runtime, artifact_paths, proof_kernel, setup, publication, expected.get("historical", False),
             )
+        elif publication is not None and scope == calendars[0]["scopeId"] and expected.get("historical", False):
+            replacement = str(UUID(expected["replacementPublicationId"]))
+            approvals["terminalOrganizerHistory"] = terminal_history_evidence(
+                dart, database, runtime, artifact_paths, proof_kernel, scope, setup, replacement,
+            )
 
     for calendar in calendars:
         member = f"'{upgrade}', {generation}, {calendar['scopeId']}, '{calendar['calendarId']}'"
@@ -301,12 +327,19 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
         assert sql(database, f"""
             SELECT outcome FROM public.serverpod_calendar_scheduling_publication WHERE id = '{publication}';
         """) == "pending"
+    if "terminalOrganizerHistory" in approvals:
+        bad = json.loads(json.dumps(approvals))
+        next(iter(bad["terminalOrganizerHistory"].values()))["candidateCheckpoint"]["validatedArtifact"] = "current"
+        sql(database, activate.replace(json.dumps(approvals), json.dumps(bad)),
+            expected_error="Terminal organizer history requires matching old and candidate proof reports")
     receipt = json.loads(sql(database, activate))
     assert json.loads(sql(database, activate)) == receipt
     assert receipt["newGeneration"] == generation + 1 and receipt["scopeCount"] == len(scope_ids)
     if publication is not None:
         verify_withdrawn_delivery(database, runtime, publication)
         expected["withdrawn"] = True
+        if "terminalOrganizerHistory" in approvals:
+            expected["terminalHistorical"] = True
         fixture.write_text(json.dumps(expected), encoding="utf-8")
     check("closed")
     cleanup = f"SELECT * FROM public.serverpod_calendar_cleanup_timezone_activation({args}, 64);"
@@ -421,6 +454,18 @@ def verify_admission(dart, runtime, database, atomic=False, active_data=False, w
         if withdrawal:
             publication = str(UUID(json.loads(fixture.read_text(encoding="utf-8"))["publicationId"]))
             verify_withdrawn_delivery(database, runtime, publication)
+            if historical:
+                evidence = json.loads(fixture.read_text(encoding="utf-8"))
+                replacement = UUID(evidence["replacementPublicationId"])
+                key = UUID(evidence["controlDeliveryKey"])
+                spool = (runtime / "../../../.local/scheduling-mail").resolve()
+                if len(list(spool.glob(f"{key}-*.json"))) != 1:
+                    raise RuntimeError("Rollback replayed the already-accepted replacement.")
+                assert sql(database, f"""
+                    SELECT count(*) FROM public.serverpod_calendar_timezone_organizer_history
+                    WHERE publication_id = '{replacement}' AND evidence->'terminalOriginal' = 'true'::jsonb;
+                """) == "1"
+                print("PASS: rollback restored terminal replacement status without another submission.", flush=True)
             print("PASS: organizer withdrawal remained terminal through candidate worker and rollback.", flush=True)
     finally:
         for host in reversed(hosts):

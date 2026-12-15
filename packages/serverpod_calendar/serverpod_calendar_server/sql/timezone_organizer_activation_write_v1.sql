@@ -167,11 +167,20 @@ BEGIN
         INSERT INTO public.serverpod_calendar_timezone_organizer_history (publication_id, candidate_digest, evidence)
         SELECT publication.id, item #>> '{candidateArtifact,sha256}', item
         FROM public.serverpod_calendar_scheduling_publication AS publication
-        WHERE publication.id = (item->>'publicationId')::uuid AND publication."completedAt" = write_time
-            AND publication.outcome <> 'pending'
-            AND EXISTS (
-                SELECT FROM public.serverpod_calendar_timezone_organizer_withdrawal_audit AS audit
-                WHERE audit.delivery_id = (item->>'deliveryId')::uuid AND audit.upgrade_id = requested_upgrade
+        WHERE publication.id = (item->>'publicationId')::uuid AND publication.outcome <> 'pending'
+            AND (
+                item->'terminalOriginal' = 'true'::jsonb
+                    AND publication."completedAt" = (item->>'completedAt')::timestamp
+                    AND NOT EXISTS (
+                        SELECT FROM public.serverpod_calendar_scheduling_delivery AS sibling
+                        WHERE sibling."publicationId" = publication.id AND sibling."terminalAt" IS NULL
+                    )
+                OR item->'terminalOriginal' = 'false'::jsonb
+                    AND publication."completedAt" = write_time
+                    AND EXISTS (
+                        SELECT FROM public.serverpod_calendar_timezone_organizer_withdrawal_audit AS audit
+                        WHERE audit.delivery_id = (item->>'deliveryId')::uuid AND audit.upgrade_id = requested_upgrade
+                    )
             );
         GET DIAGNOSTICS written = ROW_COUNT;
         IF written <> 1 THEN
