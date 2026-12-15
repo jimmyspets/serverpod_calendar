@@ -16,7 +16,14 @@ Future<void> main(List<String> args) async {
   final fixture = fixturePath == null ? null : File(fixturePath);
   final publishWithdrawalFixture =
       Platform.environment['CALENDAR_TIMEZONE_REHEARSAL_WITHDRAWAL'] == 'true';
-  final clients = [18180, 18280]
+  final oldPort = int.parse(
+    Platform.environment['CALENDAR_TIMEZONE_REHEARSAL_OLD_PORT'] ?? '18180',
+  );
+  final candidatePort = int.parse(
+    Platform.environment['CALENDAR_TIMEZONE_REHEARSAL_CANDIDATE_PORT'] ??
+        '18280',
+  );
+  final clients = [oldPort, candidatePort]
       .map(
         (port) => Client('http://127.0.0.1:$port/')
           ..authSessionManager = ClientAuthSessionManager(
@@ -75,6 +82,30 @@ Future<void> main(List<String> args) async {
           fixture,
           expectAllowed,
           publishWithdrawalFixture,
+          (id) async {
+            final unauthorized = Client('http://127.0.0.1:$candidatePort/')
+              ..authSessionManager = ClientAuthSessionManager(
+                storage: MemoryAuthStorage(),
+              );
+            try {
+              final bob = await unauthorized.emailIdp.login(
+                email: 'bob@example.invalid',
+                password: values['demoBobPassword'] as String,
+              );
+              await unauthorized.auth.updateSignedInUser(bob);
+              try {
+                await unauthorized.modules.serverpod_calendar.calendarEvent
+                    .schedulingStatus(id);
+                throw StateError(
+                  'Historical scheduling status was disclosed across accounts',
+                );
+              } on cal.CalendarException catch (error) {
+                if (error.code != cal.CalendarFailureCode.accessDenied) rethrow;
+              }
+            } finally {
+              unauthorized.close();
+            }
+          },
         );
       }
     }
@@ -91,6 +122,7 @@ Future<void> _checkActiveEvent(
   File fixture,
   bool expectAllowed,
   bool publishWithdrawalFixture,
+  Future<void> Function(cal.UuidValue) verifyDenied,
 ) async {
   final module = client.modules.serverpod_calendar;
   const summary = 'Synthetic retained timezone rehearsal event';
@@ -139,6 +171,9 @@ Future<void> _checkActiveEvent(
         'calendarId': calendar.toString(),
         'revision': publication?.eventRevision ?? event.revision,
         'publicationId': publication?.publicationId.toString(),
+        'historical':
+            Platform.environment['CALENDAR_TIMEZONE_REHEARSAL_HISTORICAL'] ==
+            'true',
       }),
     );
   }
@@ -168,6 +203,60 @@ Future<void> _checkActiveEvent(
       // The old packet's checkpoint can be incompatible on the new build.
       // Trigger a real worker sweep through a valid UTC publication and
       // verify that the transport processed the control from that sweep.
+      if (expected['historical'] == true) {
+        final status = await module.calendarEvent.schedulingStatus(id);
+        if (status.publicationId.toString() != expected['publicationId'] ||
+            status.publicationKind !=
+                cal.CalendarSchedulingPublicationKind.request ||
+            status.deliveries.single.state !=
+                cal.CalendarSchedulingDeliveryState.superseded) {
+          throw StateError(
+            'The old checkpoint status lost the withdrawn publication',
+          );
+        }
+        await verifyDenied(id);
+        const recipient = 'mailto:queued-rehearsal@example.invalid';
+        final replacement = cal.CalendarSchedulingSaveRequest(
+          eventId: id,
+          expectedRevision: event.revision,
+          commandId: const Uuid().v4obj(),
+          content: cal.CalendarEventContent(
+            summary: summary,
+            transparency: cal.CalendarEventTransparency.transparent,
+            timing: event.timing!,
+          ),
+          recipients: [recipient],
+        );
+        try {
+          await module.calendarEvent.saveAndNotify(
+            replacement.copyWith(expectedRevision: event.revision + 1),
+          );
+          throw StateError(
+            'A stale request replaced the historical publication',
+          );
+        } on cal.CalendarException catch (error) {
+          if (error.code != cal.CalendarFailureCode.staleRevision) rethrow;
+        }
+        final published = await module.calendarEvent.saveAndNotify(replacement);
+        final retry = await module.calendarEvent.saveAndNotify(replacement);
+        final key = await client.schedulingDemo.processSchedulingForDemo(
+          id,
+          recipient,
+        );
+        if (retry.publicationId != published.publicationId ||
+            !retry.unchanged ||
+            key == null) {
+          throw StateError(
+            'The candidate did not preserve the exact replacement retry and submission',
+          );
+        }
+        expected['revision'] = published.eventRevision;
+        expected['replacementPublicationId'] = published.publicationId
+            .toString();
+        expected['controlDeliveryKey'] = key.toString();
+        fixture.writeAsStringSync(jsonEncode(expected));
+        return;
+      }
       const recipient = 'mailto:queued-rehearsal-control@example.invalid';
       final content = cal.CalendarEventContent(
         summary: 'Synthetic withdrawal rehearsal control',

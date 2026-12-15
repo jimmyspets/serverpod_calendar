@@ -4,6 +4,7 @@ export 'src/calendar_authorization.dart';
 export 'src/calendar_module.dart'
     hide
         validateRetainedTaskAlarmOccurrences,
+        verifyHistoricalOrganizerCheckpoint,
         verifyRetainedOrganizerCheckpoint;
 
 export 'src/alarm_runtime.dart';

@@ -162,6 +162,25 @@ BEGIN
         )::text);
     END LOOP;
 
+    FOR item IN SELECT value FROM jsonb_array_elements(plan->'historical')
+    LOOP
+        INSERT INTO public.serverpod_calendar_timezone_organizer_history (publication_id, candidate_digest, evidence)
+        SELECT publication.id, item #>> '{candidateArtifact,sha256}', item
+        FROM public.serverpod_calendar_scheduling_publication AS publication
+        WHERE publication.id = (item->>'publicationId')::uuid AND publication."completedAt" = write_time
+            AND publication.outcome <> 'pending'
+            AND EXISTS (
+                SELECT FROM public.serverpod_calendar_timezone_organizer_withdrawal_audit AS audit
+                WHERE audit.delivery_id = (item->>'deliveryId')::uuid AND audit.upgrade_id = requested_upgrade
+            );
+        GET DIAGNOSTICS written = ROW_COUNT;
+        IF written <> 1 THEN
+            RAISE EXCEPTION 'Historical organizer checkpoint did not match the committed withdrawals';
+        END IF;
+        write_rows := write_rows + 1;
+        rewrite_bytes := rewrite_bytes + octet_length(item::text) + 80;
+    END LOOP;
+
     IF write_rows IS DISTINCT FROM (plan->>'writeRows')::integer
         OR rewrite_bytes IS DISTINCT FROM (plan->>'rewriteBytes')::bigint THEN
         RAISE EXCEPTION 'Organizer writes differ from their activation plan';

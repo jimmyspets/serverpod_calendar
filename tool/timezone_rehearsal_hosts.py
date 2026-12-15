@@ -19,8 +19,8 @@ SERVER = ROOT / "example" / "calendar_example" / "calendar_example_server"
 CLIENT = ROOT / "tool" / "timezone_rehearsal_host_admission.dart"
 TZ_COMPARE = ROOT / "packages/serverpod_calendar_core/tool/compare_timezone_artifacts.dart"
 PROOF_CLI = ROOT / "packages/serverpod_calendar/serverpod_calendar_server/tool/timezone_event_geometry_preflight.dart"
-OLD_PORT = 18180
-CANDIDATE_PORT = 18280
+OLD_PORT = int(os.environ.get("CALENDAR_TIMEZONE_REHEARSAL_OLD_PORT", "18180"))
+CANDIDATE_PORT = int(os.environ.get("CALENDAR_TIMEZONE_REHEARSAL_CANDIDATE_PORT", "18280"))
 
 
 def bundle(label):
@@ -97,7 +97,7 @@ def file_report(dart, command, arguments, input_path, page):
     ))
 
 
-def withdrawal_evidence(dart, database, runtime, artifact_paths, proof_kernel, setup, publication):
+def withdrawal_evidence(dart, database, runtime, artifact_paths, proof_kernel, setup, publication, historical):
     delivery, delivery_key = sql(database, f"""
         SELECT id, "deliveryKey" FROM public.serverpod_calendar_scheduling_delivery
         WHERE "publicationId" = '{publication}' AND state = 'pending'
@@ -130,7 +130,18 @@ def withdrawal_evidence(dart, database, runtime, artifact_paths, proof_kernel, s
         SELECT public.serverpod_calendar_stage_timezone_organizer_withdrawal(
             {args}, '{proof['inputDigest']}', '{authority}', '{audit}');
     """) == "1"
-    return {delivery: {"authorityDigest": authority, "withdrawalAuditDigest": audit}}
+    approval = {"authorityDigest": authority, "withdrawalAuditDigest": audit}
+    if historical:
+        captured = json.loads(sql(database,
+            f"SELECT public.serverpod_calendar_read_timezone_organizer_checkpoint({args});"))
+        checkpoint = file_report(
+            dart, [str(proof_kernel), "--organizer-historical-checkpoint"], artifact_paths,
+            runtime / "historical-checkpoint-proof.json", captured,
+        )
+        if checkpoint["outcome"] != "historicalCheckpointValid" or checkpoint["historical"]["replaceable"] is not True:
+            raise RuntimeError("The old build could not verify the exact historical checkpoint.")
+        approval["historicalCheckpoint"] = checkpoint
+    return {delivery: approval}
 
 
 def verify_withdrawn_delivery(database, runtime, publication):
@@ -252,7 +263,7 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
             """) == "1"
         if expected_pending:
             approvals["organizer"] = withdrawal_evidence(
-                dart, database, runtime, artifact_paths, proof_kernel, setup, publication,
+                dart, database, runtime, artifact_paths, proof_kernel, setup, publication, expected.get("historical", False),
             )
 
     for calendar in calendars:
@@ -281,6 +292,15 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
         SELECT public.serverpod_calendar_activate_timezone_upgrade('{upgrade}', {generation}, {generation},
             $current${json.dumps(current)}$current$, $candidate${json.dumps(candidate)}$candidate$, $approvals${json.dumps(approvals)}$approvals$);
     """
+    if publication and generation == 1 and expected.get("historical", False):
+        bad = json.loads(json.dumps(approvals))
+        proof = next(iter(bad["organizer"].values()))["historicalCheckpoint"]
+        proof["checkpointInputDigest"] = "0" * 64
+        sql(database, activate.replace(json.dumps(approvals), json.dumps(bad)),
+            expected_error="Historical organizer checkpoint does not match the retained source")
+        assert sql(database, f"""
+            SELECT outcome FROM public.serverpod_calendar_scheduling_publication WHERE id = '{publication}';
+        """) == "pending"
     receipt = json.loads(sql(database, activate))
     assert json.loads(sql(database, activate)) == receipt
     assert receipt["newGeneration"] == generation + 1 and receipt["scopeCount"] == len(scope_ids)
@@ -308,7 +328,7 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
     assert json.loads(sql(database, reopen)) == receipt
 
 
-def verify_admission(dart, runtime, database, atomic=False, active_data=False, withdrawal=False):
+def verify_admission(dart, runtime, database, atomic=False, active_data=False, withdrawal=False, historical=False):
     hosts = []
 
     def start(label, generation, port, apply_migrations=False):
@@ -337,6 +357,9 @@ def verify_admission(dart, runtime, database, atomic=False, active_data=False, w
         env = dict(os.environ)
         env.pop("CALENDAR_TIMEZONE_REHEARSAL_ACTIVE_FIXTURE", None)
         env.pop("CALENDAR_TIMEZONE_REHEARSAL_WITHDRAWAL", None)
+        env.pop("CALENDAR_TIMEZONE_REHEARSAL_HISTORICAL", None)
+        if historical:
+            env["CALENDAR_TIMEZONE_REHEARSAL_HISTORICAL"] = "true"
         if withdrawal:
             env["CALENDAR_TIMEZONE_REHEARSAL_WITHDRAWAL"] = "true"
         if active_data:
@@ -366,6 +389,25 @@ def verify_admission(dart, runtime, database, atomic=False, active_data=False, w
             if len(list(spool.glob(f"{control}-*.json"))) != 1:
                 raise RuntimeError("The candidate transport must record exactly one control submission.")
             verify_withdrawn_delivery(database, runtime, str(UUID(evidence["publicationId"])))
+            if historical:
+                old_publication = UUID(evidence["publicationId"])
+                replaced = UUID(evidence["replacementPublicationId"])
+                assert sql(database, f"""
+                    SELECT replacement.sequence > previous.sequence AND replacement.stamp > previous.stamp
+                        AND replacement."payloadDigest" <> previous."payloadDigest"
+                        AND replacement.recipients::jsonb = previous.recipients::jsonb
+                        AND replacement."meetingId" = previous."meetingId"
+                        AND previous."payloadDigest" = history.evidence->>'payloadDigest'
+                        AND encode(sha256(convert_to(previous.payload, 'UTF8')), 'hex') = previous."payloadDigest"
+                        AND replacement.generation = previous.generation + 1
+                    FROM public.serverpod_calendar_scheduling_publication AS previous
+                    JOIN public.serverpod_calendar_timezone_organizer_history AS history
+                        ON history.publication_id = previous.id
+                    JOIN public.serverpod_calendar_scheduling_publication AS replacement
+                        ON replacement.id = '{replaced}'
+                    WHERE previous.id = '{old_publication}';
+                """) == "t"
+                print("PASS: authorized historical status, explicit newer publication and immutable old packet.", flush=True)
         if atomic:
             activate_and_reopen(dart, database, "candidate", "old", 2, check, runtime, fixture)
         else:
@@ -391,7 +433,10 @@ def main():
     parser.add_argument("--atomic", action="store_true", help="Run the real owner switch and reopen procedures.")
     parser.add_argument("--active-data", action="store_true", help="Keep a synthetic calendar and event through both switches.")
     parser.add_argument("--withdrawal", action="store_true", help="Publish and withdraw a zoned organizer fixture.")
+    parser.add_argument("--historical", action="store_true", help="Verify historical status and explicit candidate replacement.")
     args = parser.parse_args()
+    if args.historical and not args.withdrawal:
+        parser.error("--historical requires --withdrawal.")
     if args.withdrawal and not args.active_data:
         parser.error("--withdrawal requires --active-data.")
     if args.active_data and not args.atomic:
@@ -399,6 +444,8 @@ def main():
     dart = shutil.which("dart")
     if dart is None:
         raise RuntimeError("The pinned Dart toolchain must be available on PATH.")
+    if os.name == "nt" and Path(dart).suffix.lower() == ".exe":
+        dart = str(Path(dart).with_suffix(".exe"))
     for label in ("old", "candidate"):
         if not args.reuse_bundles:
             build_native_host(dart, label)
@@ -409,7 +456,7 @@ def main():
     runtime = configure_runtime(database)
     sql("postgres", f'CREATE DATABASE "{database}";')
     try:
-        verify_admission(dart, runtime, database, atomic=args.atomic, active_data=args.active_data, withdrawal=args.withdrawal)
+        verify_admission(dart, runtime, database, atomic=args.atomic, active_data=args.active_data, withdrawal=args.withdrawal, historical=args.historical)
     finally:
         sql("postgres", f'DROP DATABASE "{database}";')
 

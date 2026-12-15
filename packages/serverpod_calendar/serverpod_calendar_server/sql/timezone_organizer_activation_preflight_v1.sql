@@ -58,6 +58,8 @@ DECLARE
     retries jsonb := '[]'::jsonb;
     withdrawals jsonb := '[]'::jsonb;
     withdrawal jsonb;
+    historical jsonb := '[]'::jsonb;
+    history_item jsonb;
     withdrawn_publications uuid[] := ARRAY[]::uuid[];
     aggregates jsonb := '[]'::jsonb;
     changed_scopes bigint[];
@@ -100,7 +102,7 @@ BEGIN
         IF checked.classification = 'pendingRequiresProof' AND jsonb_typeof(authority) = 'object' THEN
             IF ((authority->>'withdrawalAuditDigest') ~ '^[0-9a-f]{64}$'
                 AND (authority->>'authorityDigest') ~ '^[0-9a-f]{64}$') IS NOT TRUE
-                OR authority - ARRAY['withdrawalAuditDigest', 'authorityDigest'] <> '{}'::jsonb THEN
+                OR authority - ARRAY['withdrawalAuditDigest', 'authorityDigest', 'historicalCheckpoint'] <> '{}'::jsonb THEN
                 RAISE EXCEPTION 'Invalid organizer withdrawal activation authority';
             END IF;
             withdrawal := public.serverpod_calendar_read_timezone_organizer_withdrawal(
@@ -118,6 +120,19 @@ BEGIN
             END IF;
             withdrawal := withdrawal || jsonb_build_object('authorityDigest', authority->'authorityDigest');
             withdrawals := withdrawals || jsonb_build_array(withdrawal);
+            IF authority ? 'historicalCheckpoint' THEN
+                history_item := public.serverpod_calendar_check_timezone_organizer_history(
+                    requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id,
+                    authority->'historicalCheckpoint'
+                );
+                IF historical @> jsonb_build_array(jsonb_build_object('publicationId', history_item->'publicationId')) THEN
+                    RAISE EXCEPTION 'Organizer activation requires one historical checkpoint per publication';
+                END IF;
+                historical := historical || jsonb_build_array(history_item);
+                write_rows := write_rows + 1;
+                rewrite_bytes := rewrite_bytes + octet_length(history_item::text) + 80;
+            END IF;
+
             write_rows := write_rows + 2;
             rewrite_bytes := rewrite_bytes + octet_length(jsonb_build_object(
                 'state', 'superseded', 'resultCode', 'superseded', 'terminalAt', write_time
@@ -258,7 +273,7 @@ BEGIN
     RETURN jsonb_build_object(
         'checkedDeliveries', checked_count, 'writeRows', write_rows, 'rewriteBytes', rewrite_bytes,
         'writeTime', write_time, 'changedScopes', changed_scopes,
-        'accepted', accepted, 'retries', retries, 'withdrawals', withdrawals, 'aggregates', aggregates
+        'accepted', accepted, 'retries', retries, 'withdrawals', withdrawals, 'historical', historical, 'aggregates', aggregates
     );
 END;
 $preflight$;

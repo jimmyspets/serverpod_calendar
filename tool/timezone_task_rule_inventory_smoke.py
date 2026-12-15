@@ -4030,6 +4030,7 @@ def install_activation_sql(database, *, definition=None, include_baseline=True):
             "timezone_organizer_carry_forward_stage_v1.sql", "timezone_organizer_withdrawal_v1.sql",
             "timezone_organizer_refresh_inputs_v1.sql", "timezone_organizer_refresh_stage_v1.sql",
             "timezone_organizer_refresh_activation_v1.sql",
+            "timezone_organizer_history_v1.sql",
             "timezone_organizer_activation_preflight_v1.sql", "timezone_organizer_activation_write_v1.sql",
             "timezone_final_activation_v1.sql", "timezone_final_reopen_v1.sql",
             "timezone_committed_upgrade_identity_v1.sql", "timezone_final_activation_cleanup_v1.sql",
