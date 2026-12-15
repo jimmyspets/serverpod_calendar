@@ -79,4 +79,4 @@ rollback.
 The candidate's ordinary scheduling status read can still reject the old
 timezone-dependent checkpoint. Reading ordinary native event state
 continues to work. A candidate-compatible path for reading and replacing
-these retained publications requires further reconciliation.
+these retained publications is described in the [historical checkpoint handover proposal](timezone-organizer-historical-checkpoint-proposal.md).
