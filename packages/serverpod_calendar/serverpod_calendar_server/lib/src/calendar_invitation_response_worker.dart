@@ -161,102 +161,16 @@ final class _InvitationResponseWorker {
       return false;
     }
     try {
-      final recipient = CalendarInvitationRecipient(
-        scopeKey: row.scopeKey,
-        key: row.recipientKey,
-        calendarAddress: row.recipientAddress,
+      final withdrawal = await _authorizeExact(row, tx, phase);
+      if (withdrawal == null) return true;
+      await s._irStop(
+        row,
+        tx,
+        now,
+        CalendarInvitationResponseDeliveryState.withdrawn,
+        withdrawal,
       );
-      final entry = await s._invEntry(row.entryId, recipient, tx),
-          state = await s._irState(
-            recipient,
-            row.entryId,
-            tx,
-            targetKey: row.targetKey,
-          );
-      if (row.responseOriginalStart != null || entry.originalStart != null) {
-        await s._invAddGuard(entry, recipient, tx);
-      }
-      if (state == null) throw _failure(CalendarFailureCode.unavailable);
-      if (state.latestResponseId != row.id ||
-          state.revision != row.generation ||
-          entry.currentSourceId != row.sourceId ||
-          !s._irRequestKind(entry.kind)) {
-        await s._irStop(
-          row,
-          tx,
-          now,
-          CalendarInvitationResponseDeliveryState.withdrawn,
-          'sourceOrIntentChanged',
-        );
-        return false;
-      }
-      final work = _invBundleKind(entry.kind) || row.selectionEvidenceId != null
-          ? RecurrenceWorkBudget(maxWork: eventMaxCandidateWork)
-          : null;
-      final recurring = row.selectionEvidenceId == null
-          ? null
-          : await s._rrLoad(recipient, row.selectionEvidenceId!, tx, work!);
-      if (recurring != null &&
-          (recurring.head.currentEvidenceId != row.selectionEvidenceId ||
-              recurring.head.state != 'active' ||
-              !s._rrVectorCurrent(recurring))) {
-        await s._irStop(
-          row,
-          tx,
-          now,
-          CalendarInvitationResponseDeliveryState.withdrawn,
-          'selectionChanged',
-        );
-        return false;
-      }
-      final source = await s._irSource(row.sourceId, entry, tx, work: work);
-      await s._irRecord(row, state, source, entry, tx, work: work);
-      final basis = s._invStored(source, entry, sharedWorkBudget: work);
-      if (basis.method != IcalendarSchedulingMethod.request ||
-          _invHead(basis).status == IcalendarEventStatus.cancelled) {
-        throw _failure(CalendarFailureCode.accessDenied);
-      }
-      final authority = s._irAuthority(
-        CalendarInvitationResponseAuthority(
-          attendeeAddress: row.recipientAddress,
-          authorityRef: row.authorityRef,
-          organizer: CalendarSchedulingRoute(
-            row.organizerAddress,
-            row.routeRef,
-          ),
-        ),
-        recipient,
-        basis,
-      );
-      final context = s._irContext(
-        operation: CalendarInvitationResponseOperation.dispatch,
-        recipient: recipient,
-        invitation: await s._invView(entry, tx, sharedWorkBudget: work),
-        current: s._irView(
-          entry,
-          state,
-          responseOriginal: row.responseOriginalStart,
-        ),
-        source: source,
-        responseOriginal: row.responseOriginalStart,
-        recurring: recurring?.proof,
-        recurringOpened: recurring == null
-            ? null
-            : await s._invView(
-                recurring.entries[row.receipt.invitationId]!,
-                tx,
-                sharedWorkBudget: work,
-              ),
-        sourceRevision: row.sourceRevision,
-        sourceMessage: basis,
-        request: row.request,
-        receipt: row.receipt,
-        outgoing: s._irParse(utf8.encode(row.payload)),
-        digest: row.payloadDigest,
-        authority: authority,
-      );
-      await s._irAuthorize(context, tx, phase, work: work);
-      return true;
+      return false;
     } on CalendarException catch (e) {
       if (e.code != CalendarFailureCode.unavailable) {
         await s._irStop(
@@ -298,6 +212,97 @@ final class _InvitationResponseWorker {
       }
       return false;
     }
+  }
+
+  /// Check retained source, personal response and routing without changing
+  /// delivery status or opening an attempt.
+  Future<String?> _authorizeExact(
+    CalendarInvitationResponseRecord row,
+    Transaction tx,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    final recipient = CalendarInvitationRecipient(
+      scopeKey: row.scopeKey,
+      key: row.recipientKey,
+      calendarAddress: row.recipientAddress,
+    );
+    final entry = await s._invEntry(row.entryId, recipient, tx),
+        state = await s._irState(
+          recipient,
+          row.entryId,
+          tx,
+          targetKey: row.targetKey,
+        );
+    if (row.responseOriginalStart != null || entry.originalStart != null) {
+      await s._invAddGuard(entry, recipient, tx);
+    }
+    if (state == null) throw _failure(CalendarFailureCode.unavailable);
+    if (state.latestResponseId != row.id ||
+        state.revision != row.generation ||
+        entry.currentSourceId != row.sourceId ||
+        !s._irRequestKind(entry.kind)) {
+      return 'sourceOrIntentChanged';
+    }
+    final work = _invBundleKind(entry.kind) || row.selectionEvidenceId != null
+        ? RecurrenceWorkBudget(maxWork: eventMaxCandidateWork)
+        : null;
+    final recurring = row.selectionEvidenceId == null
+        ? null
+        : await s._rrLoad(recipient, row.selectionEvidenceId!, tx, work!);
+    if (recurring != null &&
+        (recurring.head.currentEvidenceId != row.selectionEvidenceId ||
+            recurring.head.state != 'active' ||
+            !s._rrVectorCurrent(recurring))) {
+      return 'selectionChanged';
+    }
+    final source = await s._irSource(row.sourceId, entry, tx, work: work);
+    await s._irRecord(row, state, source, entry, tx, work: work);
+    final basis = s._invStored(source, entry, sharedWorkBudget: work);
+    if (basis.method != IcalendarSchedulingMethod.request ||
+        _invHead(basis).status == IcalendarEventStatus.cancelled) {
+      throw _failure(CalendarFailureCode.accessDenied);
+    }
+    final authority = s._irAuthority(
+      CalendarInvitationResponseAuthority(
+        attendeeAddress: row.recipientAddress,
+        authorityRef: row.authorityRef,
+        organizer: CalendarSchedulingRoute(
+          row.organizerAddress,
+          row.routeRef,
+        ),
+      ),
+      recipient,
+      basis,
+    );
+    final context = s._irContext(
+      operation: CalendarInvitationResponseOperation.dispatch,
+      recipient: recipient,
+      invitation: await s._invView(entry, tx, sharedWorkBudget: work),
+      current: s._irView(
+        entry,
+        state,
+        responseOriginal: row.responseOriginalStart,
+      ),
+      source: source,
+      responseOriginal: row.responseOriginalStart,
+      recurring: recurring?.proof,
+      recurringOpened: recurring == null
+          ? null
+          : await s._invView(
+              recurring.entries[row.receipt.invitationId]!,
+              tx,
+              sharedWorkBudget: work,
+            ),
+      sourceRevision: row.sourceRevision,
+      sourceMessage: basis,
+      request: row.request,
+      receipt: row.receipt,
+      outgoing: s._irParse(utf8.encode(row.payload)),
+      digest: row.payloadDigest,
+      authority: authority,
+    );
+    await s._irAuthorize(context, tx, phase, work: work);
+    return null;
   }
 
   Future<CalendarInvitationResponseRecord?> _claim(UuidValue id) async {

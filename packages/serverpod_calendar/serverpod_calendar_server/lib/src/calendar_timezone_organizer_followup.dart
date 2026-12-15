@@ -86,14 +86,22 @@ extension _TimezoneOrganizerFollowup on CalendarService {
     }
 
     final projection = _schedulingValue(
-      () => _organizerFollowupProjection(
-        submission,
+      () => _timezoneDeliveryProjection(
+        [
+          submission.publicationId.toString(),
+          submission.deliveryKey.toString(),
+          submission.scopeKey,
+          submission.organizerAddress,
+          submission.recipient.address,
+          submission.recipient.routeRef,
+          _schedulingDigest(submission.payload),
+        ],
         (facts['zones'] as List).cast<String>(),
         (captured['wires'] as List).cast<String>(),
       ),
     );
     await _session.db.unsafeQuery(
-      'SELECT public.serverpod_calendar_record_timezone_organizer_followup('
+      'SELECT public.serverpod_calendar_record_timezone_followup_proof('
       '$keys, @side, @reviewed, @projection, @authority)',
       parameters: QueryParameters.named({
         ...parameters,
@@ -107,8 +115,8 @@ extension _TimezoneOrganizerFollowup on CalendarService {
   }
 }
 
-String _organizerFollowupProjection(
-  CalendarSchedulingSubmission submission,
+String _timezoneDeliveryProjection(
+  List<String> identity,
   List<String> nativeZones,
   List<String> wires,
 ) {
@@ -160,16 +168,5 @@ String _organizerFollowupProjection(
     }
     profile.add([zone, segments]);
   }
-  return _schedulingDigest(
-    jsonEncode([
-      submission.publicationId.toString(),
-      submission.deliveryKey.toString(),
-      submission.scopeKey,
-      submission.organizerAddress,
-      submission.recipient.address,
-      submission.recipient.routeRef,
-      _schedulingDigest(submission.payload),
-      profile,
-    ]),
-  );
+  return _schedulingDigest(jsonEncode([...identity, profile]));
 }
