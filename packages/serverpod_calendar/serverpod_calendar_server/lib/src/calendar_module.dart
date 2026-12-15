@@ -699,6 +699,7 @@ abstract final class CalendarModule {
     required int scopeId,
     required UuidValue deliveryId,
     required bool candidate,
+    bool finiteSuffix = false,
     required String reviewedDigest,
     required String hostAuthorityDigest,
   }) {
@@ -713,6 +714,7 @@ abstract final class CalendarModule {
       scopeId: scopeId,
       deliveryId: deliveryId,
       candidate: candidate,
+      finiteSuffix: finiteSuffix,
       reviewedDigest: reviewedDigest,
       hostAuthorityDigest: hostAuthorityDigest,
     );

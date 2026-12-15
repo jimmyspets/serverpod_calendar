@@ -4082,6 +4082,85 @@ def verify(database):
     """, expected_error="requires the current never-attempted delivery observation")
 
 
+    suffix = "69000000-0000-4000-8000-000000000001"
+    suffix_table = "public.calendar_inv_suffix_response"
+    suffix_setup = f"""
+        UPDATE public.serverpod_calendar_invitation SET recurring = true, kind = 'requestBundle' WHERE id = '{invitation}';
+        INSERT INTO {suffix_table} (id, "scopeKey", "recipientKey", "entryId", "sourceId",
+            "commandId", "criteriaDigest", request, receipt, "recipientAddress", "organizerAddress", "authorityRef", "routeRef",
+            payload, "payloadDigest", "byteCount", "expiresAt", "nextAttemptAt")
+        SELECT '{suffix}', "scopeKey", "recipientKey", "entryId", "sourceId", '{suffix}', "criteriaDigest", '{{}}',
+            jsonb_build_object('targets', (
+                SELECT jsonb_agg(jsonb_build_object('originalStart',
+                    jsonb_build_object('kind', 'date', 'start', jsonb_build_object('year', 2030, 'month', 1, 'day', day)),
+                    'revision', 1, 'choice', 'accepted', 'stamp', '2026-01-02T00:00:00Z') ORDER BY day)
+                FROM generate_series(3, 4) AS days(day)
+            )), "recipientAddress", "organizerAddress", "authorityRef", "routeRef", payload, "payloadDigest", "byteCount",
+            "expiresAt", "nextAttemptAt" FROM {response_table} WHERE id = '{reply}';
+        INSERT INTO {response_state}
+            (id, "scopeKey", "recipientKey", "entryId", "targetKey", "responseOriginalStart", "recipientAddress", revision,
+             "latestResponseId", "lastStamp", choice, "sourceId", "sourceRevision", "sourceDigest", "sourceSequence",
+             "sourceStamp", outcome, "createdAt", "updatedAt")
+        SELECT ('69000000-0000-4000-8000-00000000000' || day)::uuid, state."scopeKey", state."recipientKey", state."entryId",
+            'synthetic-suffix-' || day,
+            jsonb_build_object('kind', 'date', 'start', jsonb_build_object('year', 2030, 'month', 1, 'day', day)),
+            state."recipientAddress", 1, '{suffix}', state."lastStamp", state.choice, state."sourceId", state."sourceRevision",
+            state."sourceDigest", state."sourceSequence", state."sourceStamp", 'queued', state."createdAt", state."updatedAt"
+        FROM {response_state} AS state CROSS JOIN generate_series(3, 4) AS days(day) WHERE state.id = '{personal}';
+        {capture_delivery("attendeeSuffixResponse")}
+        INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
+        VALUES ('{upgrade}', 20, 'attendeeSuffixResponse', true);
+    """
+    suffix_selection = recurring_setup + f"""
+        UPDATE public.serverpod_calendar_invitation SET kind = 'request' WHERE id = '{invitation}';
+        UPDATE {suffix_table} SET "evidenceId" = '{selection}' WHERE id = '{suffix}';
+        UPDATE {response_state} SET "sourceDigest" = repeat('d', 64) WHERE "latestResponseId" = '{suffix}';
+    """
+    suffix_read = f"""
+        SELECT public.serverpod_calendar_read_timezone_attendee_response('{upgrade}', 1, 10, '{suffix}', true);
+    """
+    suffix_approval = {"attendeeSuffixResponse": {suffix: {
+        "currentAuthorityDigest": "c" * 64, "candidateAuthorityDigest": "d" * 64,
+    }}}
+    suffix_check = f"""
+        SELECT public.serverpod_calendar_check_timezone_followups(
+            '{upgrade}', 1, $authorities${json.dumps(suffix_approval)}$authorities$, ARRAY['attendeeSuffixResponse']);
+    """
+    for fixture in (response_setup + suffix_setup, response_setup + suffix_setup + suffix_selection):
+        suffix_capture = json.loads(sql(database, f"BEGIN; {fixture} {suffix_read} ROLLBACK;").splitlines()[-2])
+        assert suffix_capture["facts"]["family"] == "attendeeSuffixResponse"
+        current_suffix = followup_proof("attendeeSuffixResponse", suffix, suffix_capture, "current", "a", "c")
+        candidate_suffix = followup_proof("attendeeSuffixResponse", suffix, suffix_capture, "candidate", "a", "d")
+        staged_suffix = current_suffix + candidate_suffix
+        observed_suffix = sql(database, f"""
+            BEGIN; {fixture} {staged_suffix} {suffix_check}
+            SELECT state, "attemptCount", "leaseFence" FROM {suffix_table} WHERE id = '{suffix}';
+            SELECT count(*) FROM {response_state} WHERE "latestResponseId" = '{suffix}' AND revision = 1;
+            ROLLBACK;
+        """).splitlines()
+        assert observed_suffix[-3:-1] == ["queued|0|0", "2"]
+        sql(database, f"""
+            BEGIN; {fixture} {staged_suffix}
+            UPDATE {response_state} SET revision = 2 WHERE "targetKey" = 'synthetic-suffix-4';
+            {suffix_check} ROLLBACK;
+        """, expected_error="requires every exact current target revision")
+        sql(database, f"""
+            BEGIN; {fixture} {staged_suffix}
+            UPDATE {suffix_table} SET "routeRef" = 'changed-route' WHERE id = '{suffix}';
+            {suffix_check} ROLLBACK;
+        """, expected_error="require equivalent artifact projections and current coordinated authority")
+    sql(database, f"""
+        BEGIN; {response_setup} {suffix_setup} {suffix_selection}
+        DELETE FROM public.calendar_inv_response_selection_pin WHERE "evidenceId" = '{selection}';
+        {suffix_read} ROLLBACK;
+    """, expected_error="lost its membership source pin")
+    sql(database, f"""
+        BEGIN; {response_setup} {suffix_setup}
+        UPDATE {suffix_table} SET "leaseFence" = 1 WHERE id = '{suffix}';
+        {suffix_read} ROLLBACK;
+    """, expected_error="requires the current never-attempted delivery observation")
+
+
     lose_session(database, valid_pair + stage_carry(), committed=False, function_name=stage_recorder)
     assert sql(database, f"SELECT count(*) FROM {stage_table};") == "0"
     cleaned = sql(database, f"""

@@ -28,3 +28,19 @@ target and source bindings, a stale member or pin, changed zone,
 recipient or route, active or historical lease, incomplete inventory,
 and synthetic candidate transport. Changed packets and interrupted
 handoffs require their own dispositions.
+
+## Implementation
+
+Use the [attendee capture procedure](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_attendee_response_inputs_v1.sql)
+with the finite-suffix flag. It binds the exact receipt order, every
+current target revision, the active selection and all retained pins.
+It also verifies the unchanged queue state and empty attempt history.
+
+Call `CalendarModule.checkTimezoneAttendeeResponse` with
+`finiteSuffix: true` on both compiled builds. The existing suffix
+worker reprojects the complete packet and checks current coordinated
+authority for each target without changing response state or claiming
+delivery. Repeat the current check under the owner lock. Pass
+`attendeeSuffixResponses` keyed by delivery ID, with each entry
+containing `currentAuthorityDigest` and `candidateAuthorityDigest`.
+A successful keep leaves every original response and attempt untouched.
