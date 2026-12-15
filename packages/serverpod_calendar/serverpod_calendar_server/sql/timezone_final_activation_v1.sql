@@ -42,7 +42,7 @@ BEGIN
         OR jsonb_typeof(candidate_build) IS DISTINCT FROM 'object' OR octet_length(candidate_build::text) > 1024
         OR ((old_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
         OR ((candidate_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
-        OR approval_inputs - ARRAY['booking', 'bookingGroups', 'organizer', 'organizerRefresh', 'organizerFollowups', 'attendeeResponses', 'attendeeSuffixResponses', 'terminalOrganizerHistory', 'commands', 'dataFree', 'retries', 'acceptances', 'alarms'] <> '{}'::jsonb
+        OR approval_inputs - ARRAY['booking', 'bookingGroups', 'organizer', 'organizerRefresh', 'organizerFollowups', 'attendeeResponses', 'attendeeSuffixResponses', 'attendeeFollowups', 'terminalOrganizerHistory', 'commands', 'dataFree', 'retries', 'acceptances', 'alarms'] <> '{}'::jsonb
     THEN
         RAISE EXCEPTION 'Invalid timezone activation inputs';
     END IF;
@@ -72,24 +72,12 @@ BEGIN
         current_release, current_digest, current_profile, candidate_release, candidate_digest, candidate_profile
     );
 
-    -- Families without a checked action can participate only when their
-    -- complete inventory establishes that there is no unresolved work.
+    -- Every unresolved delivery must have a family-specific disposition.
     IF EXISTS (
-        SELECT FROM public.serverpod_calendar_timezone_scope_preparation AS prep
-        CROSS JOIN (VALUES
-            ('attendeeRefresh'), ('attendeeCounter')
-        ) AS family(name)
-        LEFT JOIN public.serverpod_calendar_timezone_delivery_checkpoint AS checkpoint
-            ON checkpoint.upgrade_id = prep.upgrade_id AND checkpoint.scope_id = prep.scope_id
-                AND checkpoint.family = family.name
-        WHERE prep.upgrade_id = requested_upgrade AND (
-            checkpoint.inventory_complete IS NOT TRUE OR checkpoint.review_required IS DISTINCT FROM 0
-        )
-    ) OR EXISTS (
         SELECT FROM public.serverpod_calendar_timezone_delivery_work AS work
         WHERE work.upgrade_id = requested_upgrade
             AND work.family NOT IN ('organizerScheduling', 'organizerRefresh', 'organizerAdd', 'organizerCounterDecline', 'attendeeResponse', 'attendeeSuffixResponse',
-            'freeBusy', 'alarmPlan', 'alarmFiring')
+            'attendeeRefresh', 'attendeeCounter', 'freeBusy', 'alarmPlan', 'alarmFiring')
     ) THEN
         RAISE EXCEPTION 'Timezone activation has incomplete or unsupported delivery reconciliation';
     END IF;
@@ -129,6 +117,11 @@ BEGIN
             'attendeeSuffixResponse', coalesce(approval_inputs->'attendeeSuffixResponses', '{}'::jsonb)
         ),
         ARRAY['attendeeResponse', 'attendeeSuffixResponse']
+    );
+    PERFORM public.serverpod_calendar_check_timezone_followups(
+        requested_upgrade, admitted_generation,
+        coalesce(approval_inputs->'attendeeFollowups', '{}'::jsonb),
+        ARRAY['attendeeRefresh', 'attendeeCounter']
     );
     freebusy := public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
         requested_upgrade, admitted_generation, expected_preparation_revision, old_build, candidate_build,

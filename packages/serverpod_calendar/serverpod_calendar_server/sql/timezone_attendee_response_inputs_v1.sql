@@ -206,4 +206,112 @@ $read$;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_attendee_response(uuid, bigint, bigint, uuid, boolean)
 FROM PUBLIC;
 
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_attendee_followup(
+    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
+    requested_delivery uuid, requested_family text
+) RETURNS jsonb
+LANGUAGE plpgsql SET search_path = pg_catalog
+AS $read$
+DECLARE
+    inventory jsonb;
+    captured_digest text;
+    delivery jsonb;
+    source record;
+    zones jsonb;
+    binding jsonb;
+    now_utc timestamp without time zone := clock_timestamp() AT TIME ZONE 'UTC';
+BEGIN
+    IF (requested_family IN ('attendeeRefresh', 'attendeeCounter')) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Invalid attendee follow-up family';
+    END IF;
+    inventory := public.serverpod_calendar_read_timezone_delivery_inventory(
+        requested_upgrade, admitted_generation, requested_scope, requested_family, NULL, 1, requested_delivery
+    );
+    SELECT encode(work.input_digest, 'hex') INTO captured_digest
+    FROM public.serverpod_calendar_timezone_delivery_work AS work
+    JOIN public.serverpod_calendar_timezone_delivery_checkpoint AS checkpoint USING (upgrade_id, scope_id, family)
+    WHERE work.upgrade_id = requested_upgrade AND work.scope_id = requested_scope
+        AND work.family = requested_family AND work.delivery_id = requested_delivery
+        AND work.classification = 'pendingRequiresProof' AND checkpoint.inventory_complete;
+    IF captured_digest IS NULL OR inventory #>> '{items,0,inputDigest}' IS DISTINCT FROM captured_digest THEN
+        RAISE EXCEPTION 'Attendee follow-up requires the current never-attempted delivery observation';
+    END IF;
+
+    IF requested_family = 'attendeeRefresh' THEN
+        SELECT to_jsonb(row) INTO delivery
+        FROM public.serverpod_calendar_attendee_refresh AS row
+        WHERE row.id = requested_delivery AND NOT EXISTS (
+            SELECT FROM public.serverpod_calendar_attendee_refresh_attempt AS attempt
+            WHERE attempt."deliveryId" = row.id
+        );
+    ELSE
+        SELECT to_jsonb(row) INTO delivery
+        FROM public.serverpod_calendar_attendee_counter AS row
+        WHERE row.id = requested_delivery AND row."declinedAt" IS NULL AND NOT EXISTS (
+            SELECT FROM public.serverpod_calendar_attendee_counter_attempt AS attempt
+            WHERE attempt."deliveryId" = row.id
+        ) AND NOT EXISTS (
+            SELECT FROM public.serverpod_calendar_attendee_counter_decline AS decline
+            WHERE decline."proposalId" = row.id
+        );
+    END IF;
+    IF delivery IS NULL
+        OR delivery->>'state' IS DISTINCT FROM 'queued'
+        OR delivery->'attemptCount' IS DISTINCT FROM '0'::jsonb
+        OR delivery->>'leaseToken' IS NOT NULL OR delivery->>'leaseUntil' IS NOT NULL
+        OR delivery->>'terminalAt' IS NOT NULL OR delivery->>'resultCode' IS NOT NULL
+        OR ((delivery->>'expiresAt')::timestamp > now_utc
+            AND (delivery->>'nextAttemptAt')::timestamp < (delivery->>'expiresAt')::timestamp
+            AND octet_length(delivery->>'payload') BETWEEN 1 AND 32768
+            AND delivery->>'payloadDigest' = encode(sha256(convert_to(delivery->>'payload', 'UTF8')), 'hex')) IS NOT TRUE
+    THEN
+        RAISE EXCEPTION 'Attendee follow-up requires an exact pending packet and empty attempt history';
+    END IF;
+    SELECT invitation.id AS entry_id, accepted.id AS source_id, accepted."normalizedSource" AS wire,
+        invitation."originalStart"::jsonb AS original, to_jsonb(invitation) AS invitation, to_jsonb(accepted) AS accepted
+    INTO source
+    FROM public.serverpod_calendar_invitation AS invitation
+    JOIN public.serverpod_calendar_invitation_source AS accepted
+        ON accepted.id = invitation."currentSourceId" AND accepted."entryId" = invitation.id
+    WHERE invitation.id = (delivery->>'entryId')::uuid
+        AND invitation."scopeKey" = delivery->>'scopeKey'
+        AND invitation."recipientKey" = delivery->>'recipientKey'
+        AND invitation.organizer = delivery->>'organizerAddress'
+        AND invitation.kind = 'request'
+        AND (delivery->>'sourceRevision')::bigint BETWEEN 1 AND invitation.revision
+        AND accepted.id = (delivery->>'sourceId')::uuid
+        AND accepted.digest = delivery->>'sourceDigest'
+        AND accepted.sequence IS NOT DISTINCT FROM (delivery->>'sourceSequence')::bigint
+        AND accepted.stamp = (delivery->>'sourceStamp')::timestamp
+        AND accepted."byteCount" = octet_length(accepted."normalizedSource")
+        AND accepted."byteCount" BETWEEN 1 AND 262144;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Attendee follow-up requires its exact current pinned invitation source';
+    END IF;
+
+    SELECT coalesce(jsonb_agg(value ORDER BY value), '[]'::jsonb) INTO zones
+    FROM (
+        SELECT DISTINCT value FROM jsonb_path_query(
+            jsonb_build_array(source.original, delivery->'timing'), '$.**.zoneId'
+        ) AS z(value)
+        WHERE jsonb_typeof(value) = 'string'
+    ) AS zone(value);
+    binding := (inventory - ARRAY['items', 'afterDelivery', 'nextAfter']) || jsonb_build_object(
+        'deliveryId', requested_delivery, 'inventoryDigest', captured_digest,
+        'wireDigest', delivery->>'payloadDigest', 'entryId', source.entry_id,
+        'sourceId', source.source_id, 'zones', zones,
+        'sourceDigest', encode(sha256(convert_to(jsonb_build_array(
+            delivery, source.invitation, source.accepted
+        )::text, 'UTF8')), 'hex')
+    );
+    RETURN jsonb_build_object(
+        'facts', binding, 'inputDigest', encode(sha256(convert_to(binding::text, 'UTF8')), 'hex'),
+        'payload', delivery->>'payload', 'wires', jsonb_build_array(source.wire, delivery->>'payload')
+    );
+END;
+$read$;
+REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_attendee_followup(uuid, bigint, bigint, uuid, text)
+FROM PUBLIC;
+
+
 COMMIT;

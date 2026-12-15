@@ -173,49 +173,17 @@ final class _AttendeeCounterWorker {
       return null;
     }
     try {
-      final recipient = CalendarInvitationRecipient(
-        scopeKey: row.scopeKey,
-        key: row.recipientKey,
-        calendarAddress: row.attendeeAddress,
-      );
-      final entry = await service._invEntry(row.entryId, recipient, tx);
-      service._acProfile(entry);
-      if (entry.currentSourceId != row.sourceId ||
-          entry.kind != CalendarInvitationSourceKind.request ||
-          !await service._arCurrentEligible(entry, recipient, tx)) {
-        await _closeAttempt(row, now, tx, 'withdrawn');
-        await _save(
-          row,
-          now,
-          tx,
-          terminal: CalendarInvitationResponseDeliveryState.withdrawn,
-          result: 'sourceChanged',
-        );
-        return null;
-      }
-      final source = await service._irSource(row.sourceId, entry, tx);
-      final outgoing = service._acStoredOutgoing(row, source, entry, recipient);
-      final authority = service._acStoredAuthority(row);
-      final context = await service._acContext(
-        CalendarAttendeeCounterOperation.dispatch,
-        entry,
-        recipient,
+      final submission = await _authorizeExact(row, tx, phase);
+      if (submission != null) return submission;
+      await _closeAttempt(row, now, tx, 'withdrawn');
+      await _save(
+        row,
+        now,
         tx,
-        source: source,
-        revision: row.sourceRevision,
-        outgoing: outgoing,
-        authority: authority,
-        payloadDigest: row.payloadDigest,
-        proposalId: row.id,
+        terminal: CalendarInvitationResponseDeliveryState.withdrawn,
+        result: 'sourceChanged',
       );
-      await service._acAuthorize(context, tx, phase);
-      return CalendarInvitationResponseSubmission(
-        deliveryKey: row.id!,
-        scopeKey: row.scopeKey,
-        attendeeAddress: row.attendeeAddress,
-        organizer: authority.organizer,
-        payload: row.payload,
-      );
+      return null;
     } on CalendarException catch (error) {
       final retryable = error.code == CalendarFailureCode.unavailable;
       await _closeAttempt(
@@ -235,6 +203,59 @@ final class _AttendeeCounterWorker {
       );
       return null;
     }
+  }
+
+  Future<CalendarInvitationResponseSubmission?> _authorizeExact(
+    CalendarAttendeeCounterRecord row,
+    Transaction tx,
+    CalendarAuthorizationPhase phase, {
+    bool verifyPrivateSource = false,
+  }) async {
+    final recipient = CalendarInvitationRecipient(
+      scopeKey: row.scopeKey,
+      key: row.recipientKey,
+      calendarAddress: row.attendeeAddress,
+    );
+    final entry = await service._invEntry(row.entryId, recipient, tx);
+    service._acProfile(entry);
+    if (entry.currentSourceId != row.sourceId ||
+        entry.kind != CalendarInvitationSourceKind.request ||
+        !await service._arCurrentEligible(entry, recipient, tx)) {
+      return null;
+    }
+    final source = await service._irSource(row.sourceId, entry, tx);
+    if (verifyPrivateSource) {
+      await service._irSourceRead(
+        null,
+        recipient,
+        entry,
+        source,
+        tx,
+        phase: phase,
+      );
+    }
+    final outgoing = service._acStoredOutgoing(row, source, entry, recipient);
+    final authority = service._acStoredAuthority(row);
+    final context = await service._acContext(
+      CalendarAttendeeCounterOperation.dispatch,
+      entry,
+      recipient,
+      tx,
+      source: source,
+      revision: row.sourceRevision,
+      outgoing: outgoing,
+      authority: authority,
+      payloadDigest: row.payloadDigest,
+      proposalId: row.id,
+    );
+    await service._acAuthorize(context, tx, phase);
+    return CalendarInvitationResponseSubmission(
+      deliveryKey: row.id!,
+      scopeKey: row.scopeKey,
+      attendeeAddress: row.attendeeAddress,
+      organizer: authority.organizer,
+      payload: row.payload,
+    );
   }
 
   Future<CalendarAttendeeCounterAttemptRecord> _attempt(

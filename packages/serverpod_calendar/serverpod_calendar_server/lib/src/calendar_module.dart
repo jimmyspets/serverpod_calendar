@@ -707,14 +707,46 @@ abstract final class CalendarModule {
     if (runtime?.invitations?.responses == null) {
       throw _failure(CalendarFailureCode.unavailable);
     }
-    return CalendarService._(session, runtime!)._timezoneAttendeeResponse(
+    return CalendarService._(session, runtime!)._timezoneAttendeeProof(
       transaction,
       upgradeId: upgradeId,
       admittedGeneration: admittedGeneration,
       scopeId: scopeId,
       deliveryId: deliveryId,
       candidate: candidate,
-      finiteSuffix: finiteSuffix,
+      family: finiteSuffix ? 'attendeeSuffixResponse' : 'attendeeResponse',
+      reviewedDigest: reviewedDigest,
+      hostAuthorityDigest: hostAuthorityDigest,
+    );
+  }
+
+  /// Check the exact queued attendee REFRESH or COUNTER under its compiled
+  /// timezone build. The current build must repeat this in the owner's
+  /// activation transaction.
+  static Future<void> checkTimezoneAttendeeFollowup(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int admittedGeneration,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required bool refresh,
+    required bool candidate,
+    required String reviewedDigest,
+    required String hostAuthorityDigest,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.invitations == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(session, runtime!)._timezoneAttendeeProof(
+      transaction,
+      upgradeId: upgradeId,
+      admittedGeneration: admittedGeneration,
+      scopeId: scopeId,
+      deliveryId: deliveryId,
+      candidate: candidate,
+      family: refresh ? 'attendeeRefresh' : 'attendeeCounter',
       reviewedDigest: reviewedDigest,
       hostAuthorityDigest: hostAuthorityDigest,
     );

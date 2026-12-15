@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS public.serverpod_calendar_timezone_followup_proof (
     upgrade_id uuid NOT NULL,
     scope_id bigint NOT NULL,
     delivery_id uuid NOT NULL,
-    family text NOT NULL CHECK (family IN ('organizerAdd', 'organizerCounterDecline', 'attendeeResponse', 'attendeeSuffixResponse')),
+    family text NOT NULL,
     side text NOT NULL CHECK (side IN ('current', 'candidate')),
     input_digest text NOT NULL CHECK (input_digest ~ '^[0-9a-f]{64}$'),
     projection_digest text NOT NULL CHECK (projection_digest ~ '^[0-9a-f]{64}$'),
@@ -14,6 +14,13 @@ CREATE TABLE IF NOT EXISTS public.serverpod_calendar_timezone_followup_proof (
     FOREIGN KEY (upgrade_id, scope_id, family, delivery_id)
         REFERENCES public.serverpod_calendar_timezone_delivery_work (upgrade_id, scope_id, family, delivery_id)
 );
+ALTER TABLE public.serverpod_calendar_timezone_followup_proof
+    ADD COLUMN IF NOT EXISTS current_check_transaction xid8,
+    DROP CONSTRAINT IF EXISTS serverpod_calendar_timezone_followup_proof_family_check;
+ALTER TABLE public.serverpod_calendar_timezone_followup_proof
+    ADD CONSTRAINT serverpod_calendar_timezone_followup_proof_family_check CHECK (
+        family IN ('organizerAdd', 'organizerCounterDecline', 'attendeeResponse', 'attendeeSuffixResponse', 'attendeeRefresh', 'attendeeCounter')
+    );
 REVOKE ALL ON TABLE public.serverpod_calendar_timezone_followup_proof FROM PUBLIC;
 
 -- The caller is the trusted host maintenance transaction using the read-only
@@ -34,7 +41,11 @@ BEGIN
         RAISE EXCEPTION 'Invalid organizer follow-up worker proof';
     END IF;
     PERFORM id FROM public.serverpod_calendar_timezone_activation WHERE id = 1 FOR UPDATE;
-    IF requested_family IN ('attendeeResponse', 'attendeeSuffixResponse') THEN
+    IF requested_family IN ('attendeeRefresh', 'attendeeCounter') THEN
+        captured := public.serverpod_calendar_read_timezone_attendee_followup(
+            requested_upgrade, admitted_generation, requested_scope, requested_delivery, requested_family
+        );
+    ELSIF requested_family IN ('attendeeResponse', 'attendeeSuffixResponse') THEN
         captured := public.serverpod_calendar_read_timezone_attendee_response(
             requested_upgrade, admitted_generation, requested_scope, requested_delivery,
             requested_family = 'attendeeSuffixResponse'
@@ -49,11 +60,21 @@ BEGIN
     END IF;
 
     INSERT INTO public.serverpod_calendar_timezone_followup_proof (
-        upgrade_id, scope_id, family, delivery_id, side, input_digest, projection_digest, authority_digest
+        upgrade_id, scope_id, family, delivery_id, side, input_digest, projection_digest, authority_digest,
+        current_check_transaction
     ) VALUES (
         requested_upgrade, requested_scope, requested_family, requested_delivery, checked_side,
-        reviewed_digest, verified_projection, host_authority
-    ) ON CONFLICT DO NOTHING;
+        reviewed_digest, verified_projection, host_authority,
+        CASE WHEN checked_side = 'current' AND requested_family IN ('attendeeRefresh', 'attendeeCounter')
+            THEN pg_current_xact_id() END
+    ) ON CONFLICT (upgrade_id, scope_id, family, delivery_id, side) DO UPDATE
+    SET current_check_transaction = excluded.current_check_transaction
+    WHERE excluded.current_check_transaction IS NOT NULL
+        AND serverpod_calendar_timezone_followup_proof.current_check_transaction
+            IS DISTINCT FROM excluded.current_check_transaction
+        AND serverpod_calendar_timezone_followup_proof.input_digest = excluded.input_digest
+        AND serverpod_calendar_timezone_followup_proof.projection_digest = excluded.projection_digest
+        AND serverpod_calendar_timezone_followup_proof.authority_digest = excluded.authority_digest;
     GET DIAGNOSTICS inserted = ROW_COUNT;
     IF inserted = 0 AND NOT EXISTS (
         SELECT FROM public.serverpod_calendar_timezone_followup_proof AS proof
@@ -84,7 +105,7 @@ DECLARE
 BEGIN
     IF jsonb_typeof(reviewed_authorities) IS DISTINCT FROM 'object'
         OR reviewed_authorities - requested_families <> '{}'::jsonb
-        OR (requested_families <@ ARRAY['organizerAdd', 'organizerCounterDecline', 'attendeeResponse', 'attendeeSuffixResponse']) IS NOT TRUE
+        OR (requested_families <@ ARRAY['organizerAdd', 'organizerCounterDecline', 'attendeeResponse', 'attendeeSuffixResponse', 'attendeeRefresh', 'attendeeCounter']) IS NOT TRUE
         OR octet_length(reviewed_authorities::text) > 8388608 THEN
         RAISE EXCEPTION 'Invalid organizer follow-up activation authority';
     END IF;
@@ -131,7 +152,11 @@ BEGIN
                     AND (authority->>'candidateAuthorityDigest') ~ '^[0-9a-f]{64}$') IS NOT TRUE THEN
                 RAISE EXCEPTION 'Scheduling follow-ups require a disposition for each unattempted delivery';
             END IF;
-            IF family_name IN ('attendeeResponse', 'attendeeSuffixResponse') THEN
+            IF family_name IN ('attendeeRefresh', 'attendeeCounter') THEN
+                captured := public.serverpod_calendar_read_timezone_attendee_followup(
+                    requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id, family_name
+                );
+            ELSIF family_name IN ('attendeeResponse', 'attendeeSuffixResponse') THEN
                 captured := public.serverpod_calendar_read_timezone_attendee_response(
                     requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id,
                     family_name = 'attendeeSuffixResponse'
@@ -150,6 +175,8 @@ BEGIN
                     AND previous.family = family_name AND previous.delivery_id = checked.delivery_id
                     AND previous.input_digest = captured_digest
                     AND previous.side = 'current' AND previous.authority_digest = authority->>'currentAuthorityDigest'
+                    AND (family_name NOT IN ('attendeeRefresh', 'attendeeCounter')
+                        OR previous.current_check_transaction = pg_current_xact_id())
                     AND proposed.side = 'candidate' AND proposed.authority_digest = authority->>'candidateAuthorityDigest'
             ) THEN
                 RAISE EXCEPTION 'Scheduling follow-ups require equivalent artifact projections and current coordinated authority';
