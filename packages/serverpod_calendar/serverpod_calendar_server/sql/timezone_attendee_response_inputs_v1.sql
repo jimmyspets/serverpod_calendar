@@ -78,6 +78,7 @@ BEGIN
         JOIN public.serverpod_calendar_invitation_response_state AS personal
             ON personal.id = reply."stateId" AND personal."entryId" = reply."entryId"
             AND personal."latestResponseId" = reply.id AND personal.revision = reply.generation
+            AND personal.outcome = 'queued'
             AND personal."scopeKey" = reply."scopeKey" AND personal."recipientKey" = reply."recipientKey"
             AND personal."recipientAddress" = reply."recipientAddress" AND personal."targetKey" = reply."targetKey"
             AND personal."sourceId" = reply."sourceId" AND personal."sourceDigest" = reply."sourceDigest"
@@ -192,6 +193,9 @@ BEGIN
     binding := (inventory - ARRAY['items', 'afterDelivery', 'nextAfter']) || jsonb_build_object(
         'deliveryId', requested_delivery, 'inventoryDigest', captured_digest, 'wireDigest', source.payload_digest,
         'entryId', source.entry_id, 'sourceId', source.source_id, 'zones', zones,
+        'responseStateIds', CASE WHEN finite_suffix THEN (
+            SELECT jsonb_agg(state->'id') FROM jsonb_array_elements(personal_facts) AS state
+        ) ELSE jsonb_build_array(personal_facts->'id') END,
         'sourceDigest', encode(sha256(convert_to(jsonb_build_array(
             source.response, personal_facts, source.invitation, source.accepted,
             selection.evidence, selection.head, pin_digests

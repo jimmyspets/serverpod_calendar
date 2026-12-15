@@ -670,6 +670,7 @@ abstract final class CalendarModule {
     required bool candidate,
     required String reviewedDigest,
     required String hostAuthorityDigest,
+    String? withdrawalAuditDigest,
   }) {
     final runtime = _installed[session.serverpod];
     if (runtime?.scheduling == null) {
@@ -685,6 +686,7 @@ abstract final class CalendarModule {
       candidate: candidate,
       reviewedDigest: reviewedDigest,
       hostAuthorityDigest: hostAuthorityDigest,
+      withdrawalAuditDigest: withdrawalAuditDigest,
     );
   }
 
@@ -702,6 +704,7 @@ abstract final class CalendarModule {
     bool finiteSuffix = false,
     required String reviewedDigest,
     required String hostAuthorityDigest,
+    String? withdrawalAuditDigest,
   }) {
     final runtime = _installed[session.serverpod];
     if (runtime?.invitations?.responses == null) {
@@ -717,6 +720,7 @@ abstract final class CalendarModule {
       family: finiteSuffix ? 'attendeeSuffixResponse' : 'attendeeResponse',
       reviewedDigest: reviewedDigest,
       hostAuthorityDigest: hostAuthorityDigest,
+      withdrawalAuditDigest: withdrawalAuditDigest,
     );
   }
 
@@ -734,6 +738,7 @@ abstract final class CalendarModule {
     required bool candidate,
     required String reviewedDigest,
     required String hostAuthorityDigest,
+    String? withdrawalAuditDigest,
   }) {
     final runtime = _installed[session.serverpod];
     if (runtime?.invitations == null) {
@@ -749,6 +754,35 @@ abstract final class CalendarModule {
       family: refresh ? 'attendeeRefresh' : 'attendeeCounter',
       reviewedDigest: reviewedDigest,
       hostAuthorityDigest: hostAuthorityDigest,
+      withdrawalAuditDigest: withdrawalAuditDigest,
+    );
+  }
+
+  /// Stage the candidate artifact's projection of the retained source and
+  /// wire for a possible withdrawal. This gives no authority to keep or send.
+  static Future<void> checkTimezoneFollowupWithdrawalCandidate(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int admittedGeneration,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required String family,
+    required String reviewedDigest,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime == null) throw _failure(CalendarFailureCode.unavailable);
+    return CalendarService._(
+      session,
+      runtime,
+    )._timezoneFollowupWithdrawalCandidate(
+      transaction,
+      upgradeId: upgradeId,
+      admittedGeneration: admittedGeneration,
+      scopeId: scopeId,
+      deliveryId: deliveryId,
+      family: family,
+      reviewedDigest: reviewedDigest,
     );
   }
 

@@ -11,6 +11,7 @@ extension _TimezoneAttendeeResponse on CalendarService {
     required String family,
     required String reviewedDigest,
     required String hostAuthorityDigest,
+    required String? withdrawalAuditDigest,
   }) async {
     final gate = _runtime.timezoneActivation;
     final followup = family == 'attendeeRefresh' || family == 'attendeeCounter';
@@ -28,7 +29,8 @@ extension _TimezoneAttendeeResponse on CalendarService {
             _irRuntime.host.guarantee ==
                 CalendarAuthorizationGuarantee.coordinated,
         };
-    if (gate == null ||
+    if ((candidate && withdrawalAuditDigest != null) ||
+        gate == null ||
         gate.generation != admittedGeneration + (candidate ? 1 : 0) ||
         !coordinated()) {
       throw _failure(CalendarFailureCode.unavailable);
@@ -159,6 +161,19 @@ extension _TimezoneAttendeeResponse on CalendarService {
       }),
       transaction: tx,
     );
+    if (withdrawalAuditDigest != null) {
+      await _timezoneBindFollowupWithdrawal(
+        tx,
+        upgradeId: upgradeId,
+        admittedGeneration: admittedGeneration,
+        scopeId: scopeId,
+        deliveryId: deliveryId,
+        family: family,
+        reviewedDigest: reviewedDigest,
+        auditDigest: withdrawalAuditDigest,
+        capture: captured,
+      );
+    }
   }
 
   Future<List<String>> _timezoneAttendeeFollowupIdentity(

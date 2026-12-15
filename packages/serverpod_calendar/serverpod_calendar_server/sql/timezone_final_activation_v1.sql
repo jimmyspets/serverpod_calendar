@@ -26,6 +26,7 @@ DECLARE
     baselines record;
     organizer jsonb;
     organizer_refresh jsonb;
+    followups jsonb;
     freebusy jsonb;
     alarms jsonb;
     affected_scopes bigint[];
@@ -42,7 +43,7 @@ BEGIN
         OR jsonb_typeof(candidate_build) IS DISTINCT FROM 'object' OR octet_length(candidate_build::text) > 1024
         OR ((old_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
         OR ((candidate_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
-        OR approval_inputs - ARRAY['booking', 'bookingGroups', 'organizer', 'organizerRefresh', 'organizerFollowups', 'attendeeResponses', 'attendeeSuffixResponses', 'attendeeFollowups', 'terminalOrganizerHistory', 'commands', 'dataFree', 'retries', 'acceptances', 'alarms'] <> '{}'::jsonb
+        OR approval_inputs - ARRAY['booking', 'bookingGroups', 'organizer', 'organizerRefresh', 'organizerFollowups', 'attendeeResponses', 'attendeeSuffixResponses', 'attendeeFollowups', 'followupWithdrawals', 'terminalOrganizerHistory', 'commands', 'dataFree', 'retries', 'acceptances', 'alarms'] <> '{}'::jsonb
     THEN
         RAISE EXCEPTION 'Invalid timezone activation inputs';
     END IF;
@@ -105,23 +106,26 @@ BEGIN
     organizer_refresh := public.serverpod_calendar_plan_timezone_organizer_refresh_activation(
         requested_upgrade, admitted_generation, coalesce(approval_inputs->'organizerRefresh', '{}'::jsonb)
     );
-    PERFORM public.serverpod_calendar_check_timezone_followups(
+    IF (approval_inputs ? 'organizerFollowups' AND (
+            jsonb_typeof(approval_inputs->'organizerFollowups') IS DISTINCT FROM 'object'
+            OR (approval_inputs->'organizerFollowups') - ARRAY['organizerAdd', 'organizerCounterDecline'] <> '{}'::jsonb
+        )) OR (approval_inputs ? 'attendeeFollowups' AND (
+            jsonb_typeof(approval_inputs->'attendeeFollowups') IS DISTINCT FROM 'object'
+            OR (approval_inputs->'attendeeFollowups') - ARRAY['attendeeRefresh', 'attendeeCounter'] <> '{}'::jsonb
+        )) THEN
+        RAISE EXCEPTION 'Invalid scheduling follow-up family authorities';
+    END IF;
+    followups := public.serverpod_calendar_plan_timezone_followups(
         requested_upgrade, admitted_generation,
-        coalesce(approval_inputs->'organizerFollowups', '{}'::jsonb),
-        ARRAY['organizerAdd', 'organizerCounterDecline']
-    );
-    PERFORM public.serverpod_calendar_check_timezone_followups(
-        requested_upgrade, admitted_generation,
-        jsonb_build_object(
+        coalesce(approval_inputs->'organizerFollowups', '{}'::jsonb)
+        || coalesce(approval_inputs->'attendeeFollowups', '{}'::jsonb)
+        || jsonb_build_object(
             'attendeeResponse', coalesce(approval_inputs->'attendeeResponses', '{}'::jsonb),
             'attendeeSuffixResponse', coalesce(approval_inputs->'attendeeSuffixResponses', '{}'::jsonb)
         ),
-        ARRAY['attendeeResponse', 'attendeeSuffixResponse']
-    );
-    PERFORM public.serverpod_calendar_check_timezone_followups(
-        requested_upgrade, admitted_generation,
-        coalesce(approval_inputs->'attendeeFollowups', '{}'::jsonb),
-        ARRAY['attendeeRefresh', 'attendeeCounter']
+        coalesce(approval_inputs->'followupWithdrawals', '{}'::jsonb),
+        ARRAY['organizerAdd', 'organizerCounterDecline', 'attendeeResponse', 'attendeeSuffixResponse',
+            'attendeeRefresh', 'attendeeCounter']
     );
     freebusy := public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
         requested_upgrade, admitted_generation, expected_preparation_revision, old_build, candidate_build,
@@ -146,6 +150,7 @@ BEGIN
         UNION SELECT value::bigint FROM jsonb_array_elements_text(organizer_refresh->'changedScopes')
         UNION SELECT value::bigint FROM jsonb_array_elements_text(freebusy->'changedScopes')
         UNION SELECT value::bigint FROM jsonb_array_elements_text(alarms->'changedScopes')
+        UNION SELECT (action->>'scopeId')::bigint FROM jsonb_array_elements(followups->'actions') AS action
         ORDER BY 1
     ) INTO affected_scopes;
     IF EXISTS (
@@ -155,12 +160,14 @@ BEGIN
         RAISE EXCEPTION 'Timezone activation scope revision is exhausted';
     END IF;
     write_rows := 2 + cardinality(affected_scopes) + baselines.rewrite_rows
-        + (organizer->>'writeRows')::integer + (organizer_refresh->>'writeRows')::integer + (freebusy->>'writeRows')::integer + (alarms->>'writeRows')::integer;
+        + (organizer->>'writeRows')::integer + (organizer_refresh->>'writeRows')::integer + (freebusy->>'writeRows')::integer
+        + (alarms->>'writeRows')::integer + (followups->>'writeRows')::integer;
     -- The singleton and receipt rewrite fixed-width typed metadata and
     -- bounded artifact strings. Charge their typed scalar values and all
     -- proposed scope revision values in addition to the family budgets.
     rewrite_bytes := baselines.rewrite_bytes + (organizer->>'rewriteBytes')::bigint + (freebusy->>'rewriteBytes')::bigint
         + (organizer_refresh->>'rewriteBytes')::bigint + (alarms->>'rewriteBytes')::bigint + 8 * cardinality(affected_scopes)
+        + (followups->>'rewriteBytes')::bigint
         + octet_length(current_release) + 2 * octet_length(candidate_release)
         + octet_length(current_digest) + 2 * octet_length(candidate_digest)
         + octet_length(locked->>'scopeInputDigest') + octet_length(activation_request_digest)
@@ -175,6 +182,9 @@ BEGIN
     END IF;
     PERFORM public.serverpod_calendar_apply_timezone_organizer_plan(requested_upgrade, admitted_generation, organizer);
     PERFORM public.serverpod_calendar_apply_timezone_organizer_refresh_plan(requested_upgrade, admitted_generation, organizer_refresh);
+    PERFORM public.serverpod_calendar_apply_timezone_followup_withdrawals(
+        requested_upgrade, admitted_generation, followups->'actions'
+    );
     PERFORM public.serverpod_calendar_apply_timezone_freebusy_plan(requested_upgrade, admitted_generation, freebusy);
     PERFORM public.serverpod_calendar_apply_timezone_alarm_rebuilds(requested_upgrade, admitted_generation, alarms);
 
