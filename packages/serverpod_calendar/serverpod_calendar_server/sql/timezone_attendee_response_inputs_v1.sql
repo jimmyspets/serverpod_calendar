@@ -2,12 +2,14 @@
 BEGIN;
 
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_attendee_response(
-    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid, finite_suffix boolean DEFAULT false
+    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid, finite_suffix boolean,
+    interrupted boolean
 ) RETURNS jsonb
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $read$
 DECLARE
     inventory jsonb;
+    transport jsonb;
     captured_digest text;
     source record;
     selection record;
@@ -25,6 +27,11 @@ DECLARE
     matched_targets integer;
     basis_digest text;
 BEGIN
+    IF interrupted THEN
+        transport := public.serverpod_calendar_read_timezone_followup_attempts(
+            requested_upgrade, admitted_generation, requested_scope, family_name, requested_delivery
+        );
+    END IF;
     inventory := public.serverpod_calendar_read_timezone_delivery_inventory(
         requested_upgrade, admitted_generation, requested_scope, family_name, NULL, 1, requested_delivery
     );
@@ -33,7 +40,7 @@ BEGIN
     JOIN public.serverpod_calendar_timezone_delivery_checkpoint AS checkpoint USING (upgrade_id, scope_id, family)
     WHERE work.upgrade_id = requested_upgrade AND work.scope_id = requested_scope
         AND work.family = family_name AND work.delivery_id = requested_delivery
-        AND work.classification = 'pendingRequiresProof' AND checkpoint.inventory_complete;
+        AND work.classification = CASE WHEN interrupted THEN 'claimRequiresReview' ELSE 'pendingRequiresProof' END AND checkpoint.inventory_complete;
     IF captured_digest IS NULL OR inventory #>> '{items,0,inputDigest}' IS DISTINCT FROM captured_digest THEN
         RAISE EXCEPTION 'Attendee response requires the current never-attempted delivery observation';
     END IF;
@@ -54,18 +61,18 @@ BEGIN
             AND invitation.recurring AND invitation."targetKey" = 'master' AND invitation."originalStart" IS NULL
         JOIN public.serverpod_calendar_invitation_source AS accepted
             ON accepted.id = reply."sourceId" AND accepted."entryId" = invitation.id
-        WHERE reply.id = requested_delivery AND reply.state = 'queued' AND reply."terminalAt" IS NULL
-            AND reply."attemptCount" = 0 AND reply."leaseFence" = 0
-            AND reply."leaseOwner" IS NULL AND reply."leaseToken" IS NULL AND reply."leaseUntil" IS NULL
+        WHERE reply.id = requested_delivery AND reply."terminalAt" IS NULL
+            AND (interrupted OR (reply.state = 'queued' AND reply."attemptCount" = 0 AND reply."leaseFence" = 0
+                AND reply."leaseOwner" IS NULL AND reply."leaseToken" IS NULL AND reply."leaseUntil" IS NULL))
             AND reply."expiresAt" > now_utc AND reply."nextAttemptAt" < reply."expiresAt"
             AND accepted."byteCount" = octet_length(accepted."normalizedSource")
             AND accepted."byteCount" BETWEEN 1 AND 262144
             AND reply."byteCount" = octet_length(reply.payload) AND reply."byteCount" BETWEEN 1 AND 32768
             AND reply."payloadDigest" = encode(sha256(convert_to(reply.payload, 'UTF8')), 'hex')
-            AND NOT EXISTS (
+            AND (interrupted OR NOT EXISTS (
                 SELECT FROM public.calendar_inv_suffix_attempt AS attempt
                 WHERE attempt."responseId" = reply.id
-            );
+            ));
     ELSE
         SELECT reply.payload, reply."payloadDigest" AS payload_digest, reply."selectionEvidenceId" AS selection_id,
             reply."scopeKey" AS scope_key, reply."recipientKey" AS recipient_key, invitation."correlationDigest" AS correlation,
@@ -78,7 +85,7 @@ BEGIN
         JOIN public.serverpod_calendar_invitation_response_state AS personal
             ON personal.id = reply."stateId" AND personal."entryId" = reply."entryId"
             AND personal."latestResponseId" = reply.id AND personal.revision = reply.generation
-            AND personal.outcome = 'queued'
+            AND personal.outcome = CASE WHEN interrupted THEN reply.state ELSE 'queued' END
             AND personal."scopeKey" = reply."scopeKey" AND personal."recipientKey" = reply."recipientKey"
             AND personal."recipientAddress" = reply."recipientAddress" AND personal."targetKey" = reply."targetKey"
             AND personal."sourceId" = reply."sourceId" AND personal."sourceDigest" = reply."sourceDigest"
@@ -89,18 +96,18 @@ BEGIN
         JOIN public.serverpod_calendar_invitation_source AS accepted
             ON accepted.id = reply."sourceId" AND accepted."entryId" = invitation.id
             AND accepted.digest = reply."sourceDigest"
-        WHERE reply.id = requested_delivery AND reply.state = 'queued' AND reply."terminalAt" IS NULL
-            AND reply."attemptCount" = 0 AND reply."leaseFence" = 0
-            AND reply."leaseOwner" IS NULL AND reply."leaseToken" IS NULL AND reply."leaseUntil" IS NULL
+        WHERE reply.id = requested_delivery AND reply."terminalAt" IS NULL
+            AND (interrupted OR (reply.state = 'queued' AND reply."attemptCount" = 0 AND reply."leaseFence" = 0
+                AND reply."leaseOwner" IS NULL AND reply."leaseToken" IS NULL AND reply."leaseUntil" IS NULL))
             AND reply."expiresAt" > now_utc AND reply."nextAttemptAt" < reply."expiresAt"
             AND accepted."byteCount" = octet_length(accepted."normalizedSource")
             AND accepted."byteCount" BETWEEN 1 AND 262144
             AND reply."byteCount" = octet_length(reply.payload) AND reply."byteCount" BETWEEN 1 AND 32768
             AND reply."payloadDigest" = encode(sha256(convert_to(reply.payload, 'UTF8')), 'hex')
-            AND NOT EXISTS (
+            AND (interrupted OR NOT EXISTS (
                 SELECT FROM public.serverpod_calendar_invitation_response_attempt AS attempt
                 WHERE attempt."responseId" = reply.id
-            );
+            ));
     END IF;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Attendee response requires the current personal state, pinned source and empty attempt history';
@@ -176,7 +183,7 @@ BEGIN
             AND (state."responseOriginalStart"::jsonb - '__className__') = (target.value->'originalStart') - '__className__'
             AND state."sourceId" = source.source_id AND state."sourceDigest" = basis_digest
             AND to_jsonb(state.revision) = target.value->'revision' AND state.choice = target.value->>'choice'
-            AND state."lastStamp" = (target.value->>'stamp')::timestamp AND state.outcome = 'queued';
+            AND state."lastStamp" = (target.value->>'stamp')::timestamp AND state.outcome = CASE WHEN interrupted THEN source.response->>'state' ELSE 'queued' END;
         IF matched_targets <> expected_targets OR jsonb_array_length(personal_facts) <> expected_targets THEN
             RAISE EXCEPTION 'Finite-suffix response requires every exact current target revision';
         END IF;
@@ -201,23 +208,39 @@ BEGIN
             selection.evidence, selection.head, pin_digests
         )::text, 'UTF8')), 'hex')
     );
+    IF interrupted THEN
+        binding := binding || jsonb_build_object('transportInputDigest', transport->'inputDigest',
+            'attemptCount', transport #> '{facts,attemptCount}');
+    END IF;
     RETURN jsonb_build_object(
         'facts', binding, 'inputDigest', encode(sha256(convert_to(binding::text, 'UTF8')), 'hex'),
         'payload', source.payload, 'wires', sources || jsonb_build_array(source.payload)
     );
 END;
 $read$;
+REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_attendee_response(uuid, bigint, bigint, uuid, boolean, boolean)
+FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_attendee_response(
+    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid, finite_suffix boolean DEFAULT false
+) RETURNS jsonb
+LANGUAGE sql SET search_path = pg_catalog
+AS $ordinary$
+    SELECT public.serverpod_calendar_read_timezone_attendee_response(requested_upgrade, admitted_generation, requested_scope, requested_delivery, finite_suffix, false);
+$ordinary$;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_attendee_response(uuid, bigint, bigint, uuid, boolean)
 FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_attendee_followup(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
-    requested_delivery uuid, requested_family text
+    requested_delivery uuid, requested_family text,
+    interrupted boolean
 ) RETURNS jsonb
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $read$
 DECLARE
     inventory jsonb;
+    transport jsonb;
     captured_digest text;
     delivery jsonb;
     source record;
@@ -228,6 +251,11 @@ BEGIN
     IF (requested_family IN ('attendeeRefresh', 'attendeeCounter')) IS NOT TRUE THEN
         RAISE EXCEPTION 'Invalid attendee follow-up family';
     END IF;
+    IF interrupted THEN
+        transport := public.serverpod_calendar_read_timezone_followup_attempts(
+            requested_upgrade, admitted_generation, requested_scope, requested_family, requested_delivery
+        );
+    END IF;
     inventory := public.serverpod_calendar_read_timezone_delivery_inventory(
         requested_upgrade, admitted_generation, requested_scope, requested_family, NULL, 1, requested_delivery
     );
@@ -236,7 +264,7 @@ BEGIN
     JOIN public.serverpod_calendar_timezone_delivery_checkpoint AS checkpoint USING (upgrade_id, scope_id, family)
     WHERE work.upgrade_id = requested_upgrade AND work.scope_id = requested_scope
         AND work.family = requested_family AND work.delivery_id = requested_delivery
-        AND work.classification = 'pendingRequiresProof' AND checkpoint.inventory_complete;
+        AND work.classification = CASE WHEN interrupted THEN 'claimRequiresReview' ELSE 'pendingRequiresProof' END AND checkpoint.inventory_complete;
     IF captured_digest IS NULL OR inventory #>> '{items,0,inputDigest}' IS DISTINCT FROM captured_digest THEN
         RAISE EXCEPTION 'Attendee follow-up requires the current never-attempted delivery observation';
     END IF;
@@ -244,26 +272,29 @@ BEGIN
     IF requested_family = 'attendeeRefresh' THEN
         SELECT to_jsonb(row) INTO delivery
         FROM public.serverpod_calendar_attendee_refresh AS row
-        WHERE row.id = requested_delivery AND NOT EXISTS (
+        WHERE row.id = requested_delivery AND (interrupted OR NOT EXISTS (
             SELECT FROM public.serverpod_calendar_attendee_refresh_attempt AS attempt
             WHERE attempt."deliveryId" = row.id
-        );
+        ));
     ELSE
         SELECT to_jsonb(row) INTO delivery
         FROM public.serverpod_calendar_attendee_counter AS row
-        WHERE row.id = requested_delivery AND row."declinedAt" IS NULL AND NOT EXISTS (
+        WHERE row.id = requested_delivery AND row."declinedAt" IS NULL AND (interrupted OR NOT EXISTS (
             SELECT FROM public.serverpod_calendar_attendee_counter_attempt AS attempt
             WHERE attempt."deliveryId" = row.id
-        ) AND NOT EXISTS (
+        )) AND NOT EXISTS (
             SELECT FROM public.serverpod_calendar_attendee_counter_decline AS decline
             WHERE decline."proposalId" = row.id
         );
     END IF;
     IF delivery IS NULL
-        OR delivery->>'state' IS DISTINCT FROM 'queued'
-        OR delivery->'attemptCount' IS DISTINCT FROM '0'::jsonb
-        OR delivery->>'leaseToken' IS NOT NULL OR delivery->>'leaseUntil' IS NOT NULL
-        OR delivery->>'terminalAt' IS NOT NULL OR delivery->>'resultCode' IS NOT NULL
+        OR (NOT interrupted AND (
+            delivery->>'state' IS DISTINCT FROM 'queued'
+            OR delivery->'attemptCount' IS DISTINCT FROM '0'::jsonb
+            OR delivery->>'leaseToken' IS NOT NULL OR delivery->>'leaseUntil' IS NOT NULL
+            OR delivery->>'resultCode' IS NOT NULL
+        ))
+        OR delivery->>'terminalAt' IS NOT NULL
         OR ((delivery->>'expiresAt')::timestamp > now_utc
             AND (delivery->>'nextAttemptAt')::timestamp < (delivery->>'expiresAt')::timestamp
             AND octet_length(delivery->>'payload') BETWEEN 1 AND 32768
@@ -308,12 +339,27 @@ BEGIN
             delivery, source.invitation, source.accepted
         )::text, 'UTF8')), 'hex')
     );
+    IF interrupted THEN
+        binding := binding || jsonb_build_object('transportInputDigest', transport->'inputDigest',
+            'attemptCount', transport #> '{facts,attemptCount}');
+    END IF;
     RETURN jsonb_build_object(
         'facts', binding, 'inputDigest', encode(sha256(convert_to(binding::text, 'UTF8')), 'hex'),
         'payload', delivery->>'payload', 'wires', jsonb_build_array(source.wire, delivery->>'payload')
     );
 END;
 $read$;
+REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_attendee_followup(uuid, bigint, bigint, uuid, text, boolean)
+FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_attendee_followup(
+    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
+    requested_delivery uuid, requested_family text
+) RETURNS jsonb
+LANGUAGE sql SET search_path = pg_catalog
+AS $ordinary$
+    SELECT public.serverpod_calendar_read_timezone_attendee_followup(requested_upgrade, admitted_generation, requested_scope, requested_delivery, requested_family, false);
+$ordinary$;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_attendee_followup(uuid, bigint, bigint, uuid, text)
 FROM PUBLIC;
 

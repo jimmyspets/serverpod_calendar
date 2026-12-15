@@ -4340,6 +4340,158 @@ def verify(database):
 
 
 
+    # Each disposition recaptures the exact drained ledger. These SQL
+    # fixtures record the paired host digests independently of worker tests.
+    transport_attempt_id = "6a000000-0000-4000-8000-000000000001"
+    transport_lease = "6a000000-0000-4000-8000-000000000002"
+    transport_owner = "6a000000-0000-4000-8000-000000000003"
+
+    def exercise_interrupted_followup(fixture, family, delivery_id, table, attempts, parent, decision,
+                                      personal_rows=0, superseded=False):
+        response = family in {"attendeeResponse", "attendeeSuffixResponse"}
+        previous_state = "claimed"
+        attempt_fence = ', "leaseFence"' if response else ""
+        fence_value = ", 1" if response else ""
+        owner = f""", "leaseOwner" = '{transport_owner}', "leaseFence" = 1""" if response else ""
+        submission_eligible = ', "submissionEligibleAt"' if family == "attendeeCounter" else ""
+        eligible_value = ", now() - interval '90 seconds'" if family == "attendeeCounter" else ""
+        private_state = (
+            f"""UPDATE {response_state} SET outcome = 'claimed' WHERE "latestResponseId" = '{delivery_id}';"""
+            if response else ""
+        )
+        if superseded:
+            private_state += f"""
+                UPDATE {response_state} SET "latestResponseId" = '{transport_owner}',
+                    revision = 2, choice = 'declined', outcome = 'queued'
+                WHERE "latestResponseId" = '{delivery_id}';
+            """
+        interrupted = fixture + f"""
+            UPDATE {table} SET state = '{previous_state}', "attemptCount" = 1,
+                "leaseToken" = '{transport_lease}', "leaseUntil" = now() - interval '1 minute'{owner}
+            WHERE id = '{delivery_id}';
+            INSERT INTO {attempts} (id, "{parent}", "attemptNumber", "leaseToken", "startedAt", outcome
+                {attempt_fence}{submission_eligible})
+            VALUES ('{transport_attempt_id}', '{delivery_id}', 1, '{transport_lease}', now() - interval '2 minutes',
+                'claimed'{fence_value}{eligible_value});
+            {private_state}
+            DELETE FROM {delivery_work} WHERE upgrade_id = '{upgrade}' AND family = '{family}';
+            DELETE FROM {checkpoint_table} WHERE upgrade_id = '{upgrade}' AND family = '{family}';
+            {capture_delivery(family)}
+            INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
+            VALUES ('{upgrade}', 20, '{family}', true);
+        """
+        # Use fixed times and identity values so the same isolated fixture can
+        # replay the exact reviewed state in a new transaction.
+        interrupted = (interrupted.replace("now() - interval '1 minute'", "'2026-01-03T00:02:00'")
+                       .replace("now() - interval '2 minutes'", "'2026-01-03T00:01:00'")
+                       .replace("now() - interval '90 seconds'", "'2026-01-03T00:01:30'"))
+        call_args = followup_args(family, delivery_id)
+        read_packet = f"SELECT public.serverpod_calendar_read_timezone_followup_transport_packet({call_args});"
+        packet = json.loads(sql(database, f"BEGIN; {interrupted} {read_packet} ROLLBACK;").splitlines()[-2])
+        assert packet["facts"]["attemptId"] == transport_attempt_id
+        assert packet["facts"]["outcomes"] == {transport_attempt_id: "notAccepted"}
+        assert packet["facts"]["requiresLeaseReset"] and packet["latest"]["outcome"] == "claimed"
+        report = {"disposition": decision, "inputDigest": packet["inputDigest"], "currentAuthorityDigest": "c" * 64}
+        proofs = ""
+        if decision == "accepted":
+            report.update(attemptId=transport_attempt_id, receipt="verified-synthetic-acceptance")
+        else:
+            read_source = f"SELECT public.serverpod_calendar_read_timezone_scheduling_followup({call_args}, true);"
+            source = json.loads(sql(database, f"BEGIN; {interrupted} {read_source} ROLLBACK;").splitlines()[-2])
+            report.update(sourceInputDigest=source["inputDigest"], attempts=packet["facts"]["outcomes"])
+            if decision == "retry":
+                report["candidateAuthorityDigest"] = "d" * 64
+                current_side, candidate_side = "transportRetryCurrent", "transportRetryCandidate"
+                candidate_projection = "a"
+            else:
+                current_side, candidate_side = "transportWithdrawCurrent", "transportWithdrawCandidate"
+                candidate_projection = "b"
+            proofs = followup_proof(family, delivery_id, source, current_side, "a", "c") + followup_proof(
+                family, delivery_id, source, candidate_side, candidate_projection, "d"
+            )
+
+        def stage_report(value):
+            return f"""
+                SELECT public.serverpod_calendar_stage_timezone_followup_transport(
+                    {call_args}, $audit${json.dumps(value)}$audit$, repeat('e',64));
+            """
+
+        stage = stage_report(report)
+        approvals = {family: {delivery_id: "e" * 64}}
+        plan = f"""
+            public.serverpod_calendar_plan_timezone_followup_transport(
+                '{upgrade}', 1, $approved${json.dumps(approvals)}$approved$)
+        """
+        write = f"SELECT public.serverpod_calendar_apply_timezone_followup_transport('{upgrade}', 1, ({plan})->'actions');"
+        return_pending = "pending" if family.startswith("organizer") else "queued"
+        terminal = ("superseded" if family.startswith("organizer") else "withdrawn") if decision == "withdraw" else "accepted"
+        state = return_pending if decision == "retry" else terminal
+        personal_check = f"""
+            SELECT count(*) FROM {response_state} WHERE "latestResponseId" = '{delivery_id}'
+                AND outcome = '{state}' AND choice = 'accepted' AND "lastStamp" = '2026-01-02';
+        """ if response else ""
+        effect = sql(database, f"""
+            BEGIN; {interrupted} {proofs} {stage}
+            SELECT ({plan})->>'writeRows';
+            {write}
+            SELECT state, "attemptCount", "terminalAt" IS NOT NULL, "leaseToken" IS NULL FROM {table} WHERE id = '{delivery_id}';
+            SELECT outcome, "finishedAt" IS NULL FROM {attempts} WHERE id = '{transport_attempt_id}';
+            SELECT disposition, receipt IS NOT NULL FROM public.serverpod_calendar_tz_followup_transport_audit WHERE delivery_id = '{delivery_id}';
+            {personal_check}
+            ROLLBACK;
+        """).splitlines()
+        expected = [f"{state}|1|{'f' if decision == 'retry' else 't'}|t", "claimed|t",
+                    f"{decision}|{'t' if decision == 'accepted' else 'f'}"]
+        if response:
+            expected.append(str(personal_rows))
+        assert effect[-1 - len(expected):-1] == expected, effect
+        assert effect[-3 - len(expected)] == str(2 + personal_rows), effect
+        sql(database, f"BEGIN; {interrupted} {proofs} {write} ROLLBACK;",
+            expected_error="requires a fresh exact coordinated audit")
+        sql(database, f"""
+            BEGIN; {interrupted} {proofs} {stage}
+            UPDATE {table} SET "routeRef" = 'stale-route' WHERE id = '{delivery_id}';
+            {write} ROLLBACK;
+        """, expected_error="packet or attempt history changed")
+        if superseded:
+            newest = sql(database, f"""
+                BEGIN; {interrupted} {proofs} {stage} {write}
+                SELECT revision, choice, outcome FROM {response_state}
+                WHERE "latestResponseId" = '{transport_owner}';
+                ROLLBACK;
+            """).splitlines()
+            assert newest[-2] == "2|declined|queued"
+        if decision == "accepted":
+            sql(database, f"BEGIN; {interrupted} {stage_report(dict(report, attemptId=transport_lease))} ROLLBACK;",
+                expected_error="requires the exact submitted attempt and receipt")
+        else:
+            sql(database, f"BEGIN; {interrupted} {stage_report(dict(report, attempts={}))} ROLLBACK;",
+                expected_error="requires definitive non-acceptance for the entire exact ledger")
+            sql(database, f"BEGIN; {interrupted} {stage} {write} ROLLBACK;",
+                expected_error="requires the exact paired source proof and fresh authority")
+
+    exercise_interrupted_followup(followup_setup, "organizerAdd", add_delivery,
+        "public.serverpod_calendar_organizer_add_delivery", "public.serverpod_calendar_organizer_add_attempt",
+        "deliveryId", "accepted")
+    exercise_interrupted_followup(followup_setup, "organizerCounterDecline", decline,
+        "public.serverpod_calendar_counter_decline", "public.serverpod_calendar_counter_attempt", "declineId", "retry")
+    stable_refresh_fixture = (refresh_setup.replace("gen_random_uuid()", f"'{resend}'")
+        .replace("now() + interval '1 day'", "'2099-01-01'").replace("now()", "'2026-01-03'"))
+    exercise_interrupted_followup(stable_refresh_fixture, "organizerRefresh", resend, refresh_delivery, refresh_attempt,
+        "resendId", "retry")
+    exercise_interrupted_followup(response_setup, "attendeeResponse", reply, response_table,
+        "public.serverpod_calendar_invitation_response_attempt", "responseId", "accepted", 1)
+    exercise_interrupted_followup(response_setup, "attendeeResponse", reply, response_table,
+        "public.serverpod_calendar_invitation_response_attempt", "responseId", "accepted", superseded=True)
+    exercise_interrupted_followup(response_setup + suffix_setup, "attendeeSuffixResponse", suffix, suffix_table,
+        "public.calendar_inv_suffix_attempt", "responseId", "accepted", 2)
+    exercise_interrupted_followup(attendee_setup, "attendeeRefresh", attendee_refresh,
+        "public.serverpod_calendar_attendee_refresh", "public.serverpod_calendar_attendee_refresh_attempt", "deliveryId", "retry")
+    exercise_interrupted_followup(attendee_setup, "attendeeCounter", attendee_counter,
+        "public.serverpod_calendar_attendee_counter", "public.serverpod_calendar_attendee_counter_attempt", "deliveryId", "withdraw")
+
+
+
     lose_session(database, valid_pair + stage_carry(), committed=False, function_name=stage_recorder)
     assert sql(database, f"SELECT count(*) FROM {stage_table};") == "0"
     cleaned = sql(database, f"""
@@ -4528,6 +4680,7 @@ def install_activation_sql(database, *, definition=None, include_baseline=True):
             "timezone_organizer_transport_v1.sql",
             "timezone_organizer_carry_forward_inputs_v1.sql",
             "timezone_organizer_carry_forward_stage_v1.sql", "timezone_organizer_withdrawal_v1.sql",
+            "timezone_scheduling_followup_transport_v1.sql",
             "timezone_organizer_refresh_inputs_v1.sql", "timezone_organizer_refresh_stage_v1.sql",
             "timezone_organizer_refresh_activation_v1.sql",
             "timezone_organizer_followup_inputs_v1.sql", "timezone_attendee_response_inputs_v1.sql",

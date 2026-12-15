@@ -1,6 +1,6 @@
 # Timezone activation for interrupted scheduling follow-ups
 
-Proposed under [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md).
+Approved in PR #400 under [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md).
 This applies to organizer REFRESH, ADD and DECLINECOUNTER and attendee
 ordinary and finite-suffix REPLY, REFRESH and COUNTER. Existing
 [interrupted organizer publication](timezone-organizer-interrupted-delivery-proposal.md)
@@ -59,3 +59,32 @@ or conflicting transport history, stale route or source, repeated
 activation and failure after partial writes. Verify behavior through
 two independently running artifact builds before claiming a live
 handoff.
+
+## Owner maintenance
+
+Install the [transport procedures](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_scheduling_followup_transport_v1.sql)
+after delivery inventories and before the follow-up source readers and
+final activation. Use
+`serverpod_calendar_read_timezone_followup_transport_packet` to capture
+the exact delivery key, route, packet and bounded attempt ledger. The
+transport verifier attests the returned input digest. A report names
+either the exact accepted attempt and its receipt or every observed
+attempt with definitive non-acceptance.
+
+For retry or withdrawal, use the interrupted mode of
+`serverpod_calendar_read_timezone_scheduling_followup` and pass its
+exact source digest to
+`CalendarModule.checkTimezoneInterruptedFollowupSource` on both builds.
+The current build repeats authorization in the owner transaction.
+A retry requires both builds to approve the exact original submission
+within the worker's remaining attempts. A withdrawal compares the
+validated current projection to the candidate projection and requires
+positive change.
+
+Stage the current coordinated transport report in that same transaction
+with `serverpod_calendar_stage_timezone_followup_transport`. The
+`followupTransport` activation field maps family and delivery ID to the
+exact audit digest from this stage. Activation recaptures the audit
+inputs, applies the state and claim changes and records the private
+audit transactionally. Audit retention follows the existing delivery
+through a cascading foreign key. The attempt rows remain intact.

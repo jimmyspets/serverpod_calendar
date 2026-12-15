@@ -205,6 +205,18 @@ BEGIN
         removed := removed + source_removed;
         remaining := page_size - removed;
     END IF;
+    IF to_regclass('public.serverpod_calendar_tz_followup_transport_stage') IS NOT NULL THEN
+        WITH page AS (
+            SELECT scope_id, family, delivery_id FROM public.serverpod_calendar_tz_followup_transport_stage
+            WHERE upgrade_id = requested_upgrade ORDER BY scope_id, family, delivery_id LIMIT remaining
+        )
+        DELETE FROM public.serverpod_calendar_tz_followup_transport_stage AS row USING page
+        WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id AND row.family = page.family
+            AND row.delivery_id = page.delivery_id;
+        GET DIAGNOSTICS source_removed = ROW_COUNT;
+        removed := removed + source_removed;
+        remaining := page_size - removed;
+    END IF;
     IF to_regclass('public.serverpod_calendar_timezone_followup_proof') IS NOT NULL THEN
         WITH page AS (
             SELECT scope_id, family, delivery_id, side FROM public.serverpod_calendar_timezone_followup_proof

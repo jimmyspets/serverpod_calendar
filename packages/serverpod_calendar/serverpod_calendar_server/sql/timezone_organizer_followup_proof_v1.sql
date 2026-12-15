@@ -22,34 +22,52 @@ ALTER TABLE public.serverpod_calendar_timezone_followup_proof
     DROP CONSTRAINT IF EXISTS serverpod_calendar_timezone_followup_proof_family_check;
 ALTER TABLE public.serverpod_calendar_timezone_followup_proof
     ADD CONSTRAINT serverpod_calendar_timezone_followup_proof_side_check
-        CHECK (side IN ('current', 'candidate', 'candidateChange')),
+        CHECK (side IN ('current', 'candidate', 'candidateChange',
+            'transportRetryCurrent', 'transportRetryCandidate', 'transportWithdrawCurrent', 'transportWithdrawCandidate')),
     ADD CONSTRAINT serverpod_calendar_timezone_followup_proof_family_check CHECK (
-        family IN ('organizerAdd', 'organizerCounterDecline', 'attendeeResponse', 'attendeeSuffixResponse', 'attendeeRefresh', 'attendeeCounter')
+        family IN ('organizerAdd', 'organizerCounterDecline', 'attendeeResponse', 'attendeeSuffixResponse', 'attendeeRefresh', 'attendeeCounter', 'organizerRefresh')
     );
 REVOKE ALL ON TABLE public.serverpod_calendar_timezone_followup_proof FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_scheduling_followup(
     requested_upgrade uuid, admitted_generation bigint,
-    requested_scope bigint, requested_family text, requested_delivery uuid
+    requested_scope bigint, requested_family text, requested_delivery uuid, interrupted boolean
 ) RETURNS jsonb
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $read$
 BEGIN
     IF requested_family IN ('attendeeRefresh', 'attendeeCounter') THEN
         RETURN public.serverpod_calendar_read_timezone_attendee_followup(
-            requested_upgrade, admitted_generation, requested_scope, requested_delivery, requested_family
+            requested_upgrade, admitted_generation, requested_scope, requested_delivery, requested_family, interrupted
         );
     ELSIF requested_family IN ('attendeeResponse', 'attendeeSuffixResponse') THEN
         RETURN public.serverpod_calendar_read_timezone_attendee_response(
             requested_upgrade, admitted_generation, requested_scope, requested_delivery,
-            requested_family = 'attendeeSuffixResponse'
+            requested_family = 'attendeeSuffixResponse', interrupted
+        );
+    ELSIF requested_family = 'organizerRefresh' AND interrupted THEN
+        RETURN public.serverpod_calendar_read_timezone_organizer_refresh(
+            requested_upgrade, admitted_generation, requested_scope, requested_delivery, true
         );
     END IF;
     RETURN public.serverpod_calendar_read_timezone_organizer_followup(
-        requested_upgrade, admitted_generation, requested_scope, requested_family, requested_delivery
+        requested_upgrade, admitted_generation, requested_scope, requested_family, requested_delivery, interrupted
     );
 END;
 $read$;
+REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_scheduling_followup(uuid, bigint, bigint, text, uuid, boolean)
+FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_scheduling_followup(
+    requested_upgrade uuid, admitted_generation bigint,
+    requested_scope bigint, requested_family text, requested_delivery uuid
+) RETURNS jsonb
+LANGUAGE sql SET search_path = pg_catalog
+AS $ordinary$
+    SELECT public.serverpod_calendar_read_timezone_scheduling_followup(
+        requested_upgrade, admitted_generation, requested_scope, requested_family, requested_delivery, false
+    );
+$ordinary$;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_scheduling_followup(uuid, bigint, bigint, text, uuid)
 FROM PUBLIC;
 
@@ -66,13 +84,15 @@ DECLARE
     captured jsonb;
     inserted integer;
 BEGIN
-    IF (checked_side IN ('current', 'candidate', 'candidateChange') AND reviewed_digest ~ '^[0-9a-f]{64}$'
+    IF (checked_side IN ('current', 'candidate', 'candidateChange',
+            'transportRetryCurrent', 'transportRetryCandidate', 'transportWithdrawCurrent', 'transportWithdrawCandidate') AND reviewed_digest ~ '^[0-9a-f]{64}$'
         AND verified_projection ~ '^[0-9a-f]{64}$' AND host_authority ~ '^[0-9a-f]{64}$') IS NOT TRUE THEN
         RAISE EXCEPTION 'Invalid organizer follow-up worker proof';
     END IF;
     PERFORM id FROM public.serverpod_calendar_timezone_activation WHERE id = 1 FOR UPDATE;
     captured := public.serverpod_calendar_read_timezone_scheduling_followup(
-        requested_upgrade, admitted_generation, requested_scope, requested_family, requested_delivery
+        requested_upgrade, admitted_generation, requested_scope, requested_family, requested_delivery,
+        checked_side LIKE 'transport%'
     );
     IF captured->>'inputDigest' IS DISTINCT FROM reviewed_digest THEN
         RAISE EXCEPTION 'Scheduling follow-up worker input changed';
@@ -84,7 +104,7 @@ BEGIN
     ) VALUES (
         requested_upgrade, requested_scope, requested_family, requested_delivery, checked_side,
         reviewed_digest, verified_projection, host_authority,
-        CASE WHEN checked_side = 'current'
+        CASE WHEN checked_side IN ('current', 'transportRetryCurrent', 'transportWithdrawCurrent')
             THEN pg_current_xact_id() END
     ) ON CONFLICT (upgrade_id, scope_id, family, delivery_id, side) DO UPDATE
     SET current_check_transaction = excluded.current_check_transaction,
@@ -144,7 +164,7 @@ $bind$;
 
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_plan_timezone_followups(
     requested_upgrade uuid, admitted_generation bigint, reviewed_authorities jsonb,
-    reviewed_withdrawals jsonb, requested_families text[]
+    reviewed_withdrawals jsonb, requested_families text[], reviewed_interrupted jsonb
 ) RETURNS jsonb
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $check$
@@ -206,6 +226,8 @@ BEGIN
             SELECT work.scope_id, work.delivery_id, work.classification
             FROM public.serverpod_calendar_timezone_delivery_work AS work
             WHERE work.upgrade_id = requested_upgrade AND work.family = family_name
+                AND NOT (work.classification = 'claimRequiresReview'
+                    AND reviewed_interrupted->family_name->(work.delivery_id::text) IS NOT DISTINCT FROM to_jsonb(work.scope_id))
             ORDER BY work.scope_id, work.delivery_id
         LOOP
             IF checked.classification <> 'pendingRequiresProof' OR (
@@ -287,6 +309,17 @@ BEGIN
 END;
 $check$;
 
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_plan_timezone_followups(
+    requested_upgrade uuid, admitted_generation bigint, reviewed_authorities jsonb,
+    reviewed_withdrawals jsonb, requested_families text[]
+) RETURNS jsonb
+LANGUAGE sql SET search_path = pg_catalog
+AS $plan$
+    SELECT public.serverpod_calendar_plan_timezone_followups(
+        requested_upgrade, admitted_generation, reviewed_authorities, reviewed_withdrawals, requested_families, '{}'::jsonb
+    );
+$plan$;
+
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_check_timezone_followups(
     requested_upgrade uuid, admitted_generation bigint, reviewed_authorities jsonb, requested_families text[]
 ) RETURNS void
@@ -365,6 +398,7 @@ $apply$;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_bind_timezone_followup_withdrawal(
     uuid, bigint, bigint, text, uuid, text, text, text
 ) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.serverpod_calendar_plan_timezone_followups(uuid, bigint, jsonb, jsonb, text[], jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_plan_timezone_followups(uuid, bigint, jsonb, jsonb, text[]) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_apply_timezone_followup_withdrawals(uuid, bigint, jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_record_timezone_followup_proof(
