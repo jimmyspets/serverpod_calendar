@@ -1,3 +1,6 @@
+@TestOn('vm')
+library;
+
 import 'dart:convert';
 
 import 'package:serverpod_calendar_core/serverpod_calendar_core.dart';
