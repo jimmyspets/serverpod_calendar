@@ -3840,6 +3840,131 @@ def verify(database):
     """)
 
 
+    # The SQL fixture supplies exact synthetic worker proofs. The native
+    # integration suites exercise the method-specific workers separately.
+    add_id = "67000000-0000-4000-8000-000000000001"
+    add_delivery = "67000000-0000-4000-8000-000000000002"
+    proposal = "67000000-0000-4000-8000-000000000003"
+    decline = "67000000-0000-4000-8000-000000000004"
+    event_id = "50000000-0000-4000-8000-000000000001"
+    followup_setup = f"""
+        UPDATE public.serverpod_calendar_event_data SET "protocolUid" =
+            (SELECT "protocolUid" FROM {organizer_p} WHERE id = '{organizer_publication}')
+        WHERE "eventId" = '{event_id}';
+        INSERT INTO public.serverpod_calendar_organizer_add (id, "scopeKey", "meetingId", "basisId", generation,
+            "commandId", "actorId", "expectedRevision", "eventRevision", "eventUpdatedAt",
+            original, "originalKey", sequence, stamp, payload, "payloadDigest", "basisDigest", "routeDigest", "createdAt", "expiresAt")
+        VALUES ('{add_id}', 'synthetic-source-inventory', '{organizer_meeting}', '{organizer_publication}', 1,
+            '{add_id}', 'synthetic-private-actor', 1, 2, '2026-01-01',
+            '{{"kind":"zoned","zoneId":"Europe/Stockholm","start":{{"year":2030,"month":1,"day":3,"hour":9}}}}',
+            'synthetic-private-original', 2, '2026-01-01', 'synthetic-private-add',
+            encode(sha256(convert_to('synthetic-private-add', 'UTF8')), 'hex'), repeat('e', 64), repeat('f', 64),
+            '2026-01-01', '2099-01-01');
+        INSERT INTO public.serverpod_calendar_organizer_add_delivery (id, "scopeKey", "additionId", "recipientAddress",
+            "routeRef", "nextAttemptAt", "expiresAt")
+        VALUES ('{add_delivery}', 'synthetic-source-inventory', '{add_id}', 'synthetic-recipient@example.test',
+            'synthetic-private-add-route', '2026-01-01', '2099-01-01');
+        INSERT INTO public.serverpod_calendar_counter_proposal (id, "scopeKey", "meetingId", "publicationId", generation,
+            "attendeeAddress", "originReference", source, "sourceDigest", "sourceStamp", timing, "receivedAt", "expiresAt",
+            disposition, "resolvedAt", "declineId")
+        VALUES ('{proposal}', 'synthetic-source-inventory', '{organizer_meeting}', '{organizer_publication}', 1,
+            'synthetic-recipient@example.test', 'synthetic-private-origin', 'synthetic-private-counter',
+            repeat('a',64), '2026-01-01', '{{"kind":"utc","start":{{"year":2030,"month":1,"day":3,"hour":9}}}}',
+            '2026-01-01', '2099-01-01', 'declined', '2026-01-01', '{decline}');
+        INSERT INTO public.serverpod_calendar_counter_decline (id, "scopeKey", "proposalId", "publicationId", generation,
+            "organizerAddress", "organizerAuthorityRef", "attendeeAddress", "routeRef", payload, "payloadDigest",
+            stamp, "createdAt", "expiresAt", "nextAttemptAt")
+        VALUES ('{decline}', 'synthetic-source-inventory', '{proposal}', '{organizer_publication}', 1,
+            'synthetic-organizer@example.test', 'synthetic-private-authority', 'synthetic-recipient@example.test',
+            'synthetic-private-counter-route', 'synthetic-private-decline',
+            encode(sha256(convert_to('synthetic-private-decline', 'UTF8')), 'hex'),
+            '2026-01-01', '2026-01-01', '2099-01-01', '2026-01-01');
+        {capture_delivery("organizerAdd")}
+        {capture_delivery("organizerCounterDecline")}
+        INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
+        VALUES ('{upgrade}', 20, 'organizerAdd', true), ('{upgrade}', 20, 'organizerCounterDecline', true);
+    """
+
+    def followup_args(family, delivery):
+        return f"'{upgrade}', 1, 10, '{family}', '{delivery}'"
+
+    def read_followup(family, delivery):
+        return f"SELECT public.serverpod_calendar_read_timezone_organizer_followup({followup_args(family, delivery)});"
+
+    add_read = read_followup("organizerAdd", add_delivery)
+    decline_read = read_followup("organizerCounterDecline", decline)
+    captures = sql(database, f"BEGIN; {followup_setup} {add_read} {decline_read} ROLLBACK;").splitlines()
+    add_page, decline_page = map(json.loads, captures[-3:-1])
+    assert add_page["facts"]["submissionId"] == add_id and add_page["facts"]["zones"] == ["Europe/Stockholm"]
+    assert decline_page["facts"]["submissionId"] == organizer_publication and decline_page["facts"]["zones"] == []
+    assert decline_page["wires"][-1] == "synthetic-private-counter"
+    assert all("private" not in json.dumps(page["facts"]) for page in [add_page, decline_page])
+
+    def followup_proof(family, delivery, page, phase, projection, authority):
+        return f"""
+            SELECT public.serverpod_calendar_record_timezone_organizer_followup(
+                {followup_args(family, delivery)}, '{phase}', '{page["inputDigest"]}',
+                repeat('{projection}', 64), repeat('{authority}', 64));
+        """
+
+    add_current = followup_proof("organizerAdd", add_delivery, add_page, "current", "a", "c")
+    add_candidate = followup_proof("organizerAdd", add_delivery, add_page, "candidate", "a", "d")
+    add_changed = followup_proof("organizerAdd", add_delivery, add_page, "candidate", "f", "d")
+    decline_current = followup_proof("organizerCounterDecline", decline, decline_page, "current", "b", "c")
+    decline_candidate = followup_proof("organizerCounterDecline", decline, decline_page, "candidate", "b", "d")
+    authority = {"currentAuthorityDigest": "c" * 64, "candidateAuthorityDigest": "d" * 64}
+    followups = {
+        "organizerAdd": {add_delivery: authority},
+        "organizerCounterDecline": {decline: authority},
+    }
+
+    def check_followups(entries):
+        return f"""
+            SELECT public.serverpod_calendar_check_timezone_organizer_followups(
+                '{upgrade}', 1, $authorities${json.dumps(entries)}$authorities$);
+        """
+
+    followup_check = check_followups(followups)
+    staged = add_current + add_candidate + decline_current + decline_candidate
+    sql(database, f"BEGIN; {followup_setup} {staged} {add_current} {followup_check} ROLLBACK;")
+    sql(database, f"BEGIN; {followup_setup} {add_current} {add_changed} {decline_current} {decline_candidate} {followup_check} ROLLBACK;",
+        expected_error="require equivalent artifact projections and current coordinated authority")
+    sql(database, f"BEGIN; {followup_setup} {staged} {check_followups({})} ROLLBACK;",
+        expected_error="require a disposition for each unattempted delivery")
+    sql(database, f"""
+        BEGIN; {followup_setup} {staged}
+        UPDATE public.serverpod_calendar_organizer_add_delivery SET "routeRef" = 'changed-route' WHERE id = '{add_delivery}';
+        {followup_check} ROLLBACK;
+    """, expected_error="require equivalent artifact projections and current coordinated authority")
+    sql(database, f"""
+        BEGIN; {followup_setup}
+        UPDATE {organizer_p} SET recipients = '["synthetic-recipient@example.test","missing@example.test"]'
+        WHERE id = '{organizer_publication}';
+        {add_read} ROLLBACK;
+    """, expected_error="requires its complete pinned roster")
+    sql(database, f"""
+        BEGIN; {followup_setup}
+        UPDATE public.serverpod_calendar_counter_proposal SET disposition = 'pending' WHERE id = '{proposal}';
+        {decline_read} ROLLBACK;
+    """, expected_error="requires an unchanged never-claimed packet and empty attempt history")
+    sql(database, f"""
+        BEGIN; {followup_setup}
+        INSERT INTO public.serverpod_calendar_counter_attempt ("declineId", "attemptNumber", "leaseToken", "startedAt", outcome)
+        VALUES ('{decline}', 1, gen_random_uuid(), now(), 'uncertain');
+        {decline_read} ROLLBACK;
+    """, expected_error="requires an unchanged never-claimed packet and empty attempt history")
+    observed_followups = sql(database, f"""
+        BEGIN; {followup_setup} {staged} {followup_check}
+        SELECT state, "attemptCount", "terminalAt" IS NULL FROM public.serverpod_calendar_organizer_add_delivery WHERE id = '{add_delivery}';
+        SELECT state, "attemptCount", "terminalAt" IS NULL FROM public.serverpod_calendar_counter_decline WHERE id = '{decline}';
+        SELECT * FROM {ABORT}('{upgrade}', 1, 1, 64);
+        SELECT count(*) FROM public.serverpod_calendar_timezone_followup_proof;
+        ROLLBACK;
+    """).splitlines()
+    assert observed_followups[-5:-3] == ["pending|0|t", "pending|0|t"]
+    assert observed_followups[-2] == "0"
+
+
     lose_session(database, valid_pair + stage_carry(), committed=False, function_name=stage_recorder)
     assert sql(database, f"SELECT count(*) FROM {stage_table};") == "0"
     cleaned = sql(database, f"""
@@ -4030,6 +4155,7 @@ def install_activation_sql(database, *, definition=None, include_baseline=True):
             "timezone_organizer_carry_forward_stage_v1.sql", "timezone_organizer_withdrawal_v1.sql",
             "timezone_organizer_refresh_inputs_v1.sql", "timezone_organizer_refresh_stage_v1.sql",
             "timezone_organizer_refresh_activation_v1.sql",
+            "timezone_organizer_followup_inputs_v1.sql", "timezone_organizer_followup_proof_v1.sql",
             "timezone_organizer_history_v1.sql",
             "timezone_organizer_activation_preflight_v1.sql", "timezone_organizer_activation_write_v1.sql",
             "timezone_final_activation_v1.sql", "timezone_final_reopen_v1.sql",

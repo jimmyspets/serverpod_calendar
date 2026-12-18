@@ -58,6 +58,7 @@ part 'calendar_timezone_alarm_carry_forward.dart';
 part 'calendar_timezone_free_busy_carry_forward.dart';
 part 'calendar_timezone_free_busy_command_binding.dart';
 part 'calendar_timezone_organizer_carry_forward.dart';
+part 'calendar_timezone_organizer_followup.dart';
 part 'calendar_timezone_organizer_refresh.dart';
 part 'calendar_timezone_organizer_checkpoint.dart';
 part 'calendar_publication.dart';
@@ -648,6 +649,38 @@ abstract final class CalendarModule {
       admittedGeneration: admittedGeneration,
       scopeId: scopeId,
       deliveryId: deliveryId,
+      candidate: candidate,
+      reviewedDigest: reviewedDigest,
+      hostAuthorityDigest: hostAuthorityDigest,
+    );
+  }
+
+  /// Reproduce the exact ADD or DECLINECOUNTER worker submission under this
+  /// build and record its coordinated, actor-free source and route proof.
+  /// Repeat the current-side check in the owner's activation transaction.
+  static Future<void> checkTimezoneOrganizerFollowup(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int admittedGeneration,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required bool organizerAdd,
+    required bool candidate,
+    required String reviewedDigest,
+    required String hostAuthorityDigest,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.scheduling == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(session, runtime!)._timezoneOrganizerFollowup(
+      transaction,
+      upgradeId: upgradeId,
+      admittedGeneration: admittedGeneration,
+      scopeId: scopeId,
+      deliveryId: deliveryId,
+      organizerAdd: organizerAdd,
       candidate: candidate,
       reviewedDigest: reviewedDigest,
       hostAuthorityDigest: hostAuthorityDigest,

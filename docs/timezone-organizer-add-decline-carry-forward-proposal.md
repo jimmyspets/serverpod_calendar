@@ -30,3 +30,27 @@ reproduce the exact same submission and authorize its source and route.
 Validate stable bytes, route and source pins, exact detached originals,
 absent attempts, no-op persistence, stale authority, partial ADD roster,
 wrong proposal, and a candidate worker with a synthetic transport.
+
+## Implementation
+
+The [capture SQL](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_followup_inputs_v1.sql)
+binds the unchanged pending delivery to its actual source, event,
+meeting, publication, exact wire, artifact pair and attempt ledger.
+ADD also binds its entire published roster, including each route.
+
+Use `CalendarModule.checkTimezoneOrganizerFollowup` on each compiled
+build with the captured input digest and the coordinated host's
+current authority digest. It runs the existing method-specific worker
+source and route checks without claiming a delivery or calling
+transport. It fingerprints the exact submission and the pinned
+offset and daylight data for each zone used by its native and wire
+sources. Different fingerprints block activation.
+
+Repeat the current-build check inside the locked owner activation
+transaction. Supply `organizerFollowups` in the owner activation input,
+keyed by `organizerAdd` or `organizerCounterDecline`, then exact
+delivery ID. The entry contains `currentAuthorityDigest` and
+`candidateAuthorityDigest`. The owner rechecks inventories and the
+source capture against both proofs. A successful keep makes no
+change to the delivery, source, retry window or attempts. Abort and
+post-activation cleanup remove the private preparation proofs.

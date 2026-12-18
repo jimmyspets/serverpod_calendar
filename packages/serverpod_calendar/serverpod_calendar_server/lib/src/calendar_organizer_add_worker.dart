@@ -190,98 +190,7 @@ final class _OrganizerAddWorker {
         );
         return null;
       }
-      final addition = await CalendarOrganizerAddRecord.db.findById(
-        session,
-        row.additionId,
-        transaction: tx,
-      );
-      if (addition == null ||
-          addition.scopeKey != row.scopeKey ||
-          addition.expiresAt != row.expiresAt) {
-        throw _failure(CalendarFailureCode.unavailable);
-      }
-      final meeting = await CalendarSchedulingMeetingRecord.db.findById(
-        session,
-        addition.meetingId,
-        transaction: tx,
-      );
-      if (meeting == null || meeting.scopeKey != row.scopeKey) {
-        throw _failure(CalendarFailureCode.unavailable);
-      }
-      if ((await service._activeOrganizerAdd(meeting, tx))?.id != addition.id) {
-        throw _failure(CalendarFailureCode.dependencyConflict);
-      }
-      final publication = (await service._latest(meeting, tx))!;
-      final event = await service._eventInScope(
-        row.scopeKey,
-        meeting.eventId,
-        tx,
-      );
-      final basis = service._organizerAddBasis(event, meeting, publication);
-      final authority = await service._organizerAddRoutes(
-        meeting,
-        publication,
-        tx,
-      );
-      final rows = await service._organizerAddDeliveries(
-        addition,
-        publication.recipients,
-        tx,
-      );
-      final route = authority.routes
-          .where((r) => r.address == row.recipientAddress)
-          .singleOrNull;
-      if (route == null ||
-          route.routeRef != row.routeRef ||
-          rows.any(
-            (delivery) => !authority.routes.any(
-              (r) =>
-                  r.address == delivery.recipientAddress &&
-                  r.routeRef == delivery.routeRef,
-            ),
-          )) {
-        throw _failure(CalendarFailureCode.unavailable);
-      }
-      final work = RecurrenceWorkBudget(maxWork: eventMaxCandidateWork);
-      final message = service._organizerAddStored(
-        addition,
-        publication,
-        basis,
-        authority,
-        work,
-      );
-      final content = service._organizerAddContent(
-        basis,
-        addition.original,
-        work,
-      );
-      final proposed = service._organizerAddSnapshot(
-        basis,
-        content,
-        addition.eventRevision,
-        addition.eventUpdatedAt,
-      );
-      await service._schedulingHostCheck(
-        service._organizerAddContext(
-          event: event,
-          basis: basis,
-          authority: authority,
-          proposed: proposed,
-          addition: addition,
-          message: message,
-          recipient: route,
-        ),
-        tx,
-        phase,
-      );
-      return CalendarSchedulingSubmission(
-        deliveryKey: row.id!,
-        publicationId: addition.id!,
-        scopeKey: row.scopeKey,
-        organizerAddress: authority.organizerAddress,
-        recipient: route,
-        payload: addition.payload,
-      );
+      return await _authorizedSubmission(row, tx, phase);
     } on CalendarException catch (error) {
       final retryable = error.code == CalendarFailureCode.unavailable;
       await _closeAttempt(row, now, tx, retryable ? 'unavailable' : 'blocked');
@@ -294,6 +203,105 @@ final class _OrganizerAddWorker {
       );
       return null;
     }
+  }
+
+  Future<CalendarSchedulingSubmission> _authorizedSubmission(
+    CalendarOrganizerAddDeliveryRecord row,
+    Transaction tx,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    final addition = await CalendarOrganizerAddRecord.db.findById(
+      session,
+      row.additionId,
+      transaction: tx,
+    );
+    if (addition == null ||
+        addition.scopeKey != row.scopeKey ||
+        addition.expiresAt != row.expiresAt) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    final meeting = await CalendarSchedulingMeetingRecord.db.findById(
+      session,
+      addition.meetingId,
+      transaction: tx,
+    );
+    if (meeting == null || meeting.scopeKey != row.scopeKey) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    if ((await service._activeOrganizerAdd(meeting, tx))?.id != addition.id) {
+      throw _failure(CalendarFailureCode.dependencyConflict);
+    }
+    final publication = (await service._latest(meeting, tx))!;
+    final event = await service._eventInScope(
+      row.scopeKey,
+      meeting.eventId,
+      tx,
+    );
+    final basis = service._organizerAddBasis(event, meeting, publication);
+    final authority = await service._organizerAddRoutes(
+      meeting,
+      publication,
+      tx,
+    );
+    final rows = await service._organizerAddDeliveries(
+      addition,
+      publication.recipients,
+      tx,
+    );
+    final route = authority.routes
+        .where((r) => r.address == row.recipientAddress)
+        .singleOrNull;
+    if (route == null ||
+        route.routeRef != row.routeRef ||
+        rows.any(
+          (delivery) => !authority.routes.any(
+            (r) =>
+                r.address == delivery.recipientAddress &&
+                r.routeRef == delivery.routeRef,
+          ),
+        )) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    final work = RecurrenceWorkBudget(maxWork: eventMaxCandidateWork);
+    final message = service._organizerAddStored(
+      addition,
+      publication,
+      basis,
+      authority,
+      work,
+    );
+    final content = service._organizerAddContent(
+      basis,
+      addition.original,
+      work,
+    );
+    final proposed = service._organizerAddSnapshot(
+      basis,
+      content,
+      addition.eventRevision,
+      addition.eventUpdatedAt,
+    );
+    await service._schedulingHostCheck(
+      service._organizerAddContext(
+        event: event,
+        basis: basis,
+        authority: authority,
+        proposed: proposed,
+        addition: addition,
+        message: message,
+        recipient: route,
+      ),
+      tx,
+      phase,
+    );
+    return CalendarSchedulingSubmission(
+      deliveryKey: row.id!,
+      publicationId: addition.id!,
+      scopeKey: row.scopeKey,
+      organizerAddress: authority.organizerAddress,
+      recipient: route,
+      payload: addition.payload,
+    );
   }
 
   Future<void> _cleanup() async {
