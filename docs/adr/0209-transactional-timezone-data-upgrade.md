@@ -165,6 +165,20 @@ and route proof. The result carries those requirements and digests.
 Candidate projection, current host authority and a recorded disposition
 are still required before activation.
 
+The [snapshot input reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_snapshot_inputs_v1.sql)
+pairs the saved publish or share command and its delivery evidence
+with the captured booking and availability inputs. The offline
+`--freebusy-snapshot` command matches the saved occupied periods against
+the old artifact before comparing the candidate for the exact saved
+window. It clips the complete partition before omitting free intervals
+and applies the native interval limit. A mismatch or incomplete source
+blocks the proof. The
+[owner-only recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_snapshot_results_v1.sql)
+rechecks all bound inputs and records only digests, counts or blocker
+codes. Exact retries are idempotent and abort removes the proof.
+Current source and route authorization, unresolved transport and the
+final delivery disposition remain separate.
+
 ## Database activation model under review
 
 | Private record | Proposed fields and keys |

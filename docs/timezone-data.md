@@ -215,6 +215,17 @@ candidate projection proof, while a request or refusal needs its current
 source and route checked. The result contains digests and counts and
 performs no delivery or database writes.
 
+For pending publish or share commands, pass the private page from
+`serverpod_calendar_read_timezone_freebusy_snapshot_inputs` to
+`--freebusy-snapshot`. The command compares the saved occupied periods
+with both reviewed artifacts for the command's original UTC window.
+An invalid or stale saved projection blocks the comparison. The
+`serverpod_calendar_record_timezone_freebusy_snapshot` recorder binds
+the result to the captured delivery, command, attempts and both calendar
+input digests. Source and route authorization and delivery disposition
+still require their own decisions. Keep the private input out of logs
+and version control.
+
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
 It applies the runtime recurrence rule to each artifact with a shared

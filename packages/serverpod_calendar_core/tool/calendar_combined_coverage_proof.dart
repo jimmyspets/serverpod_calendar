@@ -1,10 +1,16 @@
 part of 'compare_timezone_artifacts.dart';
 
+typedef CalendarFreeBusySnapshotGeometry = ({
+  UtcWindow window,
+  List<AvailabilityInterval> occupied,
+});
+
 Map<String, Object> compareCombinedCalendarCoverageFiles(
   List<String> paths, {
   required Map<String, BookingHorizon> events,
   required Map<String, AvailabilityRuleHorizon> rules,
   required bool fallbackUnavailable,
+  CalendarFreeBusySnapshotGeometry? snapshot,
 }) {
   if (paths.length != 4) {
     throw const FormatException(
@@ -23,6 +29,7 @@ Map<String, Object> compareCombinedCalendarCoverageFiles(
     events: events,
     rules: rules,
     fallbackUnavailable: fallbackUnavailable,
+    snapshot: snapshot,
   );
 }
 
@@ -37,6 +44,7 @@ Map<String, Object> compareCombinedCalendarCoverage({
   required Map<String, BookingHorizon> events,
   required Map<String, AvailabilityRuleHorizon> rules,
   required bool fallbackUnavailable,
+  CalendarFreeBusySnapshotGeometry? snapshot,
 }) {
   final current = _artifact(currentBytes, currentToolchain, 'Current');
   final candidate = _artifact(candidateBytes, candidateToolchain, 'Candidate');
@@ -62,14 +70,71 @@ Map<String, Object> compareCombinedCalendarCoverage({
     ).where((interval) => interval.kind != AvailabilityKind.free),
   ]);
 
+  final before = compose(bookings.before, availability.before);
+  final after = compose(bookings.after, availability.after);
+  if (snapshot != null) {
+    return {
+      ...identities,
+      ..._compareFreeBusySnapshotGeometry(before, after, snapshot),
+    };
+  }
   return {
     ...identities,
-    ..._compareCoveragePartitions(
-      compose(bookings.before, availability.before),
-      compose(bookings.after, availability.after),
-    ),
+    ..._compareCoveragePartitions(before, after),
     'changedBookingEvents': bookings.changed,
   };
+}
+
+Map<String, Object> _compareFreeBusySnapshotGeometry(
+  List<AvailabilityInterval> before,
+  List<AvailabilityInterval> after,
+  CalendarFreeBusySnapshotGeometry snapshot,
+) {
+  final window = snapshot.window;
+  final supported = _availabilityProofWindow();
+  Map<String, Object> blocked(String reason) => {
+    'outcome': 'blocked',
+    'reason': reason,
+  };
+  if (window.start.isBefore(supported.start) ||
+      window.end.isAfter(supported.end) ||
+      window.duration > const Duration(days: 31) ||
+      snapshot.occupied.length > 1000) {
+    return blocked('snapshotBounds');
+  }
+
+  final retained = [...snapshot.occupied]
+    ..sort((a, b) => a.window.start.compareTo(b.window.start));
+  var previousEnd = window.start;
+  for (final interval in retained) {
+    if (interval.kind == AvailabilityKind.free ||
+        interval.window.start.isBefore(previousEnd) ||
+        interval.window.end.isAfter(window.end)) {
+      return blocked('invalidStoredSnapshot');
+    }
+    previousEnd = interval.window.end;
+  }
+
+  List<AvailabilityInterval> clip(List<AvailabilityInterval> partition) => [
+    for (final interval in partition)
+      if (window.intersection(interval.window) case final clipped?)
+        AvailabilityInterval(window: clipped, kind: interval.kind),
+  ];
+  final oldWindow = clip(before);
+  final newWindow = clip(after);
+  if (oldWindow.length > 1000 || newWindow.length > 1000) {
+    return blocked('snapshotProjectionLimit');
+  }
+  bool isOccupied(AvailabilityInterval interval) =>
+      interval.kind != AvailabilityKind.free;
+  final oldOccupied = oldWindow.where(isOccupied).toList();
+  final newOccupied = newWindow.where(isOccupied).toList();
+  final currentSummary = _coveragePartitionSummary(oldOccupied);
+  if (_coveragePartitionSummary(retained)['digest'] !=
+      currentSummary['digest']) {
+    return blocked('storedSnapshotMismatch');
+  }
+  return _compareCoveragePartitions(oldOccupied, newOccupied);
 }
 
 Map<String, Object> _calendarCoverageArtifactIdentity(

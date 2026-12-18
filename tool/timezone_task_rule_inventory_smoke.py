@@ -1,5 +1,6 @@
 """Verify task and availability timezone inventories in an isolated database."""
 
+from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from hashlib import sha256
@@ -410,7 +411,6 @@ def verify(database):
     assert combined["partition"]["current"] == combined["partition"]["candidate"]
     assert combined["partition"]["current"]["intervals"] == 5
     assert combined["changedBookingEvents"] == [] and combined["outcome"] == "unchanged"
-
     def submit_combined(report):
         return f'''
             SELECT * FROM {RECORD_COMBINED}(
@@ -596,6 +596,81 @@ def verify(database):
     drift = f'''UPDATE public.{deliveries} SET "attemptCount" = 2 WHERE id = '{delivery_prefix}1';'''
     sql(database, f"BEGIN; {drift} {freebusy_evidence(1)} ROLLBACK;",
         expected_error="Captured free/busy delivery observation changed")
+
+    snapshot_read = f'''
+        SELECT public.serverpod_calendar_read_timezone_freebusy_snapshot_inputs(
+            '{upgrade}', 1, 10, '{delivery_prefix}1'
+        );
+    '''
+    sql(database, snapshot_read, expected_error="does not have a captured snapshot command")
+
+    def snapshot_setup(tentative_end):
+        payload = "\r\n".join([
+            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Synthetic//Snapshot//EN",
+            "METHOD:REPLY", "BEGIN:VFREEBUSY", "UID:hidden-synthetic-snapshot",
+            "DTSTAMP:20300103T000000Z", "DTSTART:20300103T000000Z", "DTEND:20300105T000000Z",
+            "ORGANIZER:mailto:synthetic-organizer@example.invalid",
+            "ATTENDEE:mailto:synthetic-attendee@example.invalid",
+            "FREEBUSY;FBTYPE=BUSY:20300103T000000Z/20300104T000000Z",
+            f"FREEBUSY;FBTYPE=BUSY-TENTATIVE:20300104T090000Z/{tentative_end}",
+            "END:VFREEBUSY", "END:VCALENDAR", "",
+        ])
+        payload_bytes = payload.encode()
+        wire = b64encode(payload_bytes).decode()
+        return f'''
+            UPDATE public.{commands}
+            SET action = 'share', method = 'reply', "calendarId" = '{calendar}',
+                payload = convert_from(decode('{wire}', 'base64'), 'UTF8'),
+                "payloadDigest" = '{sha256(payload_bytes).hexdigest()}'
+            WHERE id = '61000000-0000-4000-8000-000000000001';
+        '''
+    def snapshot_capture(tentative_end):
+        setup = snapshot_setup(tentative_end)
+        return json.loads(sql(database,
+            f"BEGIN; {two_rules} {setup} {snapshot_read} ROLLBACK;").splitlines()[-2])
+
+    snapshot_page = snapshot_capture("20300104T100000Z")
+    snapshot_result = proof_cli(snapshot_page, mode="--freebusy-snapshot")
+    assert snapshot_result.returncode == 0, snapshot_result.stderr
+    snapshot_report = json.loads(snapshot_result.stdout)
+    assert snapshot_report["outcome"] == "unchanged", snapshot_report
+    assert snapshot_report["partition"]["current"] == snapshot_report["partition"]["candidate"]
+    assert snapshot_report["partition"]["current"]["intervals"] == 2
+    assert snapshot_report["bookingInputDigest"] == paired["bookings"]["inputDigest"]
+    assert snapshot_report["payloadDigest"] == snapshot_page["payloadDigest"]
+    assert "hidden-synthetic-snapshot" not in snapshot_result.stdout
+    assert "example.invalid" not in snapshot_result.stdout
+    stale_snapshot_result = proof_cli(snapshot_capture("20300104T110000Z"), mode="--freebusy-snapshot")
+    assert stale_snapshot_result.returncode == 0, stale_snapshot_result.stderr
+    stale_snapshot = json.loads(stale_snapshot_result.stdout)
+    assert stale_snapshot["reason"] == "storedSnapshotMismatch" and "partition" not in stale_snapshot
+    changed_payload = {**snapshot_page, "payload": snapshot_page["payload"] + " "}
+    rejected = proof_cli(changed_payload, mode="--freebusy-snapshot")
+    assert rejected.returncode != 0 and not rejected.stdout
+
+
+    snapshot_recorder = "public.serverpod_calendar_record_timezone_freebusy_snapshot"
+    snapshot_evidence_table = "public.serverpod_calendar_timezone_freebusy_snapshot_evidence"
+
+    def record_snapshot(report):
+        return f'''
+            SELECT * FROM {snapshot_recorder}(
+                '{upgrade}', 1, 10, '{delivery_prefix}1', $report${json.dumps(report)}$report$
+            );
+        '''
+
+    good_snapshot_setup = snapshot_setup("20300104T100000Z")
+    snapshot_stmt = record_snapshot(snapshot_report)
+    wrong_partition = deepcopy(snapshot_report)
+    wrong_partition["partition"]["candidate"]["intervals"] = 1001
+    sql(database, f"BEGIN; {two_rules} {good_snapshot_setup} {record_snapshot(wrong_partition)} ROLLBACK;",
+        expected_error="exceeds its interval limit")
+    sql(database, f"BEGIN; {two_rules} {snapshot_setup('20300104T110000Z')} {snapshot_stmt} ROLLBACK;",
+        expected_error="does not match the current capture")
+    blocker_statement = record_snapshot(stale_snapshot)
+    blocked_save = sql(database,
+        f"BEGIN; {two_rules} {snapshot_setup('20300104T110000Z')} {blocker_statement} {blocker_statement} ROLLBACK;")
+    assert blocked_save.splitlines()[-3:-1] == ["1", "0"]
 
     tampered_page = deepcopy(calendar_page)
     tampered_page["inputDigest"] = "0" * 64
@@ -994,6 +1069,15 @@ def verify(database):
     assert json.loads(limited["recurrenceJson"]) == {"overLimit": True}
     sql(database, record_history(), expected_error="membership input changed")
     assert sql(database, f"SELECT count(*) FROM {TIMING} WHERE outcome = 'blocked';") == "1"
+    lose_session(database, f"{two_rules} {good_snapshot_setup} {snapshot_stmt}",
+        committed=False, function_name=snapshot_recorder)
+    assert sql(database, f"SELECT count(*) FROM {snapshot_evidence_table};") == "0"
+    lose_session(database, f"{two_rules} {good_snapshot_setup} {snapshot_stmt}",
+        committed=True, function_name=snapshot_recorder)
+    assert sql(database, snapshot_stmt) == "0"
+    assert sql(database, f"SELECT outcome FROM {snapshot_evidence_table};") == "unchanged"
+    assert sql(database, f"SELECT state FROM public.{deliveries} WHERE id = '{delivery_prefix}1';") == "queued"
+
     sql(database, f"UPDATE {SCOPES} SET revision = 10 WHERE id = 10;")
     sql(database, page("task"), expected_error="scope revision changed")
     sql(database, task_inputs("zoned"), expected_error="scope revision changed")
@@ -1007,7 +1091,9 @@ def verify(database):
     sql(database, task_inputs("zoned"), expected_error="matching closed activation gate")
     for _ in range(15):
         assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "2|t|2"
+    assert sql(database, abort) == "2|f|1"
+    assert sql(database, abort) == "1|t|2"
+    assert sql(database, f"SELECT count(*) FROM {snapshot_evidence_table};") == "0"
     assert sql(database, f"SELECT count(*) FROM {checkpoint_table};") == "0"
     assert sql(database, f"SELECT count(*) FROM {delivery_work};") == "0"
     assert sql(database, f"SELECT count(*) FROM {RETAINED_EVIDENCE};") == "0"
@@ -1044,7 +1130,8 @@ def main():
                 "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
-                "timezone_freebusy_delivery_evidence_v1.sql",
+                "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
+                "timezone_freebusy_snapshot_results_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))

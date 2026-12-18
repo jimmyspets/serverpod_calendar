@@ -1626,6 +1626,97 @@ void main() {
     },
   );
 
+  test('matches the old saved snapshot and compares only its exact window', () {
+    final old = _artifact([
+      _zone('Test/Changed', [_offset(1), _offset(1)]),
+    ]);
+    final next = _artifact([
+      _zone('Test/Changed', [_offset(2), _offset(2)]),
+    ]);
+    CivilDateTime local(int day, int hour) => CivilDateTime(
+      date: CalendarDate(year: 2030, month: 1, day: day),
+      hour: hour,
+      minute: 0,
+    );
+    final span = (endExclusive: null, duration: CalendarDuration(hours: 1));
+    TimedBookingHorizon moving(int day) => TimedBookingHorizon(
+      start: local(day, 9),
+      geometry: span,
+      zoneId: 'Test/Changed',
+    );
+    final window = UtcWindow(
+      start: DateTime.utc(2030, 1, 3, 7, 30),
+      end: DateTime.utc(2030, 1, 3, 8, 30),
+    );
+    final saved = AvailabilityInterval(
+      window: UtcWindow(start: DateTime.utc(2030, 1, 3, 8), end: window.end),
+      kind: AvailabilityKind.busy,
+    );
+    Map<String, Object> compare(
+      Map<String, BookingHorizon> events,
+      List<AvailabilityInterval> occupied,
+    ) => compareCombinedCalendarCoverage(
+      currentBytes: old,
+      currentToolchain: _manifest(old),
+      candidateBytes: next,
+      candidateToolchain: _manifest(next, release: '2026f'),
+      events: events,
+      rules: {},
+      fallbackUnavailable: false,
+      snapshot: (window: window, occupied: occupied),
+    );
+    final changed = compare({'moving': moving(3)}, [saved]);
+    expect(changed['outcome'], 'changed');
+    expect((changed['current'] as Map)['intervals'], 1);
+    expect((changed['candidate'] as Map)['intervals'], 1);
+    final mismatch = compare({'moving': moving(3)}, []);
+    expect(mismatch['reason'], 'storedSnapshotMismatch');
+    expect(mismatch.containsKey('candidate'), isFalse);
+    expect(compare({'outside': moving(4)}, [])['outcome'], 'unchanged');
+    final invalid = compare({'moving': moving(3)}, [saved, saved]);
+    expect(invalid['reason'], 'invalidStoredSnapshot');
+  });
+
+  test('snapshot proof charges free gaps to the native partition limit', () {
+    final bytes = _artifact([
+      _zone('Test/Fixed', [_offset(1), _offset(1)]),
+    ]);
+    final result = compareCombinedCalendarCoverage(
+      currentBytes: bytes,
+      currentToolchain: _manifest(bytes),
+      candidateBytes: bytes,
+      candidateToolchain: _manifest(bytes, release: '2026f'),
+      events: {
+        'dense': TimedBookingHorizon(
+          start: CivilDateTime(
+            date: CalendarDate(year: 2030, month: 1, day: 3),
+            hour: 0,
+            minute: 0,
+          ),
+          geometry: (
+            endExclusive: null,
+            duration: CalendarDuration(minutes: 30),
+          ),
+          rule: TimedRecurrenceRule(
+            frequency: TimedRecurrenceFrequency.hourly,
+            count: 501,
+          ),
+        ),
+      },
+      rules: {},
+      fallbackUnavailable: false,
+      snapshot: (
+        window: UtcWindow(
+          start: DateTime.utc(2030, 1, 3),
+          end: DateTime.utc(2030, 2, 1),
+        ),
+        occupied: [],
+      ),
+    );
+    expect(result['reason'], 'snapshotProjectionLimit');
+    expect(result.containsKey('current'), isFalse);
+  });
+
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
       _zone('Test/A', [_offset(1), _offset(1)]),
