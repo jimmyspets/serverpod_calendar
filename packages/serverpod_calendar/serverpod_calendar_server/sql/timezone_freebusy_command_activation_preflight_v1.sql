@@ -1,5 +1,5 @@
 -- Apply as schema owner after timezone_freebusy_command_binding_stage_v1.sql
--- timezone_freebusy_data_free_v1.sql and timezone_final_activation_guards_v1.sql.
+-- timezone_freebusy_data_free_v1.sql and timezone_freebusy_acceptance_preflight_v1.sql.
 BEGIN;
 
 -- Remove the earlier six-argument version when updating an existing install.
@@ -11,16 +11,22 @@ DROP FUNCTION IF EXISTS public.serverpod_calendar_preflight_timezone_freebusy_co
     uuid, bigint, bigint, jsonb, jsonb, jsonb, jsonb
 );
 
+DROP FUNCTION IF EXISTS public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
+    uuid, bigint, bigint, jsonb, jsonb, jsonb, jsonb, jsonb
+);
+
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
     requested_upgrade uuid, admitted_generation bigint, expected_preparation_revision bigint,
     old_build jsonb, candidate_build jsonb, authorized_commands jsonb,
     authorized_data_free jsonb DEFAULT '{}'::jsonb,
-    reviewed_retries jsonb DEFAULT '{}'::jsonb
+    reviewed_retries jsonb DEFAULT '{}'::jsonb,
+    reviewed_acceptances jsonb DEFAULT '{}'::jsonb
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog
 AS $preflight$
 DECLARE
+    acceptance_plan jsonb;
     captured record;
     checked record;
     binding jsonb;
@@ -54,6 +60,17 @@ BEGIN
         old_build->>'iana', old_build->>'sha256', (old_build->>'profile')::bigint,
         candidate_build->>'iana', candidate_build->>'sha256', (candidate_build->>'profile')::bigint
     );
+    acceptance_plan := public.serverpod_calendar_preflight_timezone_freebusy_acceptance(
+        requested_upgrade, admitted_generation, expected_preparation_revision,
+        old_build->>'iana', old_build->>'sha256', (old_build->>'profile')::bigint,
+        candidate_build->>'iana', candidate_build->>'sha256', (candidate_build->>'profile')::bigint,
+        reviewed_acceptances
+    );
+    write_rows := (acceptance_plan->>'writeRows')::integer;
+    write_bytes := (acceptance_plan->>'rewriteBytes')::bigint;
+    SELECT ARRAY(SELECT value::bigint FROM jsonb_array_elements_text(acceptance_plan->'changedScopes'))
+    INTO changed_scopes;
+
     FOR captured IN
         SELECT prep.scope_id, checkpoint.inventory_complete, checkpoint.review_required
         FROM public.serverpod_calendar_timezone_scope_preparation AS prep
@@ -62,7 +79,7 @@ BEGIN
             AND checkpoint.family = 'freeBusy'
         WHERE prep.upgrade_id = requested_upgrade ORDER BY prep.scope_id
     LOOP
-        IF captured.inventory_complete IS NOT TRUE OR captured.review_required <> (
+        IF captured.inventory_complete IS NOT TRUE OR captured.review_required IS DISTINCT FROM (
             SELECT count(*) FROM public.serverpod_calendar_timezone_delivery_work AS work
             WHERE work.upgrade_id = requested_upgrade AND work.scope_id = captured.scope_id
                 AND work.family = 'freeBusy'
@@ -83,17 +100,70 @@ BEGIN
         LEFT JOIN public.serverpod_calendar_timezone_freebusy_nonacceptance AS denied
             ON denied.upgrade_id = work.upgrade_id AND denied.scope_id = work.scope_id
                 AND denied.delivery_id = work.delivery_id
+        LEFT JOIN public.serverpod_calendar_timezone_freebusy_acceptance AS accepted
+            ON accepted.upgrade_id = work.upgrade_id AND accepted.scope_id = work.scope_id
+                AND accepted.delivery_id = work.delivery_id
         WHERE work.upgrade_id = requested_upgrade AND work.family = 'freeBusy'
-            AND (
+            AND (delivery.id IS NULL OR CASE WHEN accepted.delivery_id IS NOT NULL THEN
+                work.classification <> 'claimRequiresReview' OR denied.delivery_id IS NOT NULL
+                OR data_free.delivery_id IS NOT NULL
+                OR (staged.command_id IS NOT NULL AND (
+                    authorized_commands->(staged.command_id::text)->(delivery.id::text)
+                ) IS DISTINCT FROM jsonb_build_object(
+                    'acceptanceAuditDigest', reviewed_acceptances->>(delivery.id::text)
+                ))
+            ELSE (
                 (work.classification <> 'pendingRequiresProof' AND NOT (
                     work.classification = 'claimRequiresReview'
                     AND (staged.command_id IS NOT NULL OR data_free.delivery_id IS NOT NULL) AND denied.delivery_id IS NOT NULL
                 ))
                 OR ((staged.command_id IS NULL) = (data_free.delivery_id IS NULL))
-            )
+                OR coalesce(authorized_commands->(staged.command_id::text)->(delivery.id::text)
+                    ? 'acceptanceAuditDigest', false)
+            ) END)
     ) THEN
         RAISE EXCEPTION 'Free/busy command activation has unresolved or unstaged delivery work';
     END IF;
+
+    -- Reconcile the complete sibling set even for acceptance-only and data-free
+    -- commands, which do not have a snapshot binding stage.
+    FOR checked IN
+        SELECT DISTINCT work.scope_id, delivery."commandId" AS command_id
+        FROM public.serverpod_calendar_timezone_delivery_work AS work
+        JOIN public.serverpod_calendar_fb_delivery AS delivery ON delivery.id = work.delivery_id
+        WHERE work.upgrade_id = requested_upgrade AND work.family = 'freeBusy'
+        ORDER BY work.scope_id, delivery."commandId"
+    LOOP
+        IF NOT EXISTS (
+            SELECT FROM public.serverpod_calendar_fb_command AS command
+            JOIN public.serverpod_calendar_scope AS scope
+                ON scope.id = checked.scope_id AND scope."scopeKey" = command."scopeKey"
+            WHERE command.id = checked.command_id AND command."terminalAt" IS NULL
+                AND command."scrubbedAt" IS NULL
+                AND NOT EXISTS (
+                    SELECT FROM (
+                        SELECT sibling.* FROM public.serverpod_calendar_fb_delivery AS sibling
+                        WHERE sibling."commandId" = command.id ORDER BY sibling.id LIMIT 65
+                    ) AS sibling
+                    LEFT JOIN public.serverpod_calendar_timezone_delivery_work AS work
+                        ON work.upgrade_id = requested_upgrade AND work.scope_id = checked.scope_id
+                            AND work.family = 'freeBusy' AND work.delivery_id = sibling.id
+                    WHERE sibling."scopeKey" IS DISTINCT FROM command."scopeKey"
+                        OR sibling."ownerKey" IS DISTINCT FROM command."ownerKey"
+                        OR sibling.generation IS DISTINCT FROM command.generation
+                        OR CASE WHEN sibling."terminalAt" IS NULL THEN work.delivery_id IS NULL
+                            ELSE work.delivery_id IS NOT NULL
+                                OR sibling.state NOT IN ('accepted', 'failed', 'expired', 'superseded', 'withdrawn')
+                                OR sibling."leaseOwner" IS NOT NULL OR sibling."leaseToken" IS NOT NULL
+                                OR sibling."leaseUntil" IS NOT NULL END
+                )
+        ) OR (SELECT count(*) FROM (
+            SELECT id FROM public.serverpod_calendar_fb_delivery
+            WHERE "commandId" = checked.command_id LIMIT 65
+        ) AS bounded) > 64 THEN
+            RAISE EXCEPTION 'Free/busy activation has incomplete or inconsistent command siblings';
+        END IF;
+    END LOOP;
 
     FOR checked IN
         SELECT stage.scope_id, stage.command_id
@@ -114,7 +184,7 @@ BEGIN
                 'scopeId', checked.scope_id, 'commandId', checked.command_id,
                 'oldIdentity', binding->'oldIdentity', 'targetIdentity', binding->'targetIdentity'
             ));
-            IF changed_scopes[array_upper(changed_scopes, 1)] IS DISTINCT FROM checked.scope_id
+            IF NOT (checked.scope_id = ANY(changed_scopes))
             THEN
                 changed_scopes := array_append(changed_scopes, checked.scope_id);
             END IF;
@@ -211,12 +281,14 @@ BEGIN
     RETURN jsonb_build_object('writeRows', write_rows, 'rewriteBytes', write_bytes,
         'changedScopes', changed_scopes, 'commandRewrites', rewrites)
         || CASE WHEN jsonb_array_length(retry_rewrites) > 0
-            THEN jsonb_build_object('retryRewrites', retry_rewrites) ELSE '{}'::jsonb END;
+            THEN jsonb_build_object('retryRewrites', retry_rewrites) ELSE '{}'::jsonb END
+        || CASE WHEN write_rows > 0 AND acceptance_plan->'writeRows' <> '0'::jsonb
+            THEN acceptance_plan - ARRAY['writeRows', 'rewriteBytes', 'changedScopes'] ELSE '{}'::jsonb END;
 END;
 $preflight$;
 
 REVOKE ALL ON FUNCTION public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
-    uuid, bigint, bigint, jsonb, jsonb, jsonb, jsonb, jsonb
+    uuid, bigint, bigint, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb
 ) FROM PUBLIC;
 
 COMMIT;

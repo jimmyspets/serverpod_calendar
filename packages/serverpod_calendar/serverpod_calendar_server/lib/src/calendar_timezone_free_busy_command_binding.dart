@@ -14,11 +14,13 @@ extension _TimezoneFreeBusyCommandBinding on CalendarService {
     authorizedDeliveries,
     required bool stage,
     required Map<UuidValue, String> retryAuditDigests,
+    required Map<UuidValue, String> acceptanceAuditDigests,
   }) async {
     final gate = _runtime.timezoneActivation;
     if (gate == null ||
         authorizedDeliveries.isEmpty ||
-        authorizedDeliveries.length > 64 ||
+        authorizedDeliveries.length + acceptanceAuditDigests.length > 64 ||
+        acceptanceAuditDigests.keys.any(authorizedDeliveries.containsKey) ||
         !retryAuditDigests.keys.every(authorizedDeliveries.containsKey)) {
       throw _failure(CalendarFailureCode.unavailable);
     }
@@ -26,7 +28,10 @@ extension _TimezoneFreeBusyCommandBinding on CalendarService {
     final reviewedCandidate = Map<String, Object>.unmodifiable(candidateBuild);
     final reviewedDeliveries = Map.unmodifiable(authorizedDeliveries);
     final reviewedAudits = Map.unmodifiable(retryAuditDigests);
-    final authorization = <String, Object>{};
+    final authorization = <String, Object>{
+      for (final entry in acceptanceAuditDigests.entries)
+        entry.key.toString(): {'acceptanceAuditDigest': entry.value},
+    };
     final deliveryIds = reviewedDeliveries.keys.toList()
       ..sort((left, right) => left.toString().compareTo(right.toString()));
     for (final deliveryId in deliveryIds) {
