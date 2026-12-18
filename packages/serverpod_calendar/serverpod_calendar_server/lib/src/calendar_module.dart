@@ -536,6 +536,7 @@ abstract final class CalendarModule {
     required bool stage,
     Map<UuidValue, String> retryAuditDigests = const {},
     Map<UuidValue, String> acceptanceAuditDigests = const {},
+    Map<UuidValue, String> withdrawalAuditDigests = const {},
   }) {
     final runtime = _installed[session.serverpod];
     if (runtime?.freeBusyExchanges == null) {
@@ -551,6 +552,7 @@ abstract final class CalendarModule {
       stage: stage,
       retryAuditDigests: retryAuditDigests,
       acceptanceAuditDigests: acceptanceAuditDigests,
+      withdrawalAuditDigests: withdrawalAuditDigests,
     );
   }
 

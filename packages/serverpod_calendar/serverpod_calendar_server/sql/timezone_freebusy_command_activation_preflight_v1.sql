@@ -27,6 +27,10 @@ SET search_path = pg_catalog
 AS $preflight$
 DECLARE
     acceptance_plan jsonb;
+    terminal_commands jsonb;
+    withdrawals jsonb := '[]'::jsonb;
+    withdrawal jsonb;
+    write_time timestamp without time zone;
     captured record;
     checked record;
     binding jsonb;
@@ -66,6 +70,8 @@ BEGIN
         candidate_build->>'iana', candidate_build->>'sha256', (candidate_build->>'profile')::bigint,
         reviewed_acceptances
     );
+    write_time := (acceptance_plan->>'writeTime')::timestamp;
+    terminal_commands := acceptance_plan->'terminalCommands';
     write_rows := (acceptance_plan->>'writeRows')::integer;
     write_bytes := (acceptance_plan->>'rewriteBytes')::bigint;
     SELECT ARRAY(SELECT value::bigint FROM jsonb_array_elements_text(acceptance_plan->'changedScopes'))
@@ -176,7 +182,30 @@ BEGIN
             requested_upgrade, admitted_generation, checked.scope_id, checked.command_id,
             old_build, candidate_build, authorized_commands->(checked.command_id::text)
         );
-        IF binding->'writeRows' = '1'::jsonb THEN
+        IF binding ? 'withdrawals' THEN
+            terminal_commands := terminal_commands || jsonb_build_array(jsonb_build_object(
+                'scopeId', checked.scope_id, 'commandId', checked.command_id
+            ));
+            write_rows := write_rows + 1;
+            write_bytes := write_bytes + octet_length(jsonb_build_object('terminalAt', write_time)::text);
+            FOR withdrawal IN SELECT value FROM jsonb_array_elements(binding->'withdrawals')
+            LOOP
+                withdrawal := withdrawal || jsonb_build_object('commandId', checked.command_id);
+                withdrawals := withdrawals || jsonb_build_array(withdrawal);
+                write_rows := write_rows + 2;
+                write_bytes := write_bytes + octet_length(jsonb_build_object('state', 'withdrawn', 'terminalAt', write_time)::text)
+                    + octet_length(jsonb_build_object(
+                        'deliveryId', withdrawal->'deliveryId', 'upgradeId', requested_upgrade,
+                        'reason', 'timezoneSnapshotChanged', 'recordedAt', write_time,
+                        'inputDigest', withdrawal->'carryForwardDigest', 'authorityDigest', withdrawal->'hostAuthorityDigest',
+                        'handoffAuditDigest', withdrawal->'withdrawalAuditDigest'
+                    )::text);
+                PERFORM public.serverpod_calendar_check_timezone_activation_write_budget(2 + write_rows, write_bytes);
+            END LOOP;
+            IF NOT (checked.scope_id = ANY(changed_scopes)) THEN
+                changed_scopes := array_append(changed_scopes, checked.scope_id);
+            END IF;
+        ELSIF binding->'writeRows' = '1'::jsonb THEN
             write_rows := write_rows + 1;
             write_bytes := write_bytes + (binding->>'rewriteBytes')::integer;
             PERFORM public.serverpod_calendar_check_timezone_activation_write_budget(2 + write_rows, write_bytes);
@@ -282,8 +311,11 @@ BEGIN
         'changedScopes', changed_scopes, 'commandRewrites', rewrites)
         || CASE WHEN jsonb_array_length(retry_rewrites) > 0
             THEN jsonb_build_object('retryRewrites', retry_rewrites) ELSE '{}'::jsonb END
-        || CASE WHEN write_rows > 0 AND acceptance_plan->'writeRows' <> '0'::jsonb
-            THEN acceptance_plan - ARRAY['writeRows', 'rewriteBytes', 'changedScopes'] ELSE '{}'::jsonb END;
+        || CASE WHEN jsonb_array_length(withdrawals) > 0 OR acceptance_plan->'writeRows' <> '0'::jsonb
+            THEN jsonb_build_object('writeTime', write_time, 'acceptedDeliveries', acceptance_plan->'acceptedDeliveries',
+                'terminalCommands', terminal_commands) ELSE '{}'::jsonb END
+        || CASE WHEN jsonb_array_length(withdrawals) > 0
+            THEN jsonb_build_object('withdrawals', withdrawals) ELSE '{}'::jsonb END;
 END;
 $preflight$;
 

@@ -3,7 +3,8 @@
 This proposal implements the changed-packet withdrawal rule in
 [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md) for a queued
 free/busy publish or share snapshot. It requires positive evidence that
-the saved UTC snapshot is no longer equivalent under the candidate.
+the saved UTC snapshot is no longer equivalent under the candidate. The
+maintainer approved the design in PR #373.
 
 - Recheck the complete captured recipient set and exact immutable
   command, published packet, method, source references and retained
@@ -28,6 +29,17 @@ the saved UTC snapshot is no longer equivalent under the candidate.
   after reopen. The new action checks candidate sources, current
   authority and route through the ordinary service. The old attempt
   history and packet remain subject to the existing retention policy.
+
+Use `withdrawalAuditDigests` on
+`CalendarModule.timezoneFreeBusyCommandBinding` with the exact no-handoff
+audit digest for every affected pending sibling. Maintenance rechecks
+the existing host withdrawal policy against the actual packet, source
+and route. The combined preflight counts each withdrawal and its audit
+row, plus one command closure. The owner-only
+[free/busy write step](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_activation_write_v1.sql)
+stores the reason and opaque audit references in a private row keyed by
+delivery. The receipt contains no packet or recipient data and is
+deleted when normal retention removes its delivery.
 
 Use synthetic transport and test complete withdraw, mixed verified
 acceptance, changed snapshot with missing host authority, stale proof,

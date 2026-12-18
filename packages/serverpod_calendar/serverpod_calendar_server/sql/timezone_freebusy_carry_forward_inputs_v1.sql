@@ -4,9 +4,12 @@ BEGIN;
 
 DROP FUNCTION IF EXISTS public.serverpod_calendar_read_timezone_freebusy_carry_forward(uuid, bigint, bigint, uuid);
 
+DROP FUNCTION IF EXISTS public.serverpod_calendar_read_timezone_freebusy_carry_forward(uuid, bigint, bigint, uuid, integer, text);
+
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_freebusy_carry_forward(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid,
-    retry_limit integer DEFAULT NULL, retry_audit_digest text DEFAULT NULL
+    retry_limit integer DEFAULT NULL, retry_audit_digest text DEFAULT NULL,
+    withdrawal_audit_digest text DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -29,6 +32,11 @@ DECLARE
 BEGIN
     IF (retry_limit IS NULL) <> (retry_audit_digest IS NULL) THEN
         RAISE EXCEPTION 'Free/busy snapshot retry requires a complete transport audit reference';
+    END IF;
+    IF withdrawal_audit_digest IS NOT NULL
+        AND (withdrawal_audit_digest !~ '^[0-9a-f]{64}$' OR retry_limit IS NOT NULL)
+    THEN
+        RAISE EXCEPTION 'Invalid free/busy withdrawal audit';
     END IF;
     IF retry_limit IS NOT NULL THEN
         reviewed_retry := public.serverpod_calendar_check_timezone_freebusy_nonacceptance(
@@ -125,11 +133,15 @@ BEGIN
     WHERE upgrade_id = requested_upgrade AND scope_id = requested_scope AND delivery_id = requested_delivery;
     SELECT * INTO reference_proof FROM public.serverpod_calendar_timezone_freebusy_source_ref_evidence
     WHERE upgrade_id = requested_upgrade AND scope_id = requested_scope AND delivery_id = requested_delivery;
-    IF snapshot_proof.outcome IS DISTINCT FROM 'unchanged'
+    IF snapshot_proof.outcome IS DISTINCT FROM
+        (CASE WHEN withdrawal_audit_digest IS NULL THEN 'unchanged' ELSE 'changed' END)
         OR reference_proof.outcome IS DISTINCT FROM 'matched'
         OR snapshot_proof.binding_digest IS DISTINCT FROM snapshot_hash
         OR reference_proof.binding_digest IS DISTINCT FROM reference_hash
     THEN
+        IF withdrawal_audit_digest IS NOT NULL THEN
+            RAISE EXCEPTION 'Free/busy withdrawal requires changed snapshot and matched source proofs';
+        END IF;
         RAISE EXCEPTION 'Free/busy carry-forward requires equivalent snapshot and matched source proofs';
     END IF;
 
@@ -145,11 +157,14 @@ BEGIN
     IF reviewed_retry IS NOT NULL THEN
         binding := binding || jsonb_build_object('retryInputDigest', reviewed_retry->'inputDigest');
     END IF;
+    IF withdrawal_audit_digest IS NOT NULL THEN
+        binding := binding || jsonb_build_object('withdrawalAuditDigest', withdrawal_audit_digest);
+    END IF;
     RETURN binding || jsonb_build_object('carryForwardDigest', encode(sha256(convert_to(binding::text, 'UTF8')), 'hex'));
 END;
 $read$;
 
-REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_freebusy_carry_forward(uuid, bigint, bigint, uuid, integer, text)
+REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_freebusy_carry_forward(uuid, bigint, bigint, uuid, integer, text, text)
 FROM PUBLIC;
 
 COMMIT;
