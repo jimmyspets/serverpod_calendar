@@ -2,8 +2,9 @@ part of 'timezone_event_geometry_preflight.dart';
 
 Map<String, Object?> _proveOrganizerCheckpoint(
   Object? page,
-  List<String> paths,
-) {
+  List<String> paths, {
+  required bool candidate,
+}) {
   if (page is! Map ||
       page['checkpointInputJson'] is! String ||
       !_isDigest(page['checkpointInputDigest'])) {
@@ -52,7 +53,11 @@ Map<String, Object?> _proveOrganizerCheckpoint(
   }
 
   final artifacts = RetainedSourceZoneProof.files(paths);
-  requireCompiledCurrentArtifact(artifacts);
+  if (candidate) {
+    requireCompiledCandidateArtifact(artifacts);
+  } else {
+    requireCompiledCurrentArtifact(artifacts);
+  }
   final expected = artifacts.artifactIdentity;
   if (!_sameArtifact(
         delivery['currentArtifact'],
@@ -76,6 +81,7 @@ Map<String, Object?> _proveOrganizerCheckpoint(
       'commandInputDigest',
     ])
       key: delivery[key],
+    'validatedArtifact': candidate ? 'candidate' : 'current',
     'publicationId': publication['id'],
     'payloadDigest': publication['payloadDigest'],
     'checkpointInputDigest': page['checkpointInputDigest'],
