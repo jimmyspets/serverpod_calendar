@@ -124,5 +124,19 @@ offline comparator, and compiles each identity probe using an isolated
 copy of the calendar core. The manifests, package configurations and
 compiled probes stay under ignored `.local/timezone-activation-artifacts`.
 The probe verifies the exact artifact hash and profile of each build.
-The host switch, worker and rollback rehearsal still needs the actual
+Run `python tool/timezone_rehearsal_hosts.py` after generating the
+fixtures, with the isolated Compose test services and synthetic
+credentials available. It builds both example hosts with their native
+assets, creates a disposable database, and starts the processes on test
+ports 18180 and 18280. Use `--reuse-bundles` to rerun against the same
+built fixtures. A worktree can point
+`CALENDAR_TIMEZONE_REHEARSAL_CREDENTIALS` at its existing synthetic
+credentials file.
+
+The two hosts exercise ordinary generated-client writes across synthetic
+old, maintenance and candidate gate states. Returning to the old artifact
+fences both running hosts until the old build starts with a fresh
+generation. The test stops its owned processes and removes its test
+database. The gate changes are fixture SQL. The atomic activation,
+worker reconciliation and rollback rehearsal still require the final
 activation transaction.
