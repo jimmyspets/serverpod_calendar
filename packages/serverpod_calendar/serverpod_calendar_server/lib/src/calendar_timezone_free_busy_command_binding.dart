@@ -13,31 +13,38 @@ extension _TimezoneFreeBusyCommandBinding on CalendarService {
     >
     authorizedDeliveries,
     required bool stage,
+    required Map<UuidValue, String> retryAuditDigests,
   }) async {
     final gate = _runtime.timezoneActivation;
     if (gate == null ||
         authorizedDeliveries.isEmpty ||
-        authorizedDeliveries.length > 64) {
+        authorizedDeliveries.length > 64 ||
+        !retryAuditDigests.keys.every(authorizedDeliveries.containsKey)) {
       throw _failure(CalendarFailureCode.unavailable);
     }
 
     final reviewedCandidate = Map<String, Object>.unmodifiable(candidateBuild);
     final reviewedDeliveries = Map.unmodifiable(authorizedDeliveries);
+    final reviewedAudits = Map.unmodifiable(retryAuditDigests);
     final authorization = <String, Object>{};
     final deliveryIds = reviewedDeliveries.keys.toList()
       ..sort((left, right) => left.toString().compareTo(right.toString()));
     for (final deliveryId in deliveryIds) {
       final fact = reviewedDeliveries[deliveryId]!;
+      final audit = reviewedAudits[deliveryId];
       await _authorizeTimezoneFreeBusyCarryForward(
         tx,
         upgradeId: upgradeId,
         scopeId: scopeId,
         deliveryId: deliveryId,
         reviewedDigest: fact.carryForwardDigest,
+        retryAuditDigest: audit,
       );
       authorization[deliveryId.toString()] = {
         'carryForwardDigest': fact.carryForwardDigest,
         'hostAuthorityDigest': fact.hostAuthorityDigest,
+        if (audit != null) 'retryLimit': _fbRuntime.options.maxAttempts,
+        'retryAuditDigest': ?audit,
       };
     }
 

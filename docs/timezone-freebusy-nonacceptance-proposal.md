@@ -61,5 +61,13 @@ The worker uses the configured retry limit and revalidates the packet,
 source and route under coordinated host authority. Stage the resulting
 reports with the exact audit reference. The activation preflight counts
 an expired-lease reset once and leaves an already queued delivery's
-row alone. Snapshot command rewrites and the final writer are still
-separate integration work.
+row alone.
+
+For publish and share, the exact retry audit also binds the equivalent
+snapshot and source-reference proofs. Supply retry audit digests by
+delivery to `CalendarModule.timezoneFreeBusyCommandBinding`. The
+worker rechecks source and route authority under the exact old build
+and uses the configured retry limit. Activation preflight matches each
+audit to the checked command stage and counts the command validation
+identity rewrite and delivery lease reset independently. The final
+writer must apply both plans in the activation transaction.

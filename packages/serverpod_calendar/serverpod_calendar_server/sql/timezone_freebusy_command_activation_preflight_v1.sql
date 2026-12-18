@@ -87,7 +87,7 @@ BEGIN
             AND (
                 (work.classification <> 'pendingRequiresProof' AND NOT (
                     work.classification = 'claimRequiresReview'
-                    AND data_free.delivery_id IS NOT NULL AND denied.delivery_id IS NOT NULL
+                    AND (staged.command_id IS NOT NULL OR data_free.delivery_id IS NOT NULL) AND denied.delivery_id IS NOT NULL
                 ))
                 OR ((staged.command_id IS NULL) = (data_free.delivery_id IS NULL))
             )
@@ -168,6 +168,41 @@ BEGIN
     IF data_free_count <> (SELECT count(*) FROM jsonb_object_keys(authorized_data_free)) THEN
         RAISE EXCEPTION 'Free/busy activation requires exact staged data-free coverage';
     END IF;
+    -- Snapshot command stages already bind the coordinated retry audit.
+    -- Match that audit to the activation-wide input before accounting.
+    FOR checked IN
+        SELECT stage.scope_id, stage.command_id, d.id AS delivery_id,
+            authorized_commands->(stage.command_id::text)->(d.id::text) AS authorization
+        FROM public.serverpod_calendar_timezone_freebusy_command_binding AS stage
+        JOIN public.serverpod_calendar_fb_delivery AS d ON d."commandId" = stage.command_id
+        WHERE stage.upgrade_id = requested_upgrade AND d."terminalAt" IS NULL
+            AND (authorized_commands->(stage.command_id::text)->(d.id::text)) ? 'retryLimit'
+        ORDER BY stage.scope_id, d.id
+    LOOP
+        retry := reviewed_retries->(checked.delivery_id::text);
+        IF retry IS DISTINCT FROM jsonb_build_object(
+            'retryLimit', checked.authorization->'retryLimit', 'auditDigest', checked.authorization->'retryAuditDigest'
+        ) THEN
+            RAISE EXCEPTION 'Free/busy activation requires the exact snapshot retry audit';
+        END IF;
+        binding := public.serverpod_calendar_check_timezone_freebusy_nonacceptance(
+            requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id,
+            (retry->>'retryLimit')::integer, retry->>'auditDigest'
+        );
+        retry_count := retry_count + 1;
+        IF binding->'writeRows' = '1'::jsonb THEN
+            write_rows := write_rows + 1;
+            write_bytes := write_bytes + (binding->>'rewriteBytes')::integer;
+            PERFORM public.serverpod_calendar_check_timezone_activation_write_budget(2 + write_rows, write_bytes);
+            retry_rewrites := retry_rewrites || jsonb_build_array(
+                binding || jsonb_build_object('scopeId', checked.scope_id)
+            );
+            IF NOT (checked.scope_id = ANY(changed_scopes)) THEN
+                changed_scopes := array_append(changed_scopes, checked.scope_id);
+            END IF;
+        END IF;
+    END LOOP;
+
     IF retry_count <> (SELECT count(*) FROM jsonb_object_keys(reviewed_retries)) THEN
         RAISE EXCEPTION 'Free/busy activation requires exact staged retry coverage';
     END IF;

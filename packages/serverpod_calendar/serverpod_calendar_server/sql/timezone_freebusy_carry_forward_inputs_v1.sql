@@ -2,8 +2,11 @@
 -- and timezone_freebusy_source_ref_results_v1.sql.
 BEGIN;
 
-CREATE FUNCTION public.serverpod_calendar_read_timezone_freebusy_carry_forward(
-    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid
+DROP FUNCTION IF EXISTS public.serverpod_calendar_read_timezone_freebusy_carry_forward(uuid, bigint, bigint, uuid);
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_freebusy_carry_forward(
+    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid,
+    retry_limit integer DEFAULT NULL, retry_audit_digest text DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -22,12 +25,21 @@ DECLARE
     current_command record;
     now_utc timestamp without time zone;
     binding jsonb;
+    reviewed_retry jsonb;
 BEGIN
+    IF (retry_limit IS NULL) <> (retry_audit_digest IS NULL) THEN
+        RAISE EXCEPTION 'Free/busy snapshot retry requires a complete transport audit reference';
+    END IF;
+    IF retry_limit IS NOT NULL THEN
+        reviewed_retry := public.serverpod_calendar_check_timezone_freebusy_nonacceptance(
+            requested_upgrade, admitted_generation, requested_scope, requested_delivery, retry_limit, retry_audit_digest
+        );
+    END IF;
     observed := public.serverpod_calendar_read_timezone_freebusy_delivery_evidence(
         requested_upgrade, admitted_generation, requested_scope, requested_delivery
     );
-    IF observed->>'transportRequirement' IS DISTINCT FROM 'unattempted'
-        OR observed->'observedAttempts' IS DISTINCT FROM '0'::jsonb
+    IF reviewed_retry IS NULL AND (observed->>'transportRequirement' IS DISTINCT FROM 'unattempted'
+        OR observed->'observedAttempts' IS DISTINCT FROM '0'::jsonb)
     THEN
         RAISE EXCEPTION 'Free/busy carry-forward requires an unattempted delivery';
     END IF;
@@ -52,9 +64,12 @@ BEGIN
     LEFT JOIN public.serverpod_calendar_fb_source AS retained
         ON retained.id = command."sourceId" AND retained."scopeKey" = command."scopeKey"
         AND retained."ownerKey" = command."ownerKey"
-    WHERE delivery.id = requested_delivery AND delivery.state = 'queued'
-        AND delivery."attemptCount" = 0 AND delivery."leaseFence" = 0
-        AND delivery."leaseOwner" IS NULL AND delivery."leaseToken" IS NULL AND delivery."leaseUntil" IS NULL
+    WHERE delivery.id = requested_delivery AND (
+        reviewed_retry IS NOT NULL OR (
+            delivery.state = 'queued' AND delivery."attemptCount" = 0 AND delivery."leaseFence" = 0
+            AND delivery."leaseOwner" IS NULL AND delivery."leaseToken" IS NULL AND delivery."leaseUntil" IS NULL
+        )
+    )
         AND delivery."terminalAt" IS NULL AND delivery."providerReceipt" IS NULL
         AND delivery."recipientAddress" IS NOT NULL AND delivery."routeRef" IS NOT NULL
         AND delivery."authorityRef" IS NOT NULL AND command.arguments IS NOT NULL
@@ -127,11 +142,14 @@ BEGIN
         'sourceReferenceBindingDigest', encode(reference_hash, 'hex'),
         'snapshotResult', snapshot_proof.evidence, 'sourceReferenceResult', reference_proof.evidence
     );
+    IF reviewed_retry IS NOT NULL THEN
+        binding := binding || jsonb_build_object('retryInputDigest', reviewed_retry->'inputDigest');
+    END IF;
     RETURN binding || jsonb_build_object('carryForwardDigest', encode(sha256(convert_to(binding::text, 'UTF8')), 'hex'));
 END;
 $read$;
 
-REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_freebusy_carry_forward(uuid, bigint, bigint, uuid)
+REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_freebusy_carry_forward(uuid, bigint, bigint, uuid, integer, text)
 FROM PUBLIC;
 
 COMMIT;

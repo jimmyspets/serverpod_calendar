@@ -437,6 +437,7 @@ abstract final class CalendarModule {
     required int scopeId,
     required UuidValue deliveryId,
     required String reviewedDigest,
+    String? retryAuditDigest,
   }) {
     final runtime = _installed[session.serverpod];
     if (runtime?.freeBusyExchanges == null) {
@@ -451,6 +452,7 @@ abstract final class CalendarModule {
       scopeId: scopeId,
       deliveryId: deliveryId,
       reviewedDigest: reviewedDigest,
+      retryAuditDigest: retryAuditDigest,
     );
   }
 
@@ -500,6 +502,7 @@ abstract final class CalendarModule {
     >
     authorizedDeliveries,
     required bool stage,
+    Map<UuidValue, String> retryAuditDigests = const {},
   }) {
     final runtime = _installed[session.serverpod];
     if (runtime?.freeBusyExchanges == null) {
@@ -513,6 +516,7 @@ abstract final class CalendarModule {
       candidateBuild: candidateBuild,
       authorizedDeliveries: authorizedDeliveries,
       stage: stage,
+      retryAuditDigests: retryAuditDigests,
     );
   }
 

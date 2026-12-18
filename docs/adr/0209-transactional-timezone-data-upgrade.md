@@ -280,6 +280,11 @@ locks the captured scopes, accounts for each accepted delivery, and
 adds one terminal command write only when no pending sibling remains.
 The final writer still needs to apply these actions and combine them
 with the other delivery dispositions.
+[Verified non-acceptance](../timezone-freebusy-nonacceptance-proposal.md)
+binds the whole interrupted ledger. Retry preflight requires exact
+packet and source evidence and the current coordinated audit. Data-free
+work counts any needed lease reset, while snapshot work also counts
+the approved command validation identity rewrite.
 
 The [organizer delivery evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_delivery_evidence_v1.sql)
 rechecks captured organizer invitation and information deliveries
