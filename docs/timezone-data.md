@@ -289,6 +289,13 @@ the alarm firing checkpoint is complete. It binds the firing to its
 alarm, plan, personal action and bounded same-original history.
 The result gives timing and transport review requirements independently.
 It omits recipient identities, original keys and lease owners.
+For an absolute trigger or current snooze, pass the private page from
+`serverpod_calendar_read_timezone_fixed_alarm_inputs` to
+`--fixed-alarm`. The output binds the fixed timing result to the firing
+evidence. Keep the private page out of logs and version control.
+Submit the result to `serverpod_calendar_record_timezone_fixed_alarm`.
+It rechecks the captured inputs under the gate and records the result.
+Parent and recipient authority still require review.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.

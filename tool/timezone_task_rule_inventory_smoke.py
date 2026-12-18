@@ -689,8 +689,9 @@ def verify(database):
             '50000000-0000-4000-8000-000000000001', 'synthetic-private-namespace', 'synthetic-private-recipient',
             1, true, 2, '{{"relativeDuration":{{"sign":-1,"minutes":10}},"anchor":"start"}}', now(), now());
         INSERT INTO public.serverpod_calendar_alarm_plan
-            ("alarmId", "scopeKey", generation, "timingDigest", status, dirty, "nextScanAt")
-        VALUES ('{alarm_id}', 'synthetic-source-inventory', 2, repeat('a',64), 'ready', false, now());
+            (id, "alarmId", "scopeKey", generation, "timingDigest", status, dirty, "nextScanAt")
+        VALUES ('64000000-0000-4000-8000-000000000003', '{alarm_id}', 'synthetic-source-inventory',
+            2, repeat('a',64), 'ready', false, now());
         INSERT INTO public.serverpod_calendar_alarm_firing
             (id, "alarmId", generation, "originalKey", kind, "repeatOrdinal", "dueAt", "expiresAt",
              "nextAttemptAt", "createdAt", "updatedAt")
@@ -752,6 +753,71 @@ def verify(database):
         UPDATE public.serverpod_calendar_alarm_firing SET "attemptCount" = 1
         WHERE id = '{alarm_firing}'; {alarm_read} ROLLBACK;
         """, expected_error="observation changed")
+
+    fixed_alarm_read = f'''
+        SELECT public.serverpod_calendar_read_timezone_fixed_alarm_inputs(
+            '{upgrade}', 1, 10, '{alarm_firing}'
+        );
+    '''
+    absolute_alarm = f'''
+        UPDATE public.serverpod_calendar_alarm
+        SET definition = '{{"absoluteUtc":"2030-01-04T08:40:00.000Z",
+            "repeat":1,"repeatInterval":{{"sign":1,"minutes":10}}}}'
+        WHERE id = '{alarm_id}';
+        UPDATE public.serverpod_calendar_alarm_firing SET "originalKey" = 'item', "repeatOrdinal" = 1
+        WHERE id = '{alarm_firing}';
+    '''
+
+    def fixed_alarm_capture(setup):
+        result = sql(database, f"BEGIN; {alarm_setup} {alarm_checkpoint} {setup} {fixed_alarm_read} ROLLBACK;")
+        return json.loads(result.splitlines()[-2])
+
+    def fixed_alarm_proof(page):
+        result = proof_cli(page, mode="--fixed-alarm")
+        assert result.returncode == 0, result.stderr
+        assert "synthetic-private" not in result.stdout and "2030-01-04" not in result.stdout
+        report = json.loads(result.stdout)
+        assert report["fixedAlarmInputDigest"] == page["fixedAlarmInputDigest"]
+        return report
+
+    sql(database, f"BEGIN; {alarm_setup} {alarm_checkpoint} {fixed_alarm_read} ROLLBACK;",
+        expected_error="requires a captured absolute firing or current snooze")
+    absolute_capture = fixed_alarm_capture(absolute_alarm)
+    absolute_report = fixed_alarm_proof(absolute_capture)
+    assert absolute_report["outcome"] == "fixedTimingMatches"
+    mismatch_ordinal = f'''
+        UPDATE public.serverpod_calendar_alarm_firing SET "repeatOrdinal" = 0 WHERE id = '{alarm_firing}';
+    '''
+    assert fixed_alarm_proof(fixed_alarm_capture(absolute_alarm + mismatch_ordinal))["reason"] == "absoluteTriggerMismatch"
+    assert fixed_alarm_proof(fixed_alarm_capture(staged_snooze + current_snooze))["outcome"] == "fixedTimingMatches"
+    tampered_fixed_alarm = {**absolute_capture, "fixedAlarmInputDigest": "0" * 64}
+    invalid_capture = proof_cli(tampered_fixed_alarm, mode="--fixed-alarm")
+    assert invalid_capture.returncode != 0 and "input digest mismatch" in invalid_capture.stderr
+
+
+    fixed_alarm_recorder = "public.serverpod_calendar_record_timezone_fixed_alarm"
+    fixed_alarm_table = "public.serverpod_calendar_timezone_fixed_alarm_evidence"
+
+    def record_fixed_alarm(report):
+        return f"SELECT * FROM {fixed_alarm_recorder}('{upgrade}', 1, 10, '{alarm_firing}', $fixed${json.dumps(report)}$fixed$);"
+
+    fixed_stmt = record_fixed_alarm(absolute_report)
+    fixed_setup = f"{alarm_setup} {alarm_checkpoint} {absolute_alarm}"
+    sql(database, f"BEGIN; {fixed_setup} {mismatch_ordinal} {fixed_stmt} ROLLBACK;",
+        expected_error="does not match the current capture")
+    wrong_fixed_report = record_fixed_alarm({**absolute_report, "payload": "synthetic-private"})
+    sql(database, f"BEGIN; {fixed_setup} {wrong_fixed_report} ROLLBACK;", expected_error="Invalid fixed alarm match")
+    lose_session(database, f"{fixed_setup} {fixed_stmt}", committed=False, function_name=fixed_alarm_recorder)
+    assert sql(database, f"SELECT count(*) FROM {fixed_alarm_table};") == "0"
+    fixed_save = sql(database, f'''
+        BEGIN; {fixed_setup} {fixed_stmt} {fixed_stmt}
+        SELECT outcome FROM {fixed_alarm_table};
+        SELECT * FROM {ABORT}('{upgrade}', 1, 1, 64);
+        SELECT count(*) FROM {fixed_alarm_table};
+        ROLLBACK;
+    ''').splitlines()
+    assert fixed_save[-6:-3] == ["1", "0", "fixedTimingMatches"]
+    assert fixed_save[-2] == "0"
 
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
@@ -1641,8 +1707,8 @@ def main():
                 "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
                 "timezone_baseline_staging_v1.sql", "timezone_baseline_stage_status_v1.sql",
-                "timezone_alarm_firing_evidence_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
+                "timezone_alarm_firing_evidence_v1.sql", "timezone_fixed_alarm_inputs_v1.sql", "timezone_fixed_alarm_results_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
