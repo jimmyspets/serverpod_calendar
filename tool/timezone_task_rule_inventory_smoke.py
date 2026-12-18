@@ -2078,6 +2078,40 @@ def verify(database):
     positive_result = sql(database, f"BEGIN; {valid_pair} SELECT outcome FROM {checkpoint_evidence_table}; ROLLBACK;")
     assert positive_result.splitlines()[-3:-1] == ["1", "pairedValid"]
 
+
+    carry_forward = f"""
+        SELECT public.serverpod_calendar_read_timezone_organizer_carry_forward(
+            '{upgrade}', 1, 10, '{organizer_delivery}'
+        );
+    """
+    sql(database, carry_forward, expected_error="requires current equivalent wire and paired checkpoint proofs")
+    carry_result = sql(database, f"BEGIN; {valid_pair} {carry_forward} {carry_forward} ROLLBACK;").splitlines()
+    carry = json.loads(carry_result[-2])
+    assert carry == json.loads(carry_result[-3])
+    assert carry["method"] == "REQUEST" and carry["eventRevision"] == 1
+    assert carry["deliveryId"] == organizer_delivery and len(carry["carryForwardDigest"]) == 64
+    assert "synthetic-private" not in json.dumps(carry) and "@example.test" not in json.dumps(carry)
+    sql(database, f"BEGIN; {valid_pair} {organizer_attempt} {carry_forward} ROLLBACK;",
+        expected_error="requires an unattempted delivery")
+    sql(database, f"""
+        BEGIN; {valid_pair}
+        UPDATE public.serverpod_calendar_scheduling_delivery
+        SET "nextAttemptAt" = (SELECT "expiresAt" FROM public.serverpod_calendar_scheduling_publication
+            WHERE id = '{organizer_publication}') WHERE id = '{organizer_delivery}';
+        {carry_forward} ROLLBACK;
+    """, expected_error="requires a delivery with time remaining")
+    sql(database, f"""
+        BEGIN; {valid_pair}
+        UPDATE public.serverpod_calendar_scheduling_delivery SET "routeRef" = 'changed-route'
+        WHERE id = '{organizer_delivery}';
+        {carry_forward} ROLLBACK;
+    """, expected_error="requires current equivalent wire and paired checkpoint proofs")
+    sql(database, f"""
+        BEGIN; {valid_pair}
+        UPDATE public.serverpod_calendar_event SET "deletedAt" = now() WHERE id = '{carry["eventId"]}';
+        {carry_forward} ROLLBACK;
+    """, expected_error="requires an unclaimed delivery and current source")
+
     lose_session(database, paired_stmt, committed=False, function_name=checkpoint_recorder)
     assert sql(database, f"SELECT count(*) FROM {checkpoint_evidence_table};") == "0"
     lose_session(database, paired_stmt, committed=True, function_name=checkpoint_recorder)
@@ -2156,6 +2190,7 @@ def main():
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
                 "timezone_organizer_wire_inputs_v1.sql", "timezone_organizer_wire_results_v1.sql",
                 "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
+                "timezone_organizer_carry_forward_inputs_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))

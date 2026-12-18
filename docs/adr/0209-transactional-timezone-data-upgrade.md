@@ -293,9 +293,13 @@ input and identify the correct artifact sides. It records both
 outcomes and requires matching publication kinds for a valid pair.
 Exact retries replay the result. Bounded abort removes paired
 evidence before deleting delivery work.
-The [organizer carry-forward proposal](../timezone-organizer-delivery-carry-forward-proposal.md)
-describes the disposition for equivalent never-attempted invitation
-and information deliveries. It is pending maintainer review.
+The maintainer approved the [organizer carry-forward design](../timezone-organizer-delivery-carry-forward-proposal.md)
+in PR #346. The [carry-forward evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_carry_forward_inputs_v1.sql)
+rechecks the exact positive wire and checkpoint proof bindings and
+requires a current source and unclaimed, unattempted delivery with time
+remaining. The reader returns a digest for the next authorization and
+staging steps. The worker's method-specific authorization, the typed
+disposition and the final activation call remain open.
 
 ## Database activation model under review
 
