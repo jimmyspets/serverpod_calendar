@@ -70,72 +70,13 @@ extension _TimezoneAttendeeResponse on CalendarService {
       throw _failure(CalendarFailureCode.unavailable);
     }
 
-    final List<String> identity;
-    if (followup) {
-      identity = await _timezoneAttendeeFollowupIdentity(
-        tx,
-        deliveryId,
-        family,
-        facts,
-        captured['payload'] as String,
-      );
-    } else if (family == 'attendeeSuffixResponse') {
-      final response = await CalendarInvitationSuffixResponseRecord.db.findById(
-        _session,
-        deliveryId,
-        transaction: tx,
-      );
-      if (response == null ||
-          response.entryId.toString() != facts['entryId'] ||
-          response.sourceId.toString() != facts['sourceId'] ||
-          response.payload != captured['payload'] ||
-          response.payloadDigest != facts['wireDigest']) {
-        throw _failure(CalendarFailureCode.unavailable);
-      }
-      await _InvitationSuffixWorker(this)._authorizeExact(
-        response,
-        tx,
-        CalendarAuthorizationPhase.finalWrite,
-      );
-      identity = [
-        deliveryId.toString(),
-        response.scopeKey,
-        response.recipientKey,
-        response.recipientAddress,
-        response.organizerAddress,
-        response.routeRef,
-        response.payloadDigest,
-      ];
-    } else {
-      final response = await CalendarInvitationResponseRecord.db.findById(
-        _session,
-        deliveryId,
-        transaction: tx,
-      );
-      if (response == null ||
-          response.entryId.toString() != facts['entryId'] ||
-          response.sourceId.toString() != facts['sourceId'] ||
-          response.payload != captured['payload'] ||
-          response.payloadDigest != facts['wireDigest']) {
-        throw _failure(CalendarFailureCode.unavailable);
-      }
-      final withdrawal = await _InvitationResponseWorker(this)._authorizeExact(
-        response,
-        tx,
-        CalendarAuthorizationPhase.finalWrite,
-      );
-      if (withdrawal != null) throw _failure(CalendarFailureCode.unavailable);
-      identity = [
-        deliveryId.toString(),
-        response.scopeKey,
-        response.recipientKey,
-        response.recipientAddress,
-        response.organizerAddress,
-        response.routeRef,
-        response.targetKey,
-        response.payloadDigest,
-      ];
-    }
+    final identity = await _timezoneAuthorizeAttendeeFollowup(
+      tx,
+      deliveryId,
+      family,
+      facts,
+      captured['payload'] as String,
+    );
     if (!coordinated()) throw _failure(CalendarFailureCode.unavailable);
     final projection = _schedulingValue(
       () => _timezoneDeliveryProjection(
@@ -173,6 +114,81 @@ extension _TimezoneAttendeeResponse on CalendarService {
         auditDigest: withdrawalAuditDigest,
         capture: captured,
       );
+    }
+  }
+
+  Future<List<String>> _timezoneAuthorizeAttendeeFollowup(
+    Transaction tx,
+    UuidValue deliveryId,
+    String family,
+    Map facts,
+    String payload,
+  ) async {
+    final followup = family == 'attendeeRefresh' || family == 'attendeeCounter';
+    if (followup) {
+      return _timezoneAttendeeFollowupIdentity(
+        tx,
+        deliveryId,
+        family,
+        facts,
+        payload,
+      );
+    } else if (family == 'attendeeSuffixResponse') {
+      final response = await CalendarInvitationSuffixResponseRecord.db.findById(
+        _session,
+        deliveryId,
+        transaction: tx,
+      );
+      if (response == null ||
+          response.entryId.toString() != facts['entryId'] ||
+          response.sourceId.toString() != facts['sourceId'] ||
+          response.payload != payload ||
+          response.payloadDigest != facts['wireDigest']) {
+        throw _failure(CalendarFailureCode.unavailable);
+      }
+      await _InvitationSuffixWorker(this)._authorizeExact(
+        response,
+        tx,
+        CalendarAuthorizationPhase.finalWrite,
+      );
+      return [
+        deliveryId.toString(),
+        response.scopeKey,
+        response.recipientKey,
+        response.recipientAddress,
+        response.organizerAddress,
+        response.routeRef,
+        response.payloadDigest,
+      ];
+    } else {
+      final response = await CalendarInvitationResponseRecord.db.findById(
+        _session,
+        deliveryId,
+        transaction: tx,
+      );
+      if (response == null ||
+          response.entryId.toString() != facts['entryId'] ||
+          response.sourceId.toString() != facts['sourceId'] ||
+          response.payload != payload ||
+          response.payloadDigest != facts['wireDigest']) {
+        throw _failure(CalendarFailureCode.unavailable);
+      }
+      final withdrawal = await _InvitationResponseWorker(this)._authorizeExact(
+        response,
+        tx,
+        CalendarAuthorizationPhase.finalWrite,
+      );
+      if (withdrawal != null) throw _failure(CalendarFailureCode.unavailable);
+      return [
+        deliveryId.toString(),
+        response.scopeKey,
+        response.recipientKey,
+        response.recipientAddress,
+        response.organizerAddress,
+        response.routeRef,
+        response.targetKey,
+        response.payloadDigest,
+      ];
     }
   }
 

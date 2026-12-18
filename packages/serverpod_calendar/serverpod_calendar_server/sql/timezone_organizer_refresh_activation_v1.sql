@@ -27,7 +27,7 @@ $bytes$;
 
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_plan_timezone_organizer_refresh_activation(
     requested_upgrade uuid, admitted_generation bigint,
-    authorities jsonb
+    authorities jsonb, reviewed_interrupted jsonb
 ) RETURNS jsonb
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $plan$
@@ -74,6 +74,8 @@ BEGIN
         SELECT work.scope_id, work.delivery_id, work.classification
         FROM public.serverpod_calendar_timezone_delivery_work AS work
         WHERE work.upgrade_id = requested_upgrade AND work.family = 'organizerRefresh'
+            AND NOT (work.classification = 'claimRequiresReview'
+                AND reviewed_interrupted->(work.delivery_id::text) IS NOT DISTINCT FROM to_jsonb(work.scope_id))
         ORDER BY work.scope_id, work.delivery_id
     LOOP
         authority := authorities->(checked.delivery_id::text);
@@ -130,6 +132,16 @@ BEGIN
         'rewriteBytes', write_bytes, 'changedScopes', changed_scopes
     );
 END;
+$plan$;
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_plan_timezone_organizer_refresh_activation(
+    requested_upgrade uuid, admitted_generation bigint, authorities jsonb
+) RETURNS jsonb
+LANGUAGE sql SET search_path = pg_catalog
+AS $plan$
+    SELECT public.serverpod_calendar_plan_timezone_organizer_refresh_activation(
+        requested_upgrade, admitted_generation, authorities, '{}'::jsonb
+    );
 $plan$;
 
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_apply_timezone_organizer_refresh_plan(
@@ -191,6 +203,7 @@ END;
 $write$;
 
 REVOKE ALL ON FUNCTION public.serverpod_calendar_organizer_refresh_withdrawal_bytes(uuid, jsonb, timestamp) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.serverpod_calendar_plan_timezone_organizer_refresh_activation(uuid, bigint, jsonb, jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_plan_timezone_organizer_refresh_activation(uuid, bigint, jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_apply_timezone_organizer_refresh_plan(uuid, bigint, jsonb) FROM PUBLIC;
 

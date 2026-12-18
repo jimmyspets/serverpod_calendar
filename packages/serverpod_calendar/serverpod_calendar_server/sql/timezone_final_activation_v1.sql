@@ -27,6 +27,8 @@ DECLARE
     organizer jsonb;
     organizer_refresh jsonb;
     followups jsonb;
+    transport jsonb;
+    transport_coverage jsonb;
     freebusy jsonb;
     alarms jsonb;
     affected_scopes bigint[];
@@ -43,7 +45,7 @@ BEGIN
         OR jsonb_typeof(candidate_build) IS DISTINCT FROM 'object' OR octet_length(candidate_build::text) > 1024
         OR ((old_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
         OR ((candidate_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
-        OR approval_inputs - ARRAY['booking', 'bookingGroups', 'organizer', 'organizerRefresh', 'organizerFollowups', 'attendeeResponses', 'attendeeSuffixResponses', 'attendeeFollowups', 'followupWithdrawals', 'terminalOrganizerHistory', 'commands', 'dataFree', 'retries', 'acceptances', 'alarms'] <> '{}'::jsonb
+        OR approval_inputs - ARRAY['booking', 'bookingGroups', 'organizer', 'organizerRefresh', 'organizerFollowups', 'attendeeResponses', 'attendeeSuffixResponses', 'attendeeFollowups', 'followupWithdrawals', 'followupTransport', 'terminalOrganizerHistory', 'commands', 'dataFree', 'retries', 'acceptances', 'alarms'] <> '{}'::jsonb
     THEN
         RAISE EXCEPTION 'Invalid timezone activation inputs';
     END IF;
@@ -103,8 +105,18 @@ BEGIN
         coalesce(approval_inputs->'organizer', '{}'::jsonb),
         coalesce(approval_inputs->'terminalOrganizerHistory', '{}'::jsonb)
     );
+    transport := public.serverpod_calendar_plan_timezone_followup_transport(
+        requested_upgrade, admitted_generation, coalesce(approval_inputs->'followupTransport', '{}'::jsonb)
+    );
+    SELECT coalesce(jsonb_object_agg(family, deliveries), '{}'::jsonb) INTO transport_coverage
+    FROM (
+        SELECT action->>'family' AS family, jsonb_object_agg(action->>'deliveryId', action->'scopeId') AS deliveries
+        FROM jsonb_array_elements(transport->'actions') AS action
+        GROUP BY action->>'family'
+    ) AS coverage;
     organizer_refresh := public.serverpod_calendar_plan_timezone_organizer_refresh_activation(
-        requested_upgrade, admitted_generation, coalesce(approval_inputs->'organizerRefresh', '{}'::jsonb)
+        requested_upgrade, admitted_generation, coalesce(approval_inputs->'organizerRefresh', '{}'::jsonb),
+        coalesce(transport_coverage->'organizerRefresh', '{}'::jsonb)
     );
     IF (approval_inputs ? 'organizerFollowups' AND (
             jsonb_typeof(approval_inputs->'organizerFollowups') IS DISTINCT FROM 'object'
@@ -125,7 +137,7 @@ BEGIN
         ),
         coalesce(approval_inputs->'followupWithdrawals', '{}'::jsonb),
         ARRAY['organizerAdd', 'organizerCounterDecline', 'attendeeResponse', 'attendeeSuffixResponse',
-            'attendeeRefresh', 'attendeeCounter']
+            'attendeeRefresh', 'attendeeCounter'], transport_coverage
     );
     freebusy := public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
         requested_upgrade, admitted_generation, expected_preparation_revision, old_build, candidate_build,
@@ -151,6 +163,7 @@ BEGIN
         UNION SELECT value::bigint FROM jsonb_array_elements_text(freebusy->'changedScopes')
         UNION SELECT value::bigint FROM jsonb_array_elements_text(alarms->'changedScopes')
         UNION SELECT (action->>'scopeId')::bigint FROM jsonb_array_elements(followups->'actions') AS action
+        UNION SELECT (action->>'scopeId')::bigint FROM jsonb_array_elements(transport->'actions') AS action
         ORDER BY 1
     ) INTO affected_scopes;
     IF EXISTS (
@@ -161,13 +174,13 @@ BEGIN
     END IF;
     write_rows := 2 + cardinality(affected_scopes) + baselines.rewrite_rows
         + (organizer->>'writeRows')::integer + (organizer_refresh->>'writeRows')::integer + (freebusy->>'writeRows')::integer
-        + (alarms->>'writeRows')::integer + (followups->>'writeRows')::integer;
+        + (alarms->>'writeRows')::integer + (followups->>'writeRows')::integer + (transport->>'writeRows')::integer;
     -- The singleton and receipt rewrite fixed-width typed metadata and
     -- bounded artifact strings. Charge their typed scalar values and all
     -- proposed scope revision values in addition to the family budgets.
     rewrite_bytes := baselines.rewrite_bytes + (organizer->>'rewriteBytes')::bigint + (freebusy->>'rewriteBytes')::bigint
         + (organizer_refresh->>'rewriteBytes')::bigint + (alarms->>'rewriteBytes')::bigint + 8 * cardinality(affected_scopes)
-        + (followups->>'rewriteBytes')::bigint
+        + (followups->>'rewriteBytes')::bigint + (transport->>'rewriteBytes')::bigint
         + octet_length(current_release) + 2 * octet_length(candidate_release)
         + octet_length(current_digest) + 2 * octet_length(candidate_digest)
         + octet_length(locked->>'scopeInputDigest') + octet_length(activation_request_digest)
@@ -184,6 +197,9 @@ BEGIN
     PERFORM public.serverpod_calendar_apply_timezone_organizer_refresh_plan(requested_upgrade, admitted_generation, organizer_refresh);
     PERFORM public.serverpod_calendar_apply_timezone_followup_withdrawals(
         requested_upgrade, admitted_generation, followups->'actions'
+    );
+    PERFORM public.serverpod_calendar_apply_timezone_followup_transport(
+        requested_upgrade, admitted_generation, transport->'actions'
     );
     PERFORM public.serverpod_calendar_apply_timezone_freebusy_plan(requested_upgrade, admitted_generation, freebusy);
     PERFORM public.serverpod_calendar_apply_timezone_alarm_rebuilds(requested_upgrade, admitted_generation, alarms);

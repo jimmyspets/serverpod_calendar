@@ -3,12 +3,14 @@ BEGIN;
 
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_organizer_followup(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
-    requested_family text, requested_delivery uuid
+    requested_family text, requested_delivery uuid,
+    interrupted boolean
 ) RETURNS jsonb
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $read$
 DECLARE
     inventory jsonb;
+    transport jsonb;
     captured_digest text;
     source record;
     basis record;
@@ -22,6 +24,11 @@ BEGIN
     IF requested_family IS NULL OR requested_family NOT IN ('organizerAdd', 'organizerCounterDecline') THEN
         RAISE EXCEPTION 'Invalid organizer follow-up family';
     END IF;
+    IF interrupted THEN
+        transport := public.serverpod_calendar_read_timezone_followup_attempts(
+            requested_upgrade, admitted_generation, requested_scope, requested_family, requested_delivery
+        );
+    END IF;
     inventory := public.serverpod_calendar_read_timezone_delivery_inventory(
         requested_upgrade, admitted_generation, requested_scope, requested_family, NULL, 1, requested_delivery
     );
@@ -30,7 +37,7 @@ BEGIN
     JOIN public.serverpod_calendar_timezone_delivery_checkpoint AS checkpoint USING (upgrade_id, scope_id, family)
     WHERE work.upgrade_id = requested_upgrade AND work.scope_id = requested_scope
         AND work.family = requested_family AND work.delivery_id = requested_delivery
-        AND work.classification = 'pendingRequiresProof' AND checkpoint.inventory_complete;
+        AND work.classification = CASE WHEN interrupted THEN 'claimRequiresReview' ELSE 'pendingRequiresProof' END AND checkpoint.inventory_complete;
     IF captured_digest IS NULL OR inventory #>> '{items,0,inputDigest}' IS DISTINCT FROM captured_digest THEN
         RAISE EXCEPTION 'Organizer follow-up requires the current never-attempted delivery observation';
     END IF;
@@ -45,15 +52,15 @@ BEGIN
         FROM public.serverpod_calendar_organizer_add_delivery AS delivery
         JOIN public.serverpod_calendar_organizer_add AS addition
             ON addition.id = delivery."additionId" AND addition."scopeKey" = delivery."scopeKey"
-        WHERE delivery.id = requested_delivery AND delivery.state = 'pending'
-            AND delivery."terminalAt" IS NULL AND delivery."attemptCount" = 0
-            AND delivery."leaseToken" IS NULL AND delivery."leaseUntil" IS NULL
+        WHERE delivery.id = requested_delivery AND delivery."terminalAt" IS NULL
+            AND (interrupted OR (delivery.state = 'pending' AND delivery."attemptCount" = 0
+                AND delivery."leaseToken" IS NULL AND delivery."leaseUntil" IS NULL))
             AND delivery."expiresAt" = addition."expiresAt" AND delivery."expiresAt" > now_utc
             AND delivery."nextAttemptAt" < delivery."expiresAt"
             AND addition."absorbedAt" IS NULL AND addition."absorbedId" IS NULL
-            AND NOT EXISTS (
+            AND (interrupted OR NOT EXISTS (
                 SELECT FROM public.serverpod_calendar_organizer_add_attempt AS attempt WHERE attempt."deliveryId" = delivery.id
-            );
+            ));
     ELSE
         SELECT delivery."scopeKey" AS scope_key, proposal."meetingId" AS meeting_id,
             delivery."publicationId" AS basis_id, delivery.generation, delivery."publicationId" AS submission_id,
@@ -68,12 +75,13 @@ BEGIN
             AND proposal."declineId" = delivery.id AND proposal."publicationId" = delivery."publicationId"
             AND proposal."attendeeAddress" = delivery."attendeeAddress" AND proposal.generation = delivery.generation
         WHERE delivery.id = requested_delivery AND proposal.disposition = 'declined'
-            AND delivery.state = 'pending' AND delivery."terminalAt" IS NULL AND delivery."attemptCount" = 0
-            AND delivery."leaseToken" IS NULL AND delivery."leaseUntil" IS NULL
+            AND delivery."terminalAt" IS NULL
+            AND (interrupted OR (delivery.state = 'pending' AND delivery."attemptCount" = 0
+                AND delivery."leaseToken" IS NULL AND delivery."leaseUntil" IS NULL))
             AND delivery."expiresAt" > now_utc AND delivery."nextAttemptAt" < delivery."expiresAt"
-            AND NOT EXISTS (
+            AND (interrupted OR NOT EXISTS (
                 SELECT FROM public.serverpod_calendar_counter_attempt AS attempt WHERE attempt."declineId" = delivery.id
-            );
+            ));
     END IF;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Organizer follow-up requires an unchanged never-claimed packet and empty attempt history';
@@ -157,12 +165,27 @@ BEGIN
             basis.calendar, siblings
         )::text, 'UTF8')), 'hex')
     );
+    IF interrupted THEN
+        binding := binding || jsonb_build_object('transportInputDigest', transport->'inputDigest',
+            'attemptCount', transport #> '{facts,attemptCount}');
+    END IF;
     RETURN jsonb_build_object(
         'facts', binding, 'inputDigest', encode(sha256(convert_to(binding::text, 'UTF8')), 'hex'),
         'payload', source.payload, 'wires', wires
     );
 END;
 $read$;
+REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_organizer_followup(uuid, bigint, bigint, text, uuid, boolean)
+FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_organizer_followup(
+    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
+    requested_family text, requested_delivery uuid
+) RETURNS jsonb
+LANGUAGE sql SET search_path = pg_catalog
+AS $ordinary$
+    SELECT public.serverpod_calendar_read_timezone_organizer_followup(requested_upgrade, admitted_generation, requested_scope, requested_family, requested_delivery, false);
+$ordinary$;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_organizer_followup(uuid, bigint, bigint, text, uuid)
 FROM PUBLIC;
 

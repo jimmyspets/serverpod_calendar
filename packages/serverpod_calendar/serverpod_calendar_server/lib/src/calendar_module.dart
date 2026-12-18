@@ -786,6 +786,41 @@ abstract final class CalendarModule {
     );
   }
 
+  /// Check the exact current source or candidate projection of an
+  /// interrupted follow-up. The owner transaction repeats the current
+  /// check and separately validates the complete transport evidence.
+  static Future<void> checkTimezoneInterruptedFollowupSource(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int admittedGeneration,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required String family,
+    required bool candidate,
+    required bool retry,
+    required String reviewedDigest,
+    required String hostAuthorityDigest,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime == null) throw _failure(CalendarFailureCode.unavailable);
+    return CalendarService._(
+      session,
+      runtime,
+    )._timezoneInterruptedFollowupSource(
+      transaction,
+      upgradeId: upgradeId,
+      admittedGeneration: admittedGeneration,
+      scopeId: scopeId,
+      deliveryId: deliveryId,
+      family: family,
+      candidate: candidate,
+      retry: retry,
+      reviewedDigest: reviewedDigest,
+      hostAuthorityDigest: hostAuthorityDigest,
+    );
+  }
+
   /// Trusted bounded scheduling worker; no client or fabricated login.
   static Future<void> runSchedulingMaintenance(Session session) async {
     final runtime = _installed[session.serverpod];
