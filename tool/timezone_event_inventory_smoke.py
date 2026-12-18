@@ -22,6 +22,8 @@ READ_DATE = "public.serverpod_calendar_read_timezone_date_inputs"
 RECORD_DATE = "public.serverpod_calendar_record_timezone_date_results"
 GEOMETRY = "public.serverpod_calendar_timezone_event_geometry"
 READ_GEOMETRY = "public.serverpod_calendar_read_timezone_geometry_inputs"
+RECURRING_HORIZON = "public.serverpod_calendar_timezone_recurring_event_horizon"
+RECORD_HORIZON = "public.serverpod_calendar_record_timezone_recurring_event_horizon"
 RECURRING_SPANS = "public.serverpod_calendar_timezone_recurring_event_spans"
 RECORD_SPANS = "public.serverpod_calendar_record_timezone_recurring_event_spans"
 MEMBERSHIP = "public.serverpod_calendar_timezone_event_membership"
@@ -237,6 +239,32 @@ def verify(database):
     assert horizon_entry["horizon"]["current"]["occurrences"] == 8
     assert len(horizon_entry["horizon"]["current"]["spanDigest"]) == 64
 
+    def record_horizon(report=horizon_report):
+        return f"SELECT * FROM {RECORD_HORIZON}('{upgrade}', 1, 10, NULL, $report${json.dumps(report)}$report$);"
+
+    sql(database, record_horizon(spans_report), expected_error="does not match the current page")
+    stale_horizon = deepcopy(horizon_report)
+    stale_horizon["entries"][0]["inputDigest"] = event_input["inputDigest"]
+    sql(database, record_horizon(stale_horizon), expected_error="Recurring event horizon input changed")
+    broken_counts = deepcopy(horizon_report)
+    broken_counts["entries"][0]["horizon"]["addedOriginals"] = 1
+    sql(database, record_horizon(broken_counts), expected_error="Inconsistent recurring event horizon change counts")
+    blocker = deepcopy(horizon_report)
+    blocked_entry = blocker["entries"][0]
+    blocked_entry["outcome"] = "blocked"
+    blocked_entry["horizon"]["candidate"] = {"status": "workLimit"}
+    sql(database, record_horizon(blocker), expected_error="cannot include change counts")
+    blocked_entry["horizon"] = {
+        key: blocked_entry["horizon"][key] for key in ("current", "candidate")
+    }
+    sql(database, f"BEGIN; {record_horizon(blocker)} ROLLBACK;")
+    assert sql(database, f"SELECT count(*) FROM {RECURRING_HORIZON};") == "0"
+    lose_session(database, record_horizon(), committed=False, function_name=RECORD_HORIZON)
+    assert sql(database, f"SELECT count(*) FROM {RECURRING_HORIZON};") == "0"
+    lose_session(database, record_horizon(), committed=True, function_name=RECORD_HORIZON)
+    assert sql(database, record_horizon()) == "0"
+    sql(database, record_horizon(blocker), expected_error="conflicts with its recorded result")
+
     def record_spans(report=spans_report):
         return f"SELECT * FROM {RECORD_SPANS}('{upgrade}', 1, 10, NULL, $report${json.dumps(report)}$report$);"
 
@@ -354,11 +382,12 @@ def verify(database):
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "1|t|2"
+    assert sql(database, abort) == "2|t|2"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
     assert sql(database, f"SELECT count(*) FROM {MEMBERSHIP};") == "0"
     assert sql(database, f"SELECT count(*) FROM {RECURRING_SPANS};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {RECURRING_HORIZON};") == "0"
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_event;") == "8"
 
 
@@ -374,7 +403,7 @@ def main():
                 "timezone_event_date_inputs_v1.sql",
                 "timezone_event_date_results_v1.sql",
                 "timezone_event_originals_v1.sql", "timezone_event_original_results_v1.sql",
-                "timezone_recurring_event_spans_v1.sql",
+                "timezone_recurring_event_spans_v1.sql", "timezone_recurring_event_horizon_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
