@@ -186,7 +186,9 @@ checks both reports against the same capture. It records unchanged,
 changed, or blocked projection, supports exact retries, and removes
 the evidence during bounded abort. Current firing proofs, snoozes,
 personal actions, host authorization and delivery decisions still
-need reconciliation.
+need reconciliation. The [unchanged alarm work proposal](../timezone-alarm-carry-forward-proposal.md)
+defines the first carry-forward action for plans and firings that pass
+those checks.
 
 An immutable scheduling or free/busy command with a changed or
 unprovable source projection cannot submit or retry under the old
