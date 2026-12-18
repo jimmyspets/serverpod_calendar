@@ -361,7 +361,8 @@ requires complete inventory and fresh coordinated authority for every
 unresolved organizer invitation or information delivery. It accounts for
 approved carry-forward without queue writes and blocks attempted work.
 The owner activation procedure calls this preflight under the final
-activation locks.
+activation locks. The [interrupted organizer delivery proposal](../timezone-organizer-interrupted-delivery-proposal.md)
+defines the additional transport outcomes needed for attempted work.
 
 ## Database activation model under review
 

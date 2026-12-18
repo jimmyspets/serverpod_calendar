@@ -1,0 +1,42 @@
+# Timezone activation for interrupted organizer deliveries
+
+This proposal covers interrupted organizer invitation and information
+delivery under [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md).
+Use exact transport evidence to resolve the existing delivery. Keep
+unknown or conflicting outcomes blocked.
+
+## Proposed dispositions
+
+- Capture the current publication, exact saved packet and route, delivery
+  key, lease fence and complete bounded attempt ledger. Require a drained
+  or expired claim with an interrupted latest attempt. Each stage binds
+  its coordinated host verification to both artifacts and those exact
+  facts. Staging and replay leave live work untouched.
+- Verified acceptance requires a receipt for the exact interrupted
+  attempt and a confirmed delivery key and packet. Mark the existing
+  delivery accepted in the activation transaction, clear the drained
+  lease and preserve the original attempt observations. Retain the
+  verified receipt as a separate private audit tied to the delivery and
+  its existing retention.
+- Verified non-acceptance requires a positive result for every observed
+  attempt and retry time and attempts remaining. Rerun the existing
+  organizer wire, both checkpoint and current host source and route
+  checks. Retry the same delivery key, packet and route, preserve the
+  attempt count and fence, and clear only the drained lease if needed.
+  A changed or unprovable packet needs a separate withdrawal action.
+- Reconcile the complete published roster under the final locks. Use the
+  existing worker's completion rule once per publication. When all
+  deliveries are terminal, record accepted, partial or notAccepted from
+  the final sibling outcomes. With any eligible pending sibling, leave
+  the publication open. Apply receipt inserts, terminal and retry
+  updates, aggregate writes, scope revisions and the activation receipt
+  together within the approved budgets.
+
+## Acceptance
+
+Use synthetic transport to exercise verified acceptance, a settled
+non-acceptance ledger, stale audit or route, active claim, incomplete
+attempt ledger, conflicting provider results and a publication with both
+accepted and retryable deliveries. Verify rollback and exact activation
+receipt replay. After reopen, only the matching candidate worker may
+claim the existing eligible delivery.
