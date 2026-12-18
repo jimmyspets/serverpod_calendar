@@ -1011,6 +1011,47 @@ def verify(database):
     assert saved_relative[-6:-3] == ["1", "0", "unchanged"]
     assert saved_relative[-2] == "0"
 
+    alarm_plan_id = "64000000-0000-4000-8000-000000000003"
+    plan_checkpoint = capture_delivery("alarmPlan")
+    plan_read = f'''
+        SELECT public.serverpod_calendar_read_timezone_alarm_plan_evidence(
+            '{upgrade}', 1, 10, '{alarm_plan_id}'
+        );
+    '''
+    sql(database, f"BEGIN; {alarm_setup} {alarm_checkpoint} {plan_read} ROLLBACK;",
+        expected_error="requires captured work in a completed inventory")
+    sql(database, f"BEGIN; {alarm_setup} {plan_checkpoint} {plan_read} ROLLBACK;",
+        expected_error="requires a completed alarm firing inventory")
+
+    ready_plan = f'''
+        UPDATE public.serverpod_calendar_alarm_plan
+        SET "windowStart" = '2030-01-03 00:00:00', "windowEnd" = '2030-02-02 00:00:00', "leaseFence" = 3
+        WHERE id = '{alarm_plan_id}';
+    '''
+
+    def alarm_plan_evidence(setup, extra="", firing_scan=alarm_checkpoint):
+        report = sql(database, f"BEGIN; {setup} {firing_scan} {plan_checkpoint} {extra} {plan_read} ROLLBACK;")
+        assert "synthetic-private" not in report and "2030-01-04" not in report
+        return json.loads(report.splitlines()[-2])
+
+    ready_evidence = alarm_plan_evidence(alarm_setup + ready_plan)
+    assert ready_evidence["rebuildRequirement"] == "candidatePlanProofRequired", ready_evidence
+    assert (ready_evidence["pendingFiringCount"], ready_evidence["capturedFiringCount"],
+            ready_evidence["recordedFiringProofCount"]) == (1, 1, 0)
+    assert all(len(ready_evidence[key]) == 64 for key in ["planInputDigest", "alarmInputDigest", "pendingFiringDigest"])
+    assert alarm_plan_evidence(alarm_setup)["rebuildRequirement"] == "planRebuildRequired"
+    incomplete_plan = alarm_plan_evidence(alarm_setup + ready_plan,
+        f"DELETE FROM {delivery_work} WHERE family = 'alarmFiring';")
+    assert incomplete_plan["rebuildRequirement"] == "missingFiringInventory"
+    fixed_plan = alarm_plan_evidence(fixed_setup, fixed_stmt, firing_scan="")
+    assert fixed_plan["recordedFiringProofCount"] == 1
+    assert fixed_plan["rebuildRequirement"] == "planRebuildRequired"
+    sql(database, f'''
+        BEGIN; {alarm_setup} {alarm_checkpoint} {plan_checkpoint}
+        UPDATE public.serverpod_calendar_alarm_plan SET "leaseFence" = 1 WHERE id = '{alarm_plan_id}';
+        {plan_read} ROLLBACK;
+    ''', expected_error="Captured alarm plan observation changed")
+
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, f"SELECT classification FROM {delivery_work} ORDER BY delivery_id;") == (
@@ -1903,6 +1944,7 @@ def main():
                 "timezone_alarm_firing_evidence_v1.sql", "timezone_relative_alarm_inputs_v1.sql",
                 "timezone_relative_alarm_results_v1.sql",
                 "timezone_fixed_alarm_inputs_v1.sql", "timezone_fixed_alarm_results_v1.sql",
+                "timezone_alarm_plan_evidence_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
