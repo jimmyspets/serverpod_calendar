@@ -34,6 +34,9 @@ bytes for an unchanged data-free command and delivery. The candidate
 worker rechecks ordinary eligibility and acquires a lease after reopen.
 Uncertain transport, previously attempted work and expired packets require
 separate dispositions before activation.
+The [acceptance reconciliation proposal](timezone-freebusy-accepted-transport-proposal.md)
+covers the case where the host can verify an interrupted submission's
+acceptance against the exact attempt.
 
 Exercise request and refusal, a stale refused request head, changed UID,
 window, route or policy, unexpected snapshot data, a prior attempt,
