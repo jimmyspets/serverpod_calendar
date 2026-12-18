@@ -272,6 +272,10 @@ in its atomic switch.
 The approved [request and refusal disposition](../timezone-freebusy-data-free-carry-forward-proposal.md)
 also participates after exact UTC packet and coordinated route authority
 checks on both builds. It contributes no live rewrite to the preflight.
+[Verified transport acceptance](../timezone-freebusy-accepted-transport-proposal.md)
+can be staged against an exact interrupted free/busy attempt and
+rechecked against the current coordinated audit. Terminal update
+accounting and the final transaction remain open.
 
 The [organizer delivery evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_delivery_evidence_v1.sql)
 rechecks captured organizer invitation and information deliveries

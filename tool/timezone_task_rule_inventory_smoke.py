@@ -1409,6 +1409,88 @@ def verify(database):
     sql(database, f"BEGIN; {drift} {freebusy_evidence(1)} ROLLBACK;",
         expected_error="Captured free/busy delivery observation changed")
 
+
+    acceptance_delivery = delivery_prefix + "2"
+    acceptance_attempt = "69000000-0000-4000-8000-000000000001"
+    acceptance_owner = "69000000-0000-4000-8000-000000000002"
+    acceptance_table = "public.serverpod_calendar_timezone_freebusy_acceptance"
+    acceptance_stage = "public.serverpod_calendar_stage_timezone_freebusy_acceptance"
+    acceptance_args = f"'{upgrade}', 1, 10, '{acceptance_delivery}'"
+    acceptance_read = f"SELECT public.serverpod_calendar_read_timezone_freebusy_acceptance({acceptance_args});"
+    acceptance_setup = f"""
+        UPDATE public.{deliveries} SET "leaseOwner" = '{acceptance_owner}',
+            "leaseToken" = '69000000-0000-4000-8000-000000000003', "leaseFence" = 1,
+            "leaseUntil" = '2020-01-03', "authorityRef" = 'synthetic coordinated authority'
+        WHERE id = '{acceptance_delivery}';
+        INSERT INTO public.serverpod_calendar_fb_attempt
+            (id, "scopeKey", "ownerKey", "deliveryId", generation, ordinal, "leaseOwner",
+             "startedAt", "payloadDigest", "mimeDigest")
+        SELECT '{acceptance_attempt}', d."scopeKey", d."ownerKey", d.id, d.generation, 1,
+            d."leaseOwner", '2020-01-02', c."payloadDigest", repeat('a',64)
+        FROM public.{deliveries} AS d
+        JOIN public.{commands} AS c ON c.id = d."commandId" WHERE d.id = '{acceptance_delivery}';
+        UPDATE {delivery_work}
+        SET input_digest = decode(
+            {delivery_inventory}('{upgrade}', 1, 10, 'freeBusy', NULL, 1, '{acceptance_delivery}')
+                #>> '{{items,0,inputDigest}}', 'hex')
+        WHERE upgrade_id = '{upgrade}' AND delivery_id = '{acceptance_delivery}' AND family = 'freeBusy';
+    """
+    capture = json.loads(sql(database,
+        f"BEGIN; {acceptance_setup} {acceptance_read} ROLLBACK;").splitlines()[-2])
+    assert capture["attemptId"] == acceptance_attempt and capture["leaseFence"] == 1
+    assert "private" not in json.dumps(capture).lower() and "example.invalid" not in json.dumps(capture)
+    accepted = {key: capture[key] for key in ["inputDigest", "attemptId", "leaseFence", "payloadDigest", "routeDigest"]}
+    accepted["outcome"] = "accepted"
+
+    def stage_acceptance(report=accepted, audit="a", receipt="synthetic-receipt"):
+        return f"""
+            SELECT * FROM {acceptance_stage}({acceptance_args},
+                $audit${json.dumps(report)}$audit$, repeat('{audit}',64), '{receipt}');
+        """
+
+    check_acceptance = f"""
+        SELECT public.serverpod_calendar_check_timezone_freebusy_acceptance({acceptance_args}, repeat('a',64));
+    """
+    stage = stage_acceptance()
+    replayed = sql(database, f"BEGIN; {acceptance_setup} {stage} {stage} {check_acceptance} ROLLBACK;").splitlines()
+    assert replayed[-4:-2] == [capture["inputDigest"]] * 2
+    assert json.loads(replayed[-2])["receiptBytes"] == len("synthetic-receipt")
+    for field in ["routeDigest", "payloadDigest", "inputDigest", "attemptId"]:
+        sql(database, f"BEGIN; {acceptance_setup} {stage_acceptance(dict(accepted, **{field: 'wrong'}))} ROLLBACK;",
+            expected_error="audit does not match the captured attempt")
+    sql(database, f"BEGIN; {acceptance_setup} {stage} {stage_acceptance(audit='b')} ROLLBACK;",
+        expected_error="conflicts with the recorded disposition")
+    sql(database, f"BEGIN; {acceptance_setup} {stage} {stage_acceptance(receipt='another')} ROLLBACK;",
+        expected_error="conflicts with the recorded disposition")
+    sql(database, f"BEGIN; {acceptance_setup.replace('2020-01-03', '2099-01-03')} {acceptance_read} ROLLBACK;",
+        expected_error="requires a drained claim")
+    sql(database, f"""
+        BEGIN; {acceptance_setup} {stage}
+        UPDATE public.{deliveries} SET "routeRef" = 'changed-route' WHERE id = '{acceptance_delivery}';
+        {check_acceptance} ROLLBACK;
+    """, expected_error="requires a current disposition and transport audit")
+    sql(database, f"""
+        BEGIN; {acceptance_setup}
+        UPDATE public.serverpod_calendar_fb_attempt SET outcome = 'permanentFailure', "finishedAt" = '2020-01-03'
+        WHERE id = '{acceptance_attempt}';
+        {acceptance_read} ROLLBACK;
+    """, expected_error="requires the exact interrupted latest attempt")
+
+    sql(database, f"""
+        BEGIN; {acceptance_setup} {stage}
+        UPDATE public.{commands} SET method = 'reply'
+        WHERE id = '61000000-0000-4000-8000-000000000001';
+        {check_acceptance} ROLLBACK;
+    """, expected_error="requires a current disposition and transport audit")
+    lose_session(database, acceptance_setup + stage, committed=False, function_name=acceptance_stage)
+    assert sql(database, f"SELECT count(*) FROM {acceptance_table};") == "0"
+    cleaned = sql(database, f"""
+        BEGIN; {acceptance_setup} {stage}
+        SELECT * FROM {ABORT}('{upgrade}', 1, 1, 64);
+        SELECT count(*) FROM {acceptance_table}; ROLLBACK;
+    """)
+    assert cleaned.splitlines()[-2] == "0"
+
     snapshot_read = f'''
         SELECT public.serverpod_calendar_read_timezone_freebusy_snapshot_inputs(
             '{upgrade}', 1, 10, '{delivery_prefix}1'
@@ -2551,6 +2633,7 @@ def main():
                 "timezone_organizer_wire_inputs_v1.sql", "timezone_organizer_wire_results_v1.sql",
                 "timezone_freebusy_carry_forward_inputs_v1.sql",
                 "timezone_freebusy_data_free_v1.sql",
+                "timezone_freebusy_acceptance_stage_v1.sql",
                 "timezone_freebusy_command_binding_stage_v1.sql",
                 "timezone_freebusy_command_activation_preflight_v1.sql",
                 "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
