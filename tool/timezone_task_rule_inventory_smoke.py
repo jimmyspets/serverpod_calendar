@@ -1,5 +1,6 @@
 """Verify task and availability timezone inventories in an isolated database."""
 
+from copy import deepcopy
 import json
 from uuid import uuid4
 
@@ -16,6 +17,8 @@ SCAN = "public.serverpod_calendar_capture_timezone_sources"
 CALENDARS = "public.serverpod_calendar_scan_timezone_calendars"
 EVENTS = "public.serverpod_calendar_capture_timezone_events"
 READ = "public.serverpod_calendar_read_timezone_task_inputs"
+RECORD_RULE = "public.serverpod_calendar_record_timezone_availability_results"
+GEOMETRY = "public.serverpod_calendar_timezone_availability_geometry"
 READ_RULE = "public.serverpod_calendar_read_timezone_availability_inputs"
 RECORD = "public.serverpod_calendar_record_timezone_task_results"
 TIMING = "public.serverpod_calendar_timezone_task_timing"
@@ -162,11 +165,19 @@ def verify(database):
     assert many_rule["ruleRevision"] == 4
     many_openings = json.loads(many_rule["geometryJson"])["openings"]
     assert len(many_openings) == 128 and all(not item["hasRecurrence"] for item in many_openings)
+    def submit_availability(report):
+        cursor = "NULL" if report["afterRule"] is None else f"'{report['afterRule']}'"
+        return f"""SELECT * FROM {RECORD_RULE}('{upgrade}', 1, 10,
+            {cursor}, $geometry${json.dumps(report)}$geometry$);"""
+
+    availability_reports = []
     for input_page, expected in ((rules, "blocked"), (next_rules, "unchanged")):
         result = proof_cli(input_page, mode="--availability")
         if result.returncode:
             raise RuntimeError(result.stderr)
-        [entry] = json.loads(result.stdout)["entries"]
+        report = json.loads(result.stdout)
+        availability_reports.append(report)
+        [entry] = report["entries"]
         assert entry["outcome"] == expected
         if expected == "blocked":
             assert entry["reason"] == "openingOverrides" and "openings" not in entry
@@ -183,6 +194,43 @@ def verify(database):
                     "outcome": "unchanged",
                 },
             }
+    blocked, projected = availability_reports
+    blocked_stmt = submit_availability(blocked)
+    lose_session(database, blocked_stmt, committed=False, function_name=RECORD_RULE)
+    assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
+    lose_session(database, blocked_stmt, committed=True, function_name=RECORD_RULE)
+    assert sql(database, blocked_stmt) == "0"
+    bypass = deepcopy(blocked)
+    bypass["entries"][0]["reason"] = "invalidAvailabilityGeometry"
+    sql(database, submit_availability(bypass), expected_error="Invalid timezone availability proof blocker")
+    bad_result = deepcopy(projected)
+    bad_result["entries"][0]["outcome"] = "changed"
+    sql(database, submit_availability(bad_result), expected_error="Inconsistent timezone availability proof outcome")
+    missed = deepcopy(projected)
+    missed["entries"][0]["openings"].pop()
+    sql(database, submit_availability(missed), expected_error="Incomplete timezone availability opening proof")
+    reordered = deepcopy(projected)
+    openings = reordered["entries"][0]["openings"]
+    openings[0], openings[1] = openings[1], openings[0]
+    sql(database, submit_availability(reordered), expected_error="Invalid timezone availability opening proof")
+    stale = deepcopy(projected)
+    stale["candidate"]["sha256"] = "0" * 64
+    sql(database, submit_availability(stale), expected_error="does not match the current page")
+    stale = deepcopy(projected)
+    stale["entries"][0]["inputDigest"] = "0" * 64
+    sql(database, submit_availability(stale), expected_error="proof input changed")
+    projected_stmt = submit_availability(projected)
+    assert sql(database, projected_stmt) == "1"
+    assert sql(database, projected_stmt) == "0"
+    conflict = deepcopy(projected)
+    conflict["entries"][0]["openings"][0]["geometry"]["candidate"]["start"] = "2030-01-03T00:01:00.000Z"
+    conflict["entries"][0]["openings"][0]["geometry"]["outcome"] = "changed"
+    conflict["entries"][0]["outcome"] = "changed"
+    sql(database, submit_availability(conflict), expected_error="conflicts with its recorded result")
+    assert sql(database, f"""
+        SELECT outcome, coalesce(jsonb_array_length(evidence->'openings'), 0)
+        FROM {GEOMETRY} ORDER BY rule_id;
+    """) == "blocked|0\nunchanged|128"
     assert json.loads(sql(database, rule_inputs(many_rule["ruleId"])))["items"] == []
     sql(database, rule_inputs("30000000-0000-4000-8000-000000000003"),
         expected_error="cursor does not belong")
@@ -270,10 +318,11 @@ def verify(database):
     assert sql(database, abort) == "2|f|1"
     sql(database, page("availability"), expected_error="matching closed activation gate")
     sql(database, task_inputs("zoned"), expected_error="matching closed activation gate")
-    for _ in range(5):
+    for _ in range(6):
         assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|t|2"
     assert sql(database, f"SELECT count(*) FROM {TIMING};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {CURSORS};") == "0"
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_task;") == "7"
@@ -290,7 +339,7 @@ def main():
                 "timezone_calendar_zone_scan_v1.sql", "timezone_preparation_abort_v1.sql",
                 "timezone_event_inventory_v1.sql", "timezone_task_rule_inventory_v1.sql",
                 "timezone_task_inputs_v1.sql", "timezone_task_results_v1.sql",
-                "timezone_availability_inputs_v1.sql",
+                "timezone_availability_inputs_v1.sql", "timezone_availability_results_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
