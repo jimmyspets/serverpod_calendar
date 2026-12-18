@@ -50,3 +50,23 @@ calendars, stale grouping and policy, unavailable review authority,
 declined review, exact retry, interrupted recording, and cleanup.
 Include a positive single-calendar resource case and an affected
 resource backed by multiple calendars that must block this increment.
+
+## Owner commands
+
+After both proof recorders succeed, the owner reads the combined binding
+with `serverpod_calendar_read_timezone_booking_review`. For a changed
+calendar, the trusted host records the binding digest, its policy version
+digest, its resource grouping digest and size, the explicit decision
+and an opaque audit reference. The grouping size is zero for a calendar
+outside a resource grouping and one for a single-calendar resource. Higher
+values require group-wide evidence before approval.
+
+In the activation transaction, the host must keep its reviewed policy and
+grouping facts coordinated with the maintenance freeze and pass those
+facts to `serverpod_calendar_preflight_timezone_booking_review`. The
+input is keyed by changed calendar UUID and contains the corresponding
+`policyDigest`, `groupingDigest` and `groupSize`. The preflight acquires
+the activation and scope locks, rejects unresolved evidence or changed
+host facts, and returns the affected scope IDs for the final writer.
+The host entry point owns the coordination of its policy data and the
+transaction that consumes this preflight.

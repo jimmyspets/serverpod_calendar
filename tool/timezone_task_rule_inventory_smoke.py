@@ -436,6 +436,92 @@ def verify(database):
     lose_session(database, blocked_stmt, committed=True, function_name=RECORD_COMBINED)
     assert sql(database, blocked_stmt) == "0"
 
+
+    reset_coverage = f"DELETE FROM {COMBINED_COVERAGE} WHERE upgrade_id = '{upgrade}';"
+    overlap_result = proof_cli(paired["bookings"], mode="--calendar-booking-overlaps")
+    assert overlap_result.returncode == 0, overlap_result.stderr
+    overlap_report = json.loads(overlap_result.stdout)
+    assert overlap_report["outcome"] == "unchanged"
+    overlap_stmt = f"""
+        SELECT public.serverpod_calendar_record_timezone_booking_overlap(
+            '{upgrade}', 1, 10, '{calendar}', $overlap${json.dumps(overlap_report)}$overlap$);
+    """
+    review_read = f"SELECT public.serverpod_calendar_read_timezone_booking_review('{upgrade}', 1, 10, '{calendar}');"
+    sql(database, f"BEGIN; {reset_coverage} {two_rules} {statement} {review_read} ROLLBACK;",
+        expected_error="requires both coverage and overlap evidence")
+    unchanged_review = json.loads(sql(database,
+        f"BEGIN; {reset_coverage} {two_rules} {statement} {overlap_stmt} {review_read} ROLLBACK;").splitlines()[-2])
+    assert unchanged_review["changed"] is False
+    [fixture_booking] = json.loads(paired["bookings"]["calendarInputJson"])["events"]
+    changed_occupancy = dict(combined, changedBookingEvents=[fixture_booking["eventId"]])
+    changed_setup = f"{reset_coverage} {two_rules} {submit_combined(changed_occupancy)} {overlap_stmt}"
+    changed_review = json.loads(sql(database, f"BEGIN; {changed_setup} {review_read} ROLLBACK;").splitlines()[-2])
+    assert changed_review["changed"] is True
+    assert changed_review["reviewDigest"] != unchanged_review["reviewDigest"]
+    assert changed_review["overlapReportDigest"] == unchanged_review["overlapReportDigest"]
+
+    review_recorder = "public.serverpod_calendar_record_timezone_booking_review"
+
+    def record_review(digest=changed_review["reviewDigest"], group_size=1, approved=True, audit="test-review"):
+        return f"""
+            SELECT * FROM {review_recorder}('{upgrade}', 1, 10, '{calendar}', '{digest}',
+                repeat('a',64), repeat('b',64), {group_size}, {str(approved).lower()}, '{audit}');
+        """
+
+    recorded = sql(database, f"BEGIN; {changed_setup} {record_review()} {record_review()} ROLLBACK;")
+    assert recorded.splitlines()[-3:-1] == ["1", "0"]
+    sql(database, f"BEGIN; {changed_setup} {record_review(group_size=2)} ROLLBACK;",
+        expected_error="requires group-wide evidence")
+    sql(database, f"BEGIN; {changed_setup} {record_review(digest=unchanged_review['reviewDigest'])} ROLLBACK;",
+        expected_error="does not match changed evidence")
+    sql(database, f"BEGIN; {changed_setup} {record_review(approved=False)} {record_review()} ROLLBACK;",
+        expected_error="conflicts with the recorded decision")
+
+    def booking_preflight(context=None):
+        return f"""
+            SELECT * FROM public.serverpod_calendar_preflight_timezone_booking_review(
+                '{upgrade}', 1, 1, '{timezone["iana"]}', '{timezone["tzfSha256"]}', {timezone["profile"]},
+                '2026f', '{timezone["tzfSha256"]}', {timezone["profile"]}, $ctx${json.dumps(context or {})}$ctx$
+            );
+        """
+
+    scan_other = f"""
+        UPDATE public.serverpod_calendar_identity SET "deletedAt" = now() WHERE id = '{other}';
+        SELECT * FROM {CALENDARS}('{upgrade}', 1, 20, $proof${report}$proof$);
+    """
+    context = {calendar: {"groupingDigest": "a" * 64, "policyDigest": "b" * 64, "groupSize": 1}}
+    activation_review = booking_preflight(context)
+    sql(database, f"BEGIN; {changed_setup} {scan_other} {activation_review} ROLLBACK;",
+        expected_error="requires a current affirmative host decision")
+    sql(database, f"BEGIN; {changed_setup} {scan_other} {record_review(approved=False)} {activation_review} ROLLBACK;",
+        expected_error="requires a current affirmative host decision")
+    success = sql(database, f"BEGIN; {changed_setup} {scan_other} {record_review()} {activation_review} ROLLBACK;")
+    assert success.splitlines()[-2] == "1|{10}"
+    unknown_host = booking_preflight()
+    stale_policy = booking_preflight({calendar: dict(context[calendar], policyDigest="c" * 64)})
+    stale_group = booking_preflight({calendar: dict(context[calendar], groupSize=2)})
+    for rejected_context in [unknown_host, stale_policy, stale_group]:
+        sql(database, f"BEGIN; {changed_setup} {scan_other} {record_review()} {rejected_context} ROLLBACK;",
+            expected_error="host policy or grouping changed")
+    sql(database, f"BEGIN; {changed_setup} {record_review()} {activation_review} ROLLBACK;",
+        expected_error="requires a completed calendar inventory")
+    unchanged_setup = f"{reset_coverage} {two_rules} {statement} {overlap_stmt}"
+    unchanged_result = sql(database, f"BEGIN; {unchanged_setup} {scan_other} {booking_preflight()} ROLLBACK;")
+    assert unchanged_result.splitlines()[-2] == "0|{}"
+    sql(database, f"BEGIN; {unchanged_setup} {scan_other} {activation_review} ROLLBACK;",
+        expected_error="context contains unreviewed calendars")
+
+    review_table = "public.serverpod_calendar_timezone_booking_review"
+    lose_session(database, changed_setup + record_review(), committed=False, function_name=review_recorder)
+    assert sql(database, f"SELECT count(*) FROM {review_table};") == "0"
+    assert sql(database, f"""
+        BEGIN; {changed_setup} {record_review()}
+        SELECT * FROM {ABORT}('{upgrade}', 1, 1, 64);
+        SELECT count(*) FROM {review_table};
+        SELECT count(*) FROM public.serverpod_calendar_timezone_booking_overlap;
+        ROLLBACK;
+    """).splitlines()[-3:-1] == ["0", "0"]
+
     retained_status = f"SELECT * FROM public.serverpod_calendar_timezone_retained_source_status('{upgrade}', 1, 10);"
     assert sql(database, retained_status) == "availability|1|0|0|1\nevent|0|0|0|0\ntask|1|0|0|1"
     retained_read = f"SELECT public.serverpod_calendar_read_timezone_retained_source('{upgrade}', 1, 10, 'availability', '{rule_id}');"
@@ -2053,10 +2139,12 @@ def main():
                 "timezone_recurring_event_horizon_v1.sql", "timezone_recurring_task_horizon_v1.sql",
                 "timezone_availability_horizon_v1.sql", "timezone_calendar_availability_v1.sql",
                 "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
+                "timezone_booking_overlap_evidence_v1.sql", "timezone_booking_host_review_v1.sql",
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
                 "timezone_baseline_staging_v1.sql", "timezone_baseline_stage_status_v1.sql",
                 "timezone_final_activation_guards_v1.sql", "timezone_final_activation_receipt_v1.sql",
                 "timezone_final_baseline_preflight_v1.sql",
+                "timezone_booking_review_preflight_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
                 "timezone_alarm_firing_evidence_v1.sql", "timezone_relative_alarm_inputs_v1.sql",
                 "timezone_relative_alarm_results_v1.sql",
