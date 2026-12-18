@@ -15,6 +15,7 @@ import 'package:serverpod_calendar_core/src/date_event_span.dart'
 import 'package:serverpod_calendar_core/src/named_zone_resolver.dart'
     show resolveDateBoundaryForArtifact, resolverForArtifactLocation;
 
+part 'availability_geometry_proof.dart';
 part 'task_timing_proof.dart';
 part 'zoned_event_proof.dart';
 
@@ -26,12 +27,13 @@ const _maxKeys = 1024;
 const _maxTransitionsPerKey = 2048;
 
 void main(List<String> args) {
-  if (args.length < 4 || args.length > 8) {
+  if (args.length < 4 || args.length > 9) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar_core/tool/'
       'compare_timezone_artifacts.dart OLD.tzf OLD_TOOLCHAIN.json '
       'CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json '
-      '[AVAILABILITY_ZONES.json [DATE_BOOKINGS.json [ZONED_EVENTS.json [TASK_TIMINGS.json]]]]',
+      '[AVAILABILITY_ZONES.json [DATE_BOOKINGS.json [ZONED_EVENTS.json '
+      '[TASK_TIMINGS.json [AVAILABILITY_GEOMETRY.json]]]]]',
     );
     exitCode = 64;
     return;
@@ -54,9 +56,14 @@ void main(List<String> args) {
               jsonDecode(utf8.decode(_read(args[6], _maxManifestBytes))),
             )
           : null,
-      taskTimings: args.length == 8
+      taskTimings: args.length >= 8
           ? _taskTimingInputs(
               jsonDecode(utf8.decode(_read(args[7], _maxManifestBytes))),
+            )
+          : null,
+      availabilityGeometry: args.length == 9
+          ? _availabilityGeometryInputs(
+              jsonDecode(utf8.decode(_read(args[8], _maxManifestBytes))),
             )
           : null,
     );
@@ -79,6 +86,7 @@ Map<String, Object> compareTimezoneArtifactFiles(
   List<Object?>? dateBookings,
   List<Object?>? zonedEvents,
   List<Object?>? taskTimings,
+  List<Object?>? availabilityGeometry,
 }) {
   if (paths.length != 4) {
     throw const FormatException(
@@ -98,6 +106,7 @@ Map<String, Object> compareTimezoneArtifactFiles(
     dateBookings: dateBookings,
     zonedEvents: zonedEvents,
     taskTimings: taskTimings,
+    availabilityGeometry: availabilityGeometry,
   );
 }
 
@@ -127,10 +136,12 @@ Map<String, Object> compareTimezoneArtifacts({
   List<Object?>? dateBookings,
   List<Object?>? zonedEvents,
   List<Object?>? taskTimings,
+  List<Object?>? availabilityGeometry,
 }) {
   if ((dateBookings?.length ?? 0) +
           (zonedEvents?.length ?? 0) +
-          (taskTimings?.length ?? 0) >
+          (taskTimings?.length ?? 0) +
+          (availabilityGeometry?.length ?? 0) >
       64) {
     throw const FormatException(
       'Timezone timing proof page exceeds its bounds.',
@@ -183,6 +194,15 @@ Map<String, Object> compareTimezoneArtifacts({
       'taskTimingProjections': [
         for (final input in _taskTimingInputs(taskTimings))
           _taskTimingProof(input, current.locations, candidate.locations),
+      ],
+    if (availabilityGeometry != null)
+      'availabilityGeometryProjections': [
+        for (final input in _availabilityGeometryInputs(availabilityGeometry))
+          _availabilityGeometryProof(
+            input,
+            current.locations,
+            candidate.locations,
+          ),
       ],
   };
 }

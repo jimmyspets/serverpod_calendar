@@ -258,6 +258,13 @@ proof requirements. Each active source consumes the shared scan budget.
 The inventory stores IDs, revisions and proof codes. Availability geometry,
 recurrence and retained-source reconciliation remain open.
 
+The [offline availability geometry comparison](../timezone-data.md)
+projects validity envelopes and non-recurring opening spans under both
+artifacts. It preserves independent envelope bounds and calendar-first
+durations, and records missing coverage or invalid bounds as blockers.
+Binding the projections to retained availability rows and proving
+recurrence or opening overrides remain open.
+
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each
 page carries the closed gate identity, exact artifact pair, task IDs and

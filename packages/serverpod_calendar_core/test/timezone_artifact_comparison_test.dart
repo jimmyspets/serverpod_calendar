@@ -62,6 +62,7 @@ Map<String, Object> _compare(
   List<Object?>? dateBookings,
   List<Object?>? zonedEvents,
   List<Object?>? taskTimings,
+  List<Object?>? availabilityGeometry,
 }) => compareTimezoneArtifacts(
   currentBytes: current,
   currentToolchain: _manifest(current),
@@ -71,6 +72,7 @@ Map<String, Object> _compare(
   dateBookings: dateBookings,
   zonedEvents: zonedEvents,
   taskTimings: taskTimings,
+  availabilityGeometry: availabilityGeometry,
 );
 
 void main() {
@@ -410,6 +412,100 @@ void main() {
         taskTimings: [
           {'due': '20300103'},
         ],
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test('compares availability envelopes and non-recurring openings', () {
+    final old = _artifact([
+      _zone('Test/Changed', [_offset(1), _offset(1)]),
+      _zone('Test/Removed', [_offset(1), _offset(1)]),
+    ]);
+    final candidate = _artifact([
+      _zone('Test/Changed', [
+        _offset(1),
+        _offset(2),
+      ], change: DateTime.utc(2030, 1, 3, 2).millisecondsSinceEpoch),
+    ]);
+    const zonedStart = {'local': '20300102T090000', 'zone': 'Test/Changed'};
+    const zonedEnd = {'local': '20300103T090000', 'zone': 'Test/Changed'};
+    const unbounded = {'kind': 'envelope'};
+    final checks =
+        _compare(
+              old,
+              candidate,
+              availabilityGeometry: [
+                unbounded,
+                {'kind': 'envelope', 'endExclusive': zonedEnd},
+                {
+                  'kind': 'opening',
+                  'start': zonedStart,
+                  'endExclusive': zonedEnd,
+                },
+                {
+                  'kind': 'opening',
+                  'start': zonedStart,
+                  'duration': {'days': 1},
+                },
+                {
+                  'kind': 'opening',
+                  'start': zonedStart,
+                  'duration': {'hours': 24},
+                },
+                {
+                  'kind': 'envelope',
+                  'start': {'local': '20300103T073000'},
+                  'endExclusive': zonedEnd,
+                },
+                {
+                  'kind': 'envelope',
+                  'start': {...zonedStart, 'zone': 'Test/Removed'},
+                },
+                {
+                  'kind': 'opening',
+                  'start': {'local': '20991231T000000'},
+                  'duration': {'days': 1},
+                },
+                {
+                  'kind': 'opening',
+                  'start': {'local': '20991231T000000'},
+                  'duration': {'days': 2},
+                },
+              ],
+            )['availabilityGeometryProjections']!
+            as List;
+    expect(checks[0]['outcome'], 'unchanged');
+    expect(checks[0]['candidate'], {'status': 'projected'});
+    expect(checks[1]['candidate'], {
+      'status': 'projected',
+      'endExclusive': '2030-01-03T07:00:00.000Z',
+    });
+    expect(checks[2]['current']['endExclusive'], '2030-01-03T08:00:00.000Z');
+    expect(checks[2]['outcome'], 'changed');
+    expect(checks[3], checks[2]);
+    expect(checks[4]['outcome'], 'unchanged');
+    expect(checks[5]['outcome'], 'blocked');
+    expect(checks[5]['candidate'], {'status': 'invalidBounds'});
+    expect(checks[6]['candidate'], {'status': 'missing'});
+    expect(checks[7]['candidate']['endExclusive'], '2100-01-01T00:00:00.000Z');
+    expect(checks[8]['outcome'], 'blocked');
+    expect(
+      () => _compare(
+        old,
+        candidate,
+        availabilityGeometry: [
+          {'kind': 'opening', 'start': zonedStart},
+        ],
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => _compare(
+        old,
+        candidate,
+        taskTimings: List.filled(64, {'due': '20300103'}),
+        availabilityGeometry: [unbounded],
       ),
       throwsFormatException,
     );
