@@ -233,8 +233,11 @@ against the captured booking and availability inputs, then uses the
 exact old artifact compiled into the tool to validate source values
 and reproduce the worker's digests. The page can contain private
 event and availability content. The offline result reports digests,
-a count or a blocker. Recording this result and checking current
-source authorization are separate steps.
+a count or a blocker. Submit the result to
+`serverpod_calendar_record_timezone_freebusy_source_refs`. It rechecks
+the private capture and stores the binding digest and a bounded result.
+Retrying the same report is idempotent. Abort removes the evidence.
+Current source and route authorization still need review.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
