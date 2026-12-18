@@ -3,7 +3,7 @@
 This proposal implements the equivalent-work rule in
 [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md). It covers ready
 event and task alarm plans and pending firings whose schedules agree on
-the two reviewed builds.
+the two reviewed builds. The maintainer approved the design in PR #369.
 
 ## Plan and firing checks
 
@@ -36,6 +36,17 @@ the two reviewed builds.
 Changed or dirty plans, changed or expired firings, and any unresolved
 transport history block activation until a separate reviewed action is
 available.
+
+## Implementation
+
+`CalendarModule.reviewTimezoneAlarmCarryForward` uses the ordinary alarm
+worker's plan and dispatch policy checks without claiming work. It checks
+future firings at their saved due time. The owner supplies a coordinated
+authority digest and an exact downstream no-handoff audit for each
+pending firing. Use the returned inputs in the
+[alarm carry-forward preflight](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_alarm_carry_forward_v1.sql)
+inside the activation transaction. It rechecks both artifact reports,
+firing coverage and audit bindings before reporting zero writes.
 
 ## Acceptance
 

@@ -1287,6 +1287,84 @@ def verify(database):
     assert saved_projection[-6:-3] == ["1", "0", "unchanged"]
     assert saved_projection[-2] == "0"
 
+    alarm_carry_reader = "public.serverpod_calendar_read_timezone_alarm_carry_forward"
+    alarm_activation_preflight = "public.serverpod_calendar_preflight_timezone_alarm_carry_forward"
+
+    def read_alarm_carry(audits):
+        return f"SELECT {alarm_carry_reader}('{upgrade}', 1, 10, '{alarm_plan_id}', $audits${json.dumps(audits)}$audits$);"
+
+    def alarm_activation(authority):
+        return f"""
+            SELECT {alarm_activation_preflight}('{upgrade}', 1, 1, '{timezone["iana"]}',
+                '{timezone["tzfSha256"]}', {timezone["profile"]}, '2026f',
+                '{timezone["tzfSha256"]}', {timezone["profile"]}, $auth${json.dumps(authority)}$auth$);
+        """
+
+    snooze_for_carry = f"""
+        UPDATE public.serverpod_calendar_alarm_firing SET kind = 'snooze', "snoozeRevision" = 1,
+            "dueAt" = '2030-01-05 08:55:00', "nextAttemptAt" = '2030-01-05 08:55:00'
+        WHERE id = '{alarm_firing}';
+        INSERT INTO public.serverpod_calendar_alarm_action
+            (id, "alarmId", "originalKey", "pendingSnoozeAt", "snoozeRevision", revision, "createdAt", "updatedAt")
+        SELECT '64000000-0000-4000-8000-000000000006', "alarmId", "originalKey", "dueAt", 1, 1,
+            '2030-01-01', '2030-01-01'
+        FROM public.serverpod_calendar_alarm_firing WHERE id = '{alarm_firing}';
+    """
+    empty_alarm_scope = f"""
+        INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
+        VALUES ('{upgrade}', 20, 'alarmPlan', true), ('{upgrade}', 20, 'alarmFiring', true);
+    """
+    for scenario in ["relative", "snooze", "empty"]:
+        modifications = {
+            "relative": "",
+            "snooze": snooze_for_carry,
+            "empty": f"DELETE FROM public.serverpod_calendar_alarm_firing WHERE id = '{alarm_firing}';",
+        }[scenario]
+        carry_setup = (alarm_setup + ready_plan + recurring_setup + modifications
+                       + alarm_checkpoint + plan_checkpoint)
+        if scenario != "empty":
+            proof_reader = relative_alarm_read if scenario == "relative" else fixed_alarm_read
+            firing_capture = json.loads(sql(database,
+                f"BEGIN; {carry_setup} {proof_reader} ROLLBACK;").splitlines()[-2])
+            if scenario == "relative":
+                firing_report = relative_alarm_proof(firing_capture)
+                carry_setup += record_relative_alarm(firing_report, dict(firing_report, validatedArtifact="candidate"))
+            else:
+                carry_setup += record_fixed_alarm(fixed_alarm_proof(firing_capture))
+
+        # Record the plan after its pending firing proofs, which are part of
+        # the plan binding.
+        plan_capture = json.loads(sql(database,
+            f"BEGIN; {carry_setup} {plan_inputs_read} ROLLBACK;").splitlines()[-2])
+        carry_plan = projected_alarm_plan(plan_capture)
+        audits = {} if scenario == "empty" else {alarm_firing: "a" * 64}
+        carry_reader = read_alarm_carry(audits)
+        sql(database, f"BEGIN; {carry_setup} {carry_reader} ROLLBACK;",
+            expected_error="requires current unchanged plan proof")
+        carried = carry_setup + record_alarm_plan(carry_plan, dict(carry_plan, validatedArtifact="candidate"))
+        checked_carry = json.loads(sql(database, f"BEGIN; {carried} {carry_reader} ROLLBACK;").splitlines()[-2])
+        assert len(checked_carry["firings"]) == len(audits)
+        assert "synthetic-private" not in json.dumps(checked_carry)
+        authority = {alarm_plan_id: {"hostAuthorityDigest": "b" * 64,
+                                    "carryForwardDigest": checked_carry["carryForwardDigest"], "handoffAudits": audits}}
+        activation_check = alarm_activation(authority)
+        sql(database, f"BEGIN; {carried} {activation_check} ROLLBACK;",
+            expected_error="requires complete plan and firing inventories")
+        amounts = json.loads(sql(database, f"""
+            BEGIN; {carried} {empty_alarm_scope} {activation_check} ROLLBACK;
+        """).splitlines()[-2])
+        assert amounts == {"checkedPlans": 1, "checkedFirings": len(audits), "writeRows": 0, "rewriteBytes": 0}
+        sql(database, f"""
+            BEGIN; {carried} {empty_alarm_scope} {alarm_activation({})} ROLLBACK;
+        """, expected_error="requires exact coordinated plan authority")
+        if scenario != "empty":
+            sql(database, f"BEGIN; {carried} {read_alarm_carry({})} ROLLBACK;",
+                expected_error="requires an exact no-handoff audit")
+            changed_audit = {alarm_plan_id: dict(authority[alarm_plan_id], handoffAudits={alarm_firing: "c" * 64})}
+            sql(database, f"""
+                BEGIN; {carried} {empty_alarm_scope} {alarm_activation(changed_audit)} ROLLBACK;
+            """, expected_error="requires current coordinated plan authority")
+
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, f"SELECT classification FROM {delivery_work} ORDER BY delivery_id;") == (
@@ -3168,7 +3246,7 @@ def main():
                 "timezone_relative_alarm_results_v1.sql",
                 "timezone_fixed_alarm_inputs_v1.sql", "timezone_fixed_alarm_results_v1.sql",
                 "timezone_alarm_plan_evidence_v1.sql", "timezone_alarm_plan_inputs_v1.sql",
-                "timezone_alarm_plan_results_v1.sql",
+                "timezone_alarm_plan_results_v1.sql", "timezone_alarm_carry_forward_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",

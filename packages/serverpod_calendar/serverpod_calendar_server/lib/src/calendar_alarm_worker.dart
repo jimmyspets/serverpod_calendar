@@ -812,8 +812,9 @@ final class _AlarmWorker {
   Future<CalendarAlarmDeliveryCheck> _checkDelivery(
     CalendarAlarmDeliveryIntent intent,
     Transaction tx,
-    CalendarAlarmBackgroundOperation operation,
-  ) async {
+    CalendarAlarmBackgroundOperation operation, {
+    bool allowFutureDue = false,
+  }) async {
     final snapshot = await _snapshot(intent.alarmId, tx);
     if (snapshot == null ||
         snapshot.row.generation != intent.generation ||
@@ -909,7 +910,8 @@ final class _AlarmWorker {
       }
     }
     final now = await store.databaseTime(tx);
-    return !firing.dueAt.isAfter(now) && firing.expiresAt.isAfter(now)
+    return (allowFutureDue || !firing.dueAt.isAfter(now)) &&
+            firing.expiresAt.isAfter(now)
         ? CalendarAlarmDeliveryCheck.eligible
         : CalendarAlarmDeliveryCheck.withdrawn;
   }

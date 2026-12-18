@@ -54,6 +54,7 @@ import 'availability_wire_output.dart';
 import 'availability_import_baseline.dart';
 
 part 'calendar_timezone_activation.dart';
+part 'calendar_timezone_alarm_carry_forward.dart';
 part 'calendar_timezone_free_busy_carry_forward.dart';
 part 'calendar_timezone_free_busy_command_binding.dart';
 part 'calendar_timezone_organizer_carry_forward.dart';
@@ -483,6 +484,34 @@ abstract final class CalendarModule {
       reviewedDigest: reviewedDigest,
       dataFreeArtifact: candidate ? 'candidateArtifact' : 'currentArtifact',
       retryAuditDigest: retryAuditDigest,
+    );
+  }
+
+  /// Rechecks unchanged alarm work under coordinated authority. The trusted
+  /// host supplies an audit proving no downstream handoff for each firing.
+  static Future<Map<String, Object?>> reviewTimezoneAlarmCarryForward(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int scopeId,
+    required UuidValue planId,
+    required Map<UuidValue, String> handoffAuditDigests,
+    required String hostAuthorityDigest,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.alarms == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(
+      session,
+      runtime!,
+    )._reviewTimezoneAlarmCarryForward(
+      transaction,
+      upgradeId: upgradeId,
+      scopeId: scopeId,
+      planId: planId,
+      handoffAuditDigests: handoffAuditDigests,
+      hostAuthorityDigest: hostAuthorityDigest,
     );
   }
 
