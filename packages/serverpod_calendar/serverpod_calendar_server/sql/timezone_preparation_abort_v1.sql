@@ -14,6 +14,7 @@ DECLARE
     activation public.serverpod_calendar_timezone_activation%ROWTYPE;
     removed integer;
     remaining integer;
+    source_removed integer;
     event_removed integer;
     calendar_removed integer;
 BEGIN
@@ -50,16 +51,46 @@ BEGIN
     WHERE id = 1 AND NOT preparation_aborting;
 
     removed := 0;
+    IF to_regclass('public.serverpod_calendar_timezone_source_work') IS NOT NULL THEN
+        WITH page AS (
+            SELECT scope_id, family, source_id
+            FROM public.serverpod_calendar_timezone_source_work
+            WHERE upgrade_id = requested_upgrade ORDER BY scope_id, family, source_id LIMIT page_size
+        )
+        DELETE FROM public.serverpod_calendar_timezone_source_work AS row
+        USING page
+        WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id
+            AND row.family = page.family AND row.source_id = page.source_id;
+        GET DIAGNOSTICS removed = ROW_COUNT;
+        remaining := page_size - removed;
+        WITH page AS (
+            SELECT checkpoint.scope_id, checkpoint.family
+            FROM public.serverpod_calendar_timezone_source_checkpoint AS checkpoint
+            WHERE checkpoint.upgrade_id = requested_upgrade AND NOT EXISTS (
+                SELECT 1 FROM public.serverpod_calendar_timezone_source_work AS work
+                WHERE work.upgrade_id = checkpoint.upgrade_id AND work.scope_id = checkpoint.scope_id
+                    AND work.family = checkpoint.family
+            )
+            ORDER BY checkpoint.scope_id, checkpoint.family LIMIT remaining
+        )
+        DELETE FROM public.serverpod_calendar_timezone_source_checkpoint AS row
+        USING page
+        WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id AND row.family = page.family;
+        GET DIAGNOSTICS source_removed = ROW_COUNT;
+        removed := removed + source_removed;
+    END IF;
+    remaining := page_size - removed;
     IF to_regclass('public.serverpod_calendar_timezone_event_geometry') IS NOT NULL THEN
         WITH page AS (
             SELECT scope_id, event_id FROM public.serverpod_calendar_timezone_event_geometry
-            WHERE upgrade_id = requested_upgrade ORDER BY scope_id, event_id LIMIT page_size
+            WHERE upgrade_id = requested_upgrade ORDER BY scope_id, event_id LIMIT remaining
         )
         DELETE FROM public.serverpod_calendar_timezone_event_geometry AS row
         USING page
         WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id
             AND row.event_id = page.event_id;
-        GET DIAGNOSTICS removed = ROW_COUNT;
+        GET DIAGNOSTICS event_removed = ROW_COUNT;
+        removed := removed + event_removed;
     END IF;
     remaining := page_size - removed;
     IF to_regclass('public.serverpod_calendar_timezone_event_work') IS NOT NULL THEN
