@@ -1,10 +1,16 @@
 -- Apply as schema owner after timezone_freebusy_command_binding_stage_v1.sql
--- and timezone_final_activation_guards_v1.sql.
+-- timezone_freebusy_data_free_v1.sql and timezone_final_activation_guards_v1.sql.
 BEGIN;
 
-CREATE FUNCTION public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
+-- Remove the earlier six-argument version when updating an existing install.
+DROP FUNCTION IF EXISTS public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
+    uuid, bigint, bigint, jsonb, jsonb, jsonb
+);
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
     requested_upgrade uuid, admitted_generation bigint, expected_preparation_revision bigint,
-    old_build jsonb, candidate_build jsonb, authorized_commands jsonb
+    old_build jsonb, candidate_build jsonb, authorized_commands jsonb,
+    authorized_data_free jsonb DEFAULT '{}'::jsonb
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -14,6 +20,7 @@ DECLARE
     checked record;
     binding jsonb;
     command_count integer := 0;
+    data_free_count integer := 0;
     write_rows integer := 0;
     write_bytes bigint := 0;
     rewrites jsonb := '[]'::jsonb;
@@ -21,6 +28,8 @@ DECLARE
 BEGIN
     IF jsonb_typeof(authorized_commands) IS DISTINCT FROM 'object'
         OR octet_length(authorized_commands::text) > 33554432
+        OR jsonb_typeof(authorized_data_free) IS DISTINCT FROM 'object'
+        OR octet_length(authorized_data_free::text) > 8388608
         OR jsonb_typeof(old_build) IS DISTINCT FROM 'object'
         OR jsonb_typeof(candidate_build) IS DISTINCT FROM 'object'
         OR ((old_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
@@ -56,8 +65,12 @@ BEGIN
         LEFT JOIN public.serverpod_calendar_timezone_freebusy_command_binding AS staged
             ON staged.upgrade_id = work.upgrade_id AND staged.scope_id = work.scope_id
                 AND staged.command_id = delivery."commandId"
+        LEFT JOIN public.serverpod_calendar_timezone_freebusy_data_free AS data_free
+            ON data_free.upgrade_id = work.upgrade_id AND data_free.scope_id = work.scope_id
+                AND data_free.delivery_id = work.delivery_id
         WHERE work.upgrade_id = requested_upgrade AND work.family = 'freeBusy'
-            AND (work.classification <> 'pendingRequiresProof' OR staged.command_id IS NULL)
+            AND (work.classification <> 'pendingRequiresProof'
+                OR ((staged.command_id IS NULL) = (data_free.delivery_id IS NULL)))
     ) THEN
         RAISE EXCEPTION 'Free/busy command activation has unresolved or unstaged delivery work';
     END IF;
@@ -90,13 +103,28 @@ BEGIN
     IF command_count <> (SELECT count(*) FROM jsonb_object_keys(authorized_commands)) THEN
         RAISE EXCEPTION 'Free/busy command activation requires exact staged command coverage';
     END IF;
+    FOR checked IN
+        SELECT stage.scope_id, stage.delivery_id
+        FROM public.serverpod_calendar_timezone_freebusy_data_free AS stage
+        WHERE stage.upgrade_id = requested_upgrade
+        ORDER BY stage.scope_id, stage.delivery_id
+    LOOP
+        PERFORM public.serverpod_calendar_check_timezone_freebusy_data_free(
+            requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id,
+            authorized_data_free->>(checked.delivery_id::text)
+        );
+        data_free_count := data_free_count + 1;
+    END LOOP;
+    IF data_free_count <> (SELECT count(*) FROM jsonb_object_keys(authorized_data_free)) THEN
+        RAISE EXCEPTION 'Free/busy activation requires exact staged data-free coverage';
+    END IF;
     RETURN jsonb_build_object('writeRows', write_rows, 'rewriteBytes', write_bytes,
         'changedScopes', changed_scopes, 'commandRewrites', rewrites);
 END;
 $preflight$;
 
 REVOKE ALL ON FUNCTION public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
-    uuid, bigint, bigint, jsonb, jsonb, jsonb
+    uuid, bigint, bigint, jsonb, jsonb, jsonb, jsonb
 ) FROM PUBLIC;
 
 COMMIT;

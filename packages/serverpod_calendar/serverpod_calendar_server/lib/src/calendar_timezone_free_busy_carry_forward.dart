@@ -8,6 +8,23 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
     required UuidValue deliveryId,
     required String reviewedDigest,
   }) async {
+    await _reviewTimezoneFreeBusyCarryForward(
+      tx,
+      upgradeId: upgradeId,
+      scopeId: scopeId,
+      deliveryId: deliveryId,
+      reviewedDigest: reviewedDigest,
+    );
+  }
+
+  Future<Map<String, Object?>> _reviewTimezoneFreeBusyCarryForward(
+    Transaction tx, {
+    required UuidValue upgradeId,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required String reviewedDigest,
+    String? dataFreeArtifact,
+  }) async {
     final gate = _runtime.timezoneActivation;
     if (gate == null ||
         _fbRuntime.host.guarantee !=
@@ -20,8 +37,11 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
       'WHERE id = 1 FOR UPDATE',
       transaction: tx,
     );
+    final reader = dataFreeArtifact == null
+        ? 'serverpod_calendar_read_timezone_freebusy_carry_forward'
+        : 'serverpod_calendar_read_timezone_freebusy_data_free';
     final rows = await _session.db.unsafeQuery(
-      'SELECT public.serverpod_calendar_read_timezone_freebusy_carry_forward('
+      'SELECT public.$reader('
       'CAST(@upgrade AS uuid), @generation, @scope, CAST(@delivery AS uuid))::text',
       transaction: tx,
       parameters: QueryParameters.named({
@@ -33,12 +53,18 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
     );
     final captured =
         jsonDecode(rows.single.single as String) as Map<String, dynamic>;
-    final active = captured['currentArtifact'] as Map<String, dynamic>;
+    final active =
+        captured[dataFreeArtifact ?? 'currentArtifact'] as Map<String, dynamic>;
+    final digest =
+        captured[dataFreeArtifact == null
+            ? 'carryForwardDigest'
+            : 'inputDigest'];
     if (active['iana'] != gate.identity.iana ||
         active['sha256'] != gate.identity.digest ||
         captured['profile'] != gate.identity.profile ||
-        captured['savedTimezoneIdentity'] != _occurrenceTimezoneIdentity ||
-        captured['carryForwardDigest'] != reviewedDigest) {
+        (dataFreeArtifact == null &&
+            captured['savedTimezoneIdentity'] != _occurrenceTimezoneIdentity) ||
+        digest != reviewedDigest) {
       throw _failure(CalendarFailureCode.unavailable);
     }
     final delivery = await CalendarFreeBusyDeliveryRecord.db.findById(
@@ -56,6 +82,14 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
         delivery.commandId != command.id) {
       throw _failure(CalendarFailureCode.unavailable);
     }
+    if (dataFreeArtifact != null && command.action == 'request') {
+      final components = _fbParse(command.payload!).components;
+      if (components.length != 1 ||
+          components.single.groups.isNotEmpty ||
+          components.single.requestStatuses.isNotEmpty) {
+        throw _failure(CalendarFailureCode.unavailable);
+      }
+    }
     try {
       await _fbDispatchCheck(
         command,
@@ -70,5 +104,10 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
         CalendarAuthorizationGuarantee.coordinated) {
       throw _failure(CalendarFailureCode.unavailable);
     }
+    return {
+      'artifact': active,
+      'profile': gate.identity.profile,
+      'inputDigest': digest,
+    };
   }
 }

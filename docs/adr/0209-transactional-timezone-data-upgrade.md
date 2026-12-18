@@ -269,6 +269,9 @@ requires completed inventory in every captured scope, rejects unresolved
 or unstaged work, and returns each required command rewrite and affected
 scope once. The final activation writer must apply the checked bindings
 in its atomic switch.
+The approved [request and refusal disposition](../timezone-freebusy-data-free-carry-forward-proposal.md)
+also participates after exact UTC packet and coordinated route authority
+checks on both builds. It contributes no live rewrite to the preflight.
 
 The [organizer delivery evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_delivery_evidence_v1.sql)
 rechecks captured organizer invitation and information deliveries

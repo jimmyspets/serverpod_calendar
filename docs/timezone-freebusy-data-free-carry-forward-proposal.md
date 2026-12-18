@@ -1,6 +1,6 @@
-# Timezone upgrade free/busy request and refusal carry-forward proposal
+# Timezone upgrade free/busy request and refusal carry-forward
 
-This proposal covers queued data-free VFREEBUSY REQUEST and refusal
+The maintainer approved this design in PR #355. It covers queued data-free VFREEBUSY REQUEST and refusal
 deliveries under [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md).
 Both use an exact saved UTC window and have no saved busy snapshot.
 
@@ -41,3 +41,22 @@ expiry, exact retry, interrupted staging and ordered cleanup. Verify the
 same command bytes, delivery key and history across a two-artifact
 switch with synthetic transport.
 
+
+## Maintenance entry points
+
+Read the evidence digest with
+`serverpod_calendar_read_timezone_freebusy_data_free`. Run
+`CalendarModule.reviewTimezoneFreeBusyDataFree` on each exact build
+with the pending generation configured for maintenance. The report
+identifies the compiled artifact and the checked evidence digest.
+The worker checks the packet, current request head where required,
+and live source and route authority. Only the trusted host runs these
+checks, with a coordinated policy.
+
+Stage both reports and the host authority digest through the owner-only
+`serverpod_calendar_stage_timezone_freebusy_data_free` function.
+In the final coordinated transaction, reauthorize the current packet
+and route and pass the current authority digest in the activation
+preflight's data-free map keyed by delivery UUID. Pending attempts or
+missing decisions still block activation. The stage and preflight
+write no live command or delivery data.
