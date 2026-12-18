@@ -249,8 +249,9 @@ the command and calendar inputs and reports counts or a blocker. The
 [owner-only source recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_source_ref_results_v1.sql)
 recaptures the same inputs and validates the report before recording
 its outcome. It accepts exact retries and abort removes the evidence
-before deleting the delivery checkpoint. Current host authorization
-and delivery disposition remain open.
+before deleting the delivery checkpoint. The [free/busy carry-forward proposal](../timezone-freebusy-delivery-carry-forward-proposal.md)
+describes the disposition for equivalent never-attempted publish and
+share deliveries. It is pending maintainer review.
 
 The [organizer delivery evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_delivery_evidence_v1.sql)
 rechecks captured organizer invitation and information deliveries
