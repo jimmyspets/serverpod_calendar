@@ -50,12 +50,12 @@ BEGIN
     WHERE id = 1 AND NOT preparation_aborting;
 
     removed := 0;
-    IF to_regclass('public.serverpod_calendar_timezone_date_proof') IS NOT NULL THEN
+    IF to_regclass('public.serverpod_calendar_timezone_event_geometry') IS NOT NULL THEN
         WITH page AS (
-            SELECT scope_id, event_id FROM public.serverpod_calendar_timezone_date_proof
+            SELECT scope_id, event_id FROM public.serverpod_calendar_timezone_event_geometry
             WHERE upgrade_id = requested_upgrade ORDER BY scope_id, event_id LIMIT page_size
         )
-        DELETE FROM public.serverpod_calendar_timezone_date_proof AS row
+        DELETE FROM public.serverpod_calendar_timezone_event_geometry AS row
         USING page
         WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id
             AND row.event_id = page.event_id;

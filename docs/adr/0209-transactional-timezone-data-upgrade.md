@@ -249,22 +249,22 @@ those dependencies needs no timing proof. The event checkpoint and work
 references commit together. Event proof execution, the remaining families,
 and candidate activation remain open.
 
-The [owner-only DATE input reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_event_date_inputs_v1.sql)
-supplies one page of stored, non-recurring DATE timing and actual parent
-zones from the completed event inventory. It rechecks active event and
-scope revisions at the closed gate. The
-[`timezone_event_date_preflight.dart` command](../../packages/serverpod_calendar/serverpod_calendar_server/tool/timezone_event_date_preflight.dart)
+The [owner-only event geometry reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_event_date_inputs_v1.sql)
+supplies one page of stored non-recurring timing for the requested DATE
+or zoned profile. DATE uses the actual parent calendar availability zone.
+Zoned timing uses the exact zone on the event. The reader rechecks event
+and scope revisions at the closed gate. The
+[`timezone_event_geometry_preflight.dart` command](../../packages/serverpod_calendar/serverpod_calendar_server/tool/timezone_event_geometry_preflight.dart)
 accepts that JSON page and the current and candidate TZF files with their
-manifests. It verifies artifact identities, decodes the canonical timing
-through the native validator, and returns both UTC geometries keyed to the
-event ID and revision. The output leaves out stored event text.
-The [owner-only DATE result recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_event_date_results_v1.sql)
+manifests. It verifies artifact identities and returns both UTC geometries
+keyed to the event ID and revision. The output leaves out stored event text.
+The [owner-only result recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_event_date_results_v1.sql)
 re-reads the exact page under the gate, including each event revision and
 its input digest, before storing a report from the offline command.
 It accepts a complete page atomically, treats exact retries as no-ops,
 and rejects stale input and conflicting evidence. Abort removes these
 private results within the same page budget as the inventory. The report
-does not authorize activation. Recurring, zoned and retained-source proof
+does not authorize activation. Recurring and retained-source proof
 execution remain open.
 
 The [owner-only abort migration](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_preparation_abort_v1.sql)
