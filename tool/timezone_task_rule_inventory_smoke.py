@@ -1530,6 +1530,108 @@ def verify(database):
         {acceptance_plan({acceptance_delivery: "a" * 64, "extra": "b" * 64})} ROLLBACK;
     """, expected_error="requires exact staged delivery coverage")
 
+
+    nonacceptance_reader = "public.serverpod_calendar_read_timezone_freebusy_nonacceptance"
+    nonacceptance_stage = "public.serverpod_calendar_stage_timezone_freebusy_nonacceptance"
+    nonacceptance_check = "public.serverpod_calendar_check_timezone_freebusy_nonacceptance"
+    nonacceptance_table = "public.serverpod_calendar_timezone_freebusy_nonacceptance"
+    prior_attempt = "69000000-0000-4000-8000-000000000004"
+    recapture_attempt = f"""
+        UPDATE {delivery_work}
+        SET input_digest = decode(
+            {delivery_inventory}('{upgrade}', 1, 10, 'freeBusy', NULL, 1, '{acceptance_delivery}')
+                #>> '{{items,0,inputDigest}}', 'hex')
+        WHERE upgrade_id = '{upgrade}' AND delivery_id = '{acceptance_delivery}' AND family = 'freeBusy';
+    """
+    exact_retry = acceptance_setup + f"""
+        UPDATE public.serverpod_calendar_fb_attempt SET ordinal = 2 WHERE id = '{acceptance_attempt}';
+        INSERT INTO public.serverpod_calendar_fb_attempt
+            (id, "scopeKey", "ownerKey", "deliveryId", generation, ordinal, "leaseOwner",
+             "startedAt", "finishedAt", outcome, "payloadDigest")
+        SELECT '{prior_attempt}', "scopeKey", "ownerKey", "deliveryId", generation, 1, "leaseOwner",
+            '2019-12-30', '2019-12-31', 'uncertain', "payloadDigest"
+        FROM public.serverpod_calendar_fb_attempt WHERE id = '{acceptance_attempt}';
+        UPDATE public.{deliveries} SET "leaseFence" = 2, "attemptCount" = 2,
+            "expiresAt" = '2099-12-30' WHERE id = '{acceptance_delivery}';
+        UPDATE public.{commands} SET "expiresAt" = '2099-12-30'
+        WHERE id = '61000000-0000-4000-8000-000000000001';
+        {recapture_attempt}
+    """
+    retry_read = f"SELECT {nonacceptance_reader}({acceptance_args}, 8);"
+    retry_binding = json.loads(sql(database,
+        f"BEGIN; {exact_retry} {retry_read} ROLLBACK;").splitlines()[-2])
+    assert retry_binding["attemptIds"] == [prior_attempt, acceptance_attempt]
+    assert retry_binding["resetLease"] is True
+    verified = {
+        "inputDigest": retry_binding["inputDigest"],
+        "outcomes": {prior_attempt: "notAccepted", acceptance_attempt: "notAccepted"},
+    }
+
+    def stage_retry(report=verified, audit="a"):
+        return f"""
+            SELECT * FROM {nonacceptance_stage}({acceptance_args}, 8,
+                $audit${json.dumps(report)}$audit$, repeat('{audit}',64));
+        """
+
+    retry_check = f"SELECT {nonacceptance_check}({acceptance_args}, 8, repeat('a',64));"
+    retry = stage_retry()
+    retry_result = sql(database,
+        f"BEGIN; {exact_retry} {retry} {retry} {retry_check} ROLLBACK;").splitlines()
+    assert retry_result[-4:-2] == [retry_binding["inputDigest"]] * 2
+    accounting = json.loads(retry_result[-2])
+    assert accounting["writeRows"] == 1 and accounting["rewriteBytes"] > 0
+    for outcomes in [
+        {prior_attempt: "notAccepted"},
+        dict(verified["outcomes"], **{acceptance_attempt: "unknown"}),
+        dict(verified["outcomes"], extra="notAccepted"),
+    ]:
+        sql(database, f"BEGIN; {exact_retry} {stage_retry(dict(verified, outcomes=outcomes))} ROLLBACK;",
+            expected_error="must cover every exact attempt")
+    sql(database, f"BEGIN; {exact_retry} {retry} {stage_retry(audit='b')} ROLLBACK;",
+        expected_error="conflicts with the recorded audit")
+    sql(database, f"BEGIN; {exact_retry} {retry_read.replace(', 8)', ', 2)')} ROLLBACK;",
+        expected_error="requires remaining retry attempts")
+    sql(database, f"""
+        BEGIN; {exact_retry}
+        UPDATE public.{commands} SET "expiresAt" = now() WHERE id = '61000000-0000-4000-8000-000000000001';
+        {retry_read} ROLLBACK;
+    """, expected_error="requires an eligible retry window")
+    sql(database, f"""
+        BEGIN; {exact_retry} {retry}
+        UPDATE public.{deliveries} SET "routeRef" = 'changed-route' WHERE id = '{acceptance_delivery}';
+        {retry_check} ROLLBACK;
+    """, expected_error="requires a current transport audit")
+
+    queued_retry = exact_retry + f"""
+        UPDATE public.{deliveries} SET state = 'queued',
+            "leaseOwner" = NULL, "leaseToken" = NULL, "leaseUntil" = NULL WHERE id = '{acceptance_delivery}';
+        UPDATE public.serverpod_calendar_fb_attempt SET outcome = 'uncertain', "finishedAt" = '2020-01-03'
+        WHERE id = '{acceptance_attempt}';
+        {recapture_attempt}
+    """
+    already_queued = json.loads(sql(database,
+        f"BEGIN; {queued_retry} {retry_read} ROLLBACK;").splitlines()[-2])
+    queued_stage = stage_retry(dict(verified, inputDigest=already_queued["inputDigest"]))
+    queued_plan = json.loads(sql(database,
+        f"BEGIN; {queued_retry} {queued_stage} {retry_check} ROLLBACK;").splitlines()[-2])
+    assert queued_plan["writeRows"] == 0 and queued_plan["rewriteBytes"] == 0
+
+    sql(database, f"BEGIN; {acceptance_setup} {stage} {retry_read} ROLLBACK;",
+        expected_error="conflicts with a staged acceptance")
+    exact_accept = json.loads(sql(database,
+        f"BEGIN; {exact_retry} {acceptance_read} ROLLBACK;").splitlines()[-2])
+    exact_report = {key: exact_accept[key] for key in ["inputDigest", "attemptId", "leaseFence", "payloadDigest", "routeDigest"]}
+    sql(database, f"BEGIN; {exact_retry} {retry} {stage_acceptance(dict(exact_report, outcome='accepted'))} ROLLBACK;",
+        expected_error="conflicts with staged non-acceptance")
+    lose_session(database, exact_retry + retry, committed=False, function_name=nonacceptance_stage)
+    assert sql(database, f"SELECT count(*) FROM {nonacceptance_table};") == "0"
+    cleaned = sql(database, f"""
+        BEGIN; {exact_retry} {retry}
+        SELECT * FROM {ABORT}('{upgrade}', 1, 1, 64);
+        SELECT count(*) FROM {nonacceptance_table}; ROLLBACK;
+    """)
+    assert cleaned.splitlines()[-2] == "0"
+
     snapshot_read = f'''
         SELECT public.serverpod_calendar_read_timezone_freebusy_snapshot_inputs(
             '{upgrade}', 1, 10, '{delivery_prefix}1'
@@ -2674,6 +2776,7 @@ def main():
                 "timezone_freebusy_data_free_v1.sql",
                 "timezone_freebusy_acceptance_stage_v1.sql",
                 "timezone_freebusy_acceptance_preflight_v1.sql",
+                "timezone_freebusy_nonacceptance_v1.sql",
                 "timezone_freebusy_command_binding_stage_v1.sql",
                 "timezone_freebusy_command_activation_preflight_v1.sql",
                 "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",

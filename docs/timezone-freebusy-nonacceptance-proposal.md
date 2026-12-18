@@ -1,6 +1,6 @@
-# Timezone upgrade free/busy non-acceptance reconciliation proposal
+# Timezone upgrade free/busy non-acceptance reconciliation
 
-This proposal covers interrupted free/busy attempts when the host can
+The maintainer approved this design in PR #361. It covers interrupted free/busy attempts when the host can
 verify that none of the attempts for the exact delivery reached provider
 acceptance. It extends [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md).
 An audit gap or an ambiguous result blocks this disposition.
@@ -38,3 +38,19 @@ exhausted work, changed source and route, exact receipt replay, and
 rollback on a later activation failure. Verify unaffected receipts
 and attempts remain byte-for-byte unchanged and that the candidate
 worker reuses the same delivery key after reopen.
+
+## Transport audit stage
+
+The schema owner reads the exact interrupted attempt basis with
+`serverpod_calendar_read_timezone_freebusy_nonacceptance`. The current
+retry limit is supplied from the trusted host configuration. The result
+binds the complete attempt IDs, delivery and route, lease fence, and
+remaining retry window. The host verifies transport and submits an
+explicit `notAccepted` outcome for every returned attempt ID to
+`serverpod_calendar_stage_timezone_freebusy_nonacceptance`, alongside
+the exact binding digest and opaque coordinated audit digest.
+
+The retained stage rejects a conflicting accepted outcome. The recheck
+returns the planned lease-reset cost. Ordinary source, packet and route
+authority still have to pass before the final writer can consume the
+plan. Staging, replay and recheck leave live work untouched.
