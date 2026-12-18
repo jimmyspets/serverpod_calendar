@@ -78,14 +78,29 @@ BEGIN
     IF proof ? 'reason' THEN
         IF proof IS DISTINCT FROM jsonb_build_object(
             'outcome', 'blocked', 'reason', CASE
-                WHEN geometry->'hasOverrides' = 'true'::jsonb THEN 'openingOverrides'
+                WHEN geometry->'hasOverrides' = 'true'::jsonb THEN 'invalidOpeningOverrides'
                 ELSE 'invalidAvailabilityHorizon' END
         ) THEN
             RAISE EXCEPTION 'Invalid availability horizon blocker';
         END IF;
         result := 'blocked';
     ELSE
-        IF geometry->'hasOverrides' = 'true'::jsonb THEN
+        IF geometry->'hasOverrides' = 'true'::jsonb AND (
+            jsonb_typeof(geometry->'openingEdits') IS DISTINCT FROM 'array'
+            OR EXISTS (
+                SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(geometry->'openingEdits') = 'array'
+                    THEN geometry->'openingEdits' ELSE '[]'::jsonb END) AS edit(value)
+                WHERE value->'hasInvalidShape' IS DISTINCT FROM 'false'::jsonb
+                    OR value->'hasCutoff' IS DISTINCT FROM 'false'::jsonb
+                    OR EXISTS (
+                        SELECT FROM jsonb_array_elements(
+                            coalesce(nullif(value->'singles', 'null'::jsonb), '[]'::jsonb) ||
+                            coalesce(nullif(value->'future', 'null'::jsonb), '[]'::jsonb)
+                        ) AS row_data(row_value)
+                        WHERE row_value->'hasDependentContent' IS DISTINCT FROM 'false'::jsonb
+                    )
+            )
+        ) THEN
             RAISE EXCEPTION 'Availability horizon requires an opening overrides blocker';
         END IF;
         envelope_result := public.serverpod_calendar_timezone_availability_span_outcome(

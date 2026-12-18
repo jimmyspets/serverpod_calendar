@@ -257,7 +257,7 @@ def verify(database):
     assert result.returncode == 0, result.stderr
     override_report = json.loads(result.stdout)
     [entry] = override_report["entries"]
-    assert entry["outcome"] == "blocked" and entry["reason"] == "openingOverrides"
+    assert entry["outcome"] == "blocked" and entry["reason"] == "invalidOpeningOverrides"
     assert sql(database, submit_availability_horizon(override_report)) == "1"
     assert sql(database, submit_availability_horizon(override_report)) == "0"
 
@@ -268,11 +268,29 @@ def verify(database):
     original_geometry = sql(database, f'''
         SELECT content FROM {rule_data} WHERE "availabilityId" = '{availability_id}';
     ''')
+    def utc_original(day, hour=0):
+        return {"kind": "utc", "start": {"year": 2030, "month": 1, "day": day, "hour": hour}}
+
+    opening_edits = [{
+        "openingUid": many_openings[0]["uid"],
+        "overrides": {
+            "singles": [
+                {"originalStart": utc_original(5), "cancelled": True},
+                {"originalStart": utc_original(6), "cancelled": False,
+                 "replacement": {**utc_original(6, 4), "duration": {"hours": 3}}},
+            ],
+            "future": [
+                {"originalStart": utc_original(4),
+                 "replacement": {**utc_original(4, 2), "duration": {"hours": 2}}},
+            ],
+        },
+    }]
     try:
         sql(database, f'''
             UPDATE {rule_data}
             SET content = jsonb_set(content::jsonb, '{{openings,0,recurrence}}',
-                $recurrence${json.dumps(recurrence)}$recurrence$::jsonb)::json
+                $recurrence${json.dumps(recurrence)}$recurrence$::jsonb)::json,
+                "timingOverrides" = $edits${json.dumps(opening_edits)}$edits$::json
             WHERE "availabilityId" = '{availability_id}';
         ''')
         horizon_page = json.loads(sql(database, horizon_query))
@@ -281,6 +299,8 @@ def verify(database):
         horizon_input = json.loads(horizon_rule["geometryJson"])
         assert horizon_input["proofKind"] == "availabilityHorizon"
         assert horizon_input["openings"][0]["recurrence"] == recurrence
+        assert horizon_input["openingEdits"][0]["singles"][0]["cancelled"] is True
+        assert horizon_input["openingEdits"][0]["future"][0]["replacement"]["start"]["hour"] == 2
         assert "Private" not in horizon_rule["geometryJson"]
         result = proof_cli(horizon_page, mode="--availability-horizon")
         assert result.returncode == 0, result.stderr
@@ -303,13 +323,49 @@ def verify(database):
         lose_session(database, horizon_stmt, committed=True, function_name=RECORD_AVAILABILITY_HORIZON)
         assert sql(database, horizon_stmt) == "0"
         assert sql(database, f"SELECT count(*) FROM {AVAILABILITY_HORIZON};") == "2"
+        def projected(uid, day, start, end):
+            original = f"2030-01-{day:02d}"
+            return [
+                json.dumps([uid, f"{original}T00:00:00"], separators=(",", ":")),
+                f"{original}T{start:02d}:00:00.000Z",
+                f"{original}T{end:02d}:00:00.000Z",
+            ]
+
+        expected_spans = [
+            projected(many_openings[0]["uid"], day, start, end)
+            for day, start, end in [(3, 0, 1), (4, 2, 4), (5, 2, 4), (6, 4, 7), (7, 2, 4), (8, 2, 4)]
+        ] + [projected(opening["uid"], 3, 0, 1) for opening in many_openings[1:]]
+        assert entry["horizon"]["current"]["spanDigest"] == sha256(
+            json.dumps(expected_spans, separators=(",", ":")).encode()
+        ).hexdigest()
+
+        unsafe_edits = deepcopy(opening_edits)
+        unsafe_edits[0]["overrides"]["singles"][0]["contentOverrides"] = {
+            "summary": "Private override text",
+        }
+        sql(database, f'''
+            UPDATE {rule_data} SET "timingOverrides" = $edits${json.dumps(unsafe_edits)}$edits$::json
+            WHERE "availabilityId" = '{availability_id}';
+        ''')
+        unsafe_page = json.loads(sql(database, horizon_query))
+        [unsafe_rule] = unsafe_page["items"]
+        assert "Private override text" not in unsafe_rule["geometryJson"]
+        assert json.loads(unsafe_rule["geometryJson"])["openingEdits"][0]["singles"][0]["hasDependentContent"]
+        blocked_result = proof_cli(unsafe_page, mode="--availability-horizon")
+        assert blocked_result.returncode == 0, blocked_result.stderr
+        [blocked_entry] = json.loads(blocked_result.stdout)["entries"]
+        assert blocked_entry["reason"] == "invalidOpeningOverrides"
+        tampered = deepcopy(horizon_report)
+        tampered["entries"][0]["inputDigest"] = unsafe_rule["inputDigest"]
+        sql(database, submit_availability_horizon(tampered), expected_error="requires an opening overrides blocker")
         wrong_artifact = deepcopy(horizon_page)
         wrong_artifact["candidate"]["iana"] = "2026g"
         result = proof_cli(wrong_artifact, mode="--availability-horizon")
         assert result.returncode != 0 and "artifacts do not match" in result.stderr
     finally:
         sql(database, f'''
-            UPDATE {rule_data} SET content = $original${original_geometry}$original$::json
+            UPDATE {rule_data}
+            SET content = $original${original_geometry}$original$::json, "timingOverrides" = NULL
             WHERE "availabilityId" = '{availability_id}';
         ''')
     sql(database, horizon_stmt, expected_error="Availability horizon input changed")

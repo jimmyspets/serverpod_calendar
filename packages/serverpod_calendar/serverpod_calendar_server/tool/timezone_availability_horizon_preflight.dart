@@ -21,23 +21,43 @@ Map<String, Object?> _proveAvailabilityHorizon(
         (decoded['openings'] as List).length > 128) {
       return blocked('invalidAvailabilityHorizon');
     }
-    if (decoded['hasOverrides'] == true) return blocked('openingOverrides');
+    final hasEdits = decoded['hasOverrides'] == true;
+    final failure = hasEdits
+        ? 'invalidOpeningOverrides'
+        : 'invalidAvailabilityHorizon';
     try {
       envelope = _availabilityEnvelope(decoded);
+      final edits = <String, Map>{};
+      if (hasEdits) {
+        final rows = decoded['openingEdits'] as List;
+        if (rows.isEmpty || rows.length > 128) return blocked(failure);
+        for (final raw in rows) {
+          final row = raw as Map;
+          final uid = row['openingUid'];
+          if (!_isUuid(uid) || edits.containsKey(uid)) return blocked(failure);
+          edits[uid as String] = row;
+        }
+      }
+      var editCount = 0;
       for (final row in decoded['openings'] as List) {
         final opening = row as Map;
         final uid = opening['uid'];
-        if (!_isUuid(uid) || openings.containsKey(uid)) {
-          return blocked('invalidAvailabilityHorizon');
-        }
-        openings[uid as String] = _storedAvailabilityOpening(opening);
+        if (!_isUuid(uid) || openings.containsKey(uid)) return blocked(failure);
+        final id = uid as String;
+        final result = _storedAvailabilityOpening(opening, edits.remove(id));
+        editCount +=
+            {...result.singles.keys, ...result.cancelledOriginals}.length +
+            result.future.length;
+        if (editCount > 128) return blocked(failure);
+        openings[id] = result;
       }
+      if (edits.isNotEmpty) return blocked(failure);
     } on ArgumentError {
-      return blocked('invalidAvailabilityHorizon');
+      return blocked(failure);
     } on FormatException {
-      return blocked('invalidAvailabilityHorizon');
+      return blocked(failure);
     } on TypeError {
-      return blocked('invalidAvailabilityHorizon');
+      return blocked(failure);
     }
   }
 
@@ -55,7 +75,7 @@ Map<String, Object?> _proveAvailabilityHorizon(
   };
 }
 
-AvailabilityOpeningHorizon _storedAvailabilityOpening(Map opening) {
+AvailabilityOpeningHorizon _storedAvailabilityOpening(Map opening, Map? edits) {
   CalendarEventTiming timing(Object? input) =>
       CalendarEventTiming.fromJson(input as Map<String, dynamic>);
 
@@ -87,6 +107,61 @@ AvailabilityOpeningHorizon _storedAvailabilityOpening(Map opening) {
     periods[period.start] = period;
   }
 
+  final singles = <CivilDateTime, ZonedRecurringSpan>{};
+  final future = <CivilDateTime, ZonedRecurringSpan>{};
+  final cancelled = <CivilDateTime>{};
+  if (edits != null) {
+    final rawSingles = edits['singles'] as List? ?? const [];
+    final rawFuture = edits['future'] as List? ?? const [];
+    if (edits['hasInvalidShape'] != false ||
+        edits['hasCutoff'] != false ||
+        rawSingles.length + rawFuture.length == 0 ||
+        rawSingles.length + rawFuture.length > 128) {
+      throw const FormatException('Invalid availability opening edits.');
+    }
+    final anchors = <CivilDateTime>{};
+    CivilDateTime anchor(Map row) {
+      final original = _storedOriginal(timing(row['originalStart']), zone);
+      if (row['hasDependentContent'] != false || !anchors.add(original)) {
+        throw const FormatException(
+          'Invalid availability opening edit anchor.',
+        );
+      }
+      return original;
+    }
+
+    ZonedRecurringSpan replacement(Object? raw) {
+      final span = _storedTimedSpan(timing(raw), zone);
+      if ((span.endExclusive == null && span.duration == null) ||
+          span.duration?.isZero == true) {
+        throw const FormatException(
+          'Invalid availability opening replacement.',
+        );
+      }
+      return span;
+    }
+
+    for (final raw in rawSingles) {
+      final row = raw as Map;
+      final original = anchor(row);
+      final isCancelled = row['cancelled'];
+      final rawReplacement = row['replacement'];
+      if (isCancelled is! bool || (!isCancelled && rawReplacement == null)) {
+        throw const FormatException(
+          'Invalid single availability opening edit.',
+        );
+      }
+      if (isCancelled) cancelled.add(original);
+      if (rawReplacement != null) {
+        singles[original] = replacement(rawReplacement);
+      }
+    }
+    for (final raw in rawFuture) {
+      final row = raw as Map;
+      future[anchor(row)] = replacement(row['replacement']);
+    }
+  }
+
   return AvailabilityOpeningHorizon(
     start: master.start,
     geometry: (endExclusive: master.endExclusive, duration: master.duration),
@@ -98,5 +173,8 @@ AvailabilityOpeningHorizon _storedAvailabilityOpening(Map opening) {
     ],
     exclusions: [for (final value in exclusions) _storedOriginal(value, zone)],
     periods: periods,
+    singles: singles,
+    future: future,
+    cancelledOriginals: cancelled,
   );
 }

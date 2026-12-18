@@ -10,6 +10,9 @@ final class AvailabilityOpeningHorizon {
     this.additions = const [],
     this.exclusions = const [],
     this.periods = const {},
+    this.singles = const {},
+    this.future = const {},
+    this.cancelledOriginals = const {},
   });
 
   final CivilDateTime start;
@@ -19,6 +22,11 @@ final class AvailabilityOpeningHorizon {
   final List<CivilDateTime> additions;
   final List<CivilDateTime> exclusions;
   final Map<CivilDateTime, ZonedRecurringSpan> periods;
+  final Map<CivilDateTime, ZonedRecurringSpan> singles;
+  final Map<CivilDateTime, ZonedRecurringSpan> future;
+
+  /// Cancelled originals still need a valid member and retained span.
+  final Set<CivilDateTime> cancelledOriginals;
 }
 
 /// Read reviewed artifacts for a bounded comparison of one availability rule.
@@ -62,6 +70,18 @@ Map<String, Object> compareAvailabilityHorizon({
     throw const FormatException('Invalid availability opening identities.');
   }
 
+  var editCount = 0;
+  for (final opening in openings.values) {
+    editCount +=
+        {...opening.singles.keys, ...opening.cancelledOriginals}.length +
+        opening.future.length;
+    if (editCount > 128) {
+      throw const FormatException(
+        'Too many retained availability opening edits.',
+      );
+    }
+  }
+
   final current = _artifact(currentBytes, currentToolchain, 'Current');
   final candidate = _artifact(candidateBytes, candidateToolchain, 'Candidate');
   final envelope = _availabilityGeometryProof(
@@ -103,8 +123,8 @@ Map<String, Object> compareAvailabilityHorizon({
     final opening = openings[id]!;
     final zoneId = opening.zoneId;
     final timingChanges = (
-      singles: <CivilDateTime, ZonedRecurringSpan>{},
-      future: <CivilDateTime, ZonedRecurringSpan>{},
+      singles: opening.singles,
+      future: opening.future,
       periods: opening.periods,
     );
     final retained = _validateRecurringHorizonInputs(
@@ -112,7 +132,7 @@ Map<String, Object> compareAvailabilityHorizon({
       opening.start,
       opening.additions,
       opening.exclusions,
-      const [],
+      opening.cancelledOriginals.toList(),
       timingChanges,
     );
     if (opening.geometry.duration == null &&
