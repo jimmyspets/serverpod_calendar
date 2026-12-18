@@ -239,8 +239,23 @@ zones. Each commit pins the report digest and advances the calendar
 cursor together with private reason codes. Missing data or proof is
 recorded as a blocker. An offset or daylight change is a finding for
 later recalculation. Finishing the calendar scan leaves the gate closed.
-Event, task, availability, retained-source and worker scans, abort and
+Event, task, availability, retained-source and worker scans and
 candidate activation remain open.
+
+The [owner-only abort migration](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_preparation_abort_v1.sql)
+discards the currently supported calendar findings and scope checkpoints
+in pages of at most 64 total rows. Its first committed page fences
+capture and scanning. The terminal page clears the candidate identity and
+advances the preparation revision while leaving the active identity,
+activation generation and closed gate intact. An exact retry can read
+the terminal result without clearing a newer preparation. The next
+capture requires the new preparation revision and a new upgrade UUID.
+Later scan families must extend this cleanup before they can write
+additional private findings or mutations.
+
+The disposable PostgreSQL probe terminated sessions before and after the
+first abort commit. It verified that cleanup resumed, older capture retries
+failed, and calendar rows and the active artifact were preserved.
 The [local PostgreSQL probe](../../tool/timezone_scope_capture_smoke.py)
 verified session termination before and after a checkpoint commit,
 competing capture commands, scope revision changes, a lower-key scope

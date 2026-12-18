@@ -3,12 +3,15 @@
 import json
 from uuid import uuid4
 
-from timezone_scope_capture_smoke import ACTIVATION, CAPTURE, INVENTORY, PREPARATION, SCOPES
+from timezone_scope_capture_smoke import (
+    ACTIVATION, CAPTURE, INVENTORY, PREPARATION, SCOPES, lose_session,
+)
 from timezone_activation_smoke import BASELINE, ROOT, SERVER, sql
 
 
 SCAN = "public.serverpod_calendar_scan_timezone_calendars"
 FINDINGS = "public.serverpod_calendar_timezone_calendar_findings"
+ABORT = "public.serverpod_calendar_abort_timezone_preparation"
 
 
 def verify(database):
@@ -84,6 +87,44 @@ def verify(database):
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_data WHERE \"displayName\" = 'Private text';") == "4"
     sql(database, f"UPDATE {SCOPES} SET revision = 2 WHERE id = 10;")
     sql(database, page(), expected_error="intact captured scope inventory")
+    sql(database, f"UPDATE {SCOPES} SET revision = 1 WHERE id = 10;")
+
+    abort = f"SELECT * FROM {ABORT}('{upgrade}', 1, 1, 2);"
+    sql(
+        database, f"SELECT * FROM {ABORT}('{uuid4()}', 1, 1, 2);",
+        expected_error="does not match the pending preparation",
+    )
+    lose_session(database, abort, committed=False, function_name=ABORT)
+    assert sql(database, f"SELECT count(*) FROM {FINDINGS};") == "5"
+    assert sql(database, f"SELECT preparation_aborting FROM {ACTIVATION};") == "f"
+    lose_session(database, abort, committed=True, function_name=ABORT)
+    assert sql(database, f"SELECT count(*) FROM {FINDINGS};") == "3"
+    assert sql(database, f"SELECT preparation_aborting FROM {ACTIVATION};") == "t"
+    sql(database, page(), expected_error="matching closed activation gate")
+
+    def capture(upgrade_id=upgrade, preparation_revision=1):
+        return f"""
+            SELECT * FROM {CAPTURE}('{upgrade_id}', 1, '{timezone["iana"]}',
+                '{timezone["tzfSha256"]}', {timezone["profile"]},
+                '2026f', repeat('a', 64), 2, 1, {preparation_revision});
+        """
+
+    sql(database, capture(), expected_error="requires the current preparation revision")
+    assert sql(database, abort) == "2|f|1"
+    assert sql(database, abort) == "2|f|1"
+    assert sql(database, abort) == "1|t|2"
+    assert sql(database, abort) == "0|t|2"
+    assert sql(database, f"""
+        SELECT mode, generation, "activeArtifactDigest" = '{timezone["tzfSha256"]}',
+            "pendingUpgradeId" IS NULL, preparation_aborting FROM {ACTIVATION};
+    """) == "maintenance|1|t|t|f"
+    assert sql(database, f"SELECT count(*) FROM {FINDINGS};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {INVENTORY};") == "0"
+    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_data;") == "4"
+    sql(database, capture(), expected_error="requires the current preparation revision")
+    sql(database, capture(preparation_revision=2), expected_error="requires a new upgrade identity")
+    assert sql(database, capture(str(uuid4()), 2)) == "1|f"
+    assert sql(database, abort) == "0|t|2"
 
 
 def main():
@@ -91,12 +132,16 @@ def main():
     sql("postgres", f'CREATE DATABASE "{database}";')
     try:
         definition = sorted((SERVER / "migrations").glob("*/definition.sql"))[-1]
-        for path in (definition, BASELINE, PREPARATION, BASELINE.with_name("timezone_calendar_zone_scan_v1.sql")):
+        for path in (
+            definition, BASELINE, PREPARATION,
+            BASELINE.with_name("timezone_calendar_zone_scan_v1.sql"),
+            BASELINE.with_name("timezone_preparation_abort_v1.sql"),
+        ):
             sql(database, path.read_text(encoding="utf-8"))
         verify(database)
     finally:
         sql("postgres", f'DROP DATABASE "{database}";')
-    print("PASS: durable availability-zone findings, report pinning, and scan resumption.")
+    print("PASS: durable timezone findings, scan resumption, and fenced preparation abort.")
 
 
 if __name__ == "__main__":
