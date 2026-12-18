@@ -69,6 +69,10 @@ final class TimedValue implements Comparable<TimedValue> {
   int get hashCode => Object.hash(civil, zoneId);
 }
 
+/// Internal bridge for an explicitly selected zone resolver.
+TimedValue timedValueForZoneResolution(ZoneResolution resolution) =>
+    TimedValue._(resolution.local, resolution.instant, resolution.zoneId);
+
 /// Internal numeric wall-field encoding; does not resolve an unspecified zone.
 DateTime civilEncoding(CivilDateTime value) => DateTime.utc(
   value.date.year,

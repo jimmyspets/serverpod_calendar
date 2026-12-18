@@ -116,6 +116,19 @@ blocks when coverage or valid geometry is unavailable. These inputs
 describe geometry outside the availability query. They do not prove
 recurrence, overrides, rule precedence, or authorized free time.
 
+The typed `compareZonedRecurrenceMembership` tool entry point checks up
+to 128 requested original wall identities for one exact named-zone series.
+It applies the runtime recurrence rule to each artifact with a shared
+200,000-unit work cap and at most 10,000 generated results per artifact.
+Explicit additions and exclusions share a 256-entry cap. Generated gaps
+do not consume COUNT. Explicit additions retain their wall identity,
+including in a gap. The comparison reports whether each requested original
+is a member and its instant when present. Lost originals, missing coverage,
+or exhausted work block the proof. A change to a surviving original's
+instant is reported separately. The comparison covers the requested
+originals only. Binding them to stored overrides or history and proving
+their full geometry require further work.
+
 ## Imported definition comparison
 
 The first [VEVENT/VTIMEZONE adapter](icalendar-event-adapter.md) under [ADR 0065](adr/0065-first-vevent-wire-adapter.md) compares entire normalized offset functions through NamedZoneResolver.calendarProfileSnapshot over fixed UTC [1969-12-31, 2100-01-02). This is calculation-only edge padding; ordinary event dates stay [1970-01-01, 2100-01-01), with the existing explicit endpoint exception. Validation-only earlier seeds do not widen storage. Unknown rules still fail, and a correct modern/event-date-limited definition may reject because full-history agreement is required. Metadata labels do not determine offsets; imported rules never update the database automatically.

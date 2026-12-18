@@ -1,0 +1,147 @@
+part of 'compare_timezone_artifacts.dart';
+
+/// Compare known original wall identities for one zoned series. The rule uses
+/// the runtime profile. Additions include RDATE and PERIOD start identities.
+Map<String, Object> compareZonedRecurrenceMembership({
+  required Uint8List currentBytes,
+  required Object? currentToolchain,
+  required Uint8List candidateBytes,
+  required Object? candidateToolchain,
+  required String zoneId,
+  required CivilDateTime start,
+  required List<CivilDateTime> originals,
+  TimedRecurrenceRule? rule,
+  List<CivilDateTime> additions = const [],
+  List<CivilDateTime> exclusions = const [],
+}) {
+  _availabilityZoneKeys([zoneId]);
+  if (originals.isEmpty ||
+      originals.length > 128 ||
+      originals.toSet().length != originals.length ||
+      additions.length + exclusions.length > 256) {
+    throw const FormatException('Invalid recurring membership proof bounds.');
+  }
+  for (final local in [start, ...originals, ...additions, ...exclusions]) {
+    local.date.requireOrdinary();
+  }
+
+  final current = _artifact(currentBytes, currentToolchain, 'Current');
+  final candidate = _artifact(candidateBytes, candidateToolchain, 'Candidate');
+  final work = RecurrenceWorkBudget(maxWork: 200000);
+  final before = _recurringMembership(
+    current.locations[zoneId],
+    start,
+    rule,
+    additions,
+    exclusions,
+    originals,
+    work,
+  );
+  final after = _recurringMembership(
+    candidate.locations[zoneId],
+    start,
+    rule,
+    additions,
+    exclusions,
+    originals,
+    work,
+  );
+  final beforeInstants = before.instants;
+  final afterInstants = after.instants;
+  final blocked =
+      beforeInstants == null ||
+      afterInstants == null ||
+      beforeInstants.contains(null) ||
+      afterInstants.contains(null);
+  return {
+    'currentArtifact': {'iana': current.iana, 'sha256': current.digest},
+    'candidateArtifact': {'iana': candidate.iana, 'sha256': candidate.digest},
+    'profile': 2,
+    'zone': zoneId,
+    'current': _membershipJson(before, originals),
+    'candidate': _membershipJson(after, originals),
+    'outcome': blocked
+        ? 'blocked'
+        : originals.indexed.every(
+            (entry) => beforeInstants[entry.$1] == afterInstants[entry.$1],
+          )
+        ? 'unchanged'
+        : 'changed',
+  };
+}
+
+typedef _MembershipProof = ({String status, List<DateTime?>? instants});
+
+_MembershipProof _recurringMembership(
+  tz.Location? zone,
+  CivilDateTime start,
+  TimedRecurrenceRule? rule,
+  List<CivilDateTime> additions,
+  List<CivilDateTime> exclusions,
+  List<CivilDateTime> originals,
+  RecurrenceWorkBudget work,
+) {
+  if (zone == null) return (status: 'missing', instants: null);
+  final resolver = resolverForArtifactLocation(zone);
+  TimedValue resolve(CivilDateTime local) {
+    work.charge();
+    return timedValueForZoneResolution(
+      resolver.resolve(local, zoneId: zone.name),
+    );
+  }
+
+  try {
+    final master = resolve(start);
+    final targets = originals.map(resolve).toList();
+    final explicit = additions.map(resolve).toList();
+    final removed = exclusions.map(resolve).toSet();
+    final sortedInstants = targets.map((value) => value.instant).toList()
+      ..sort();
+    final window = UtcWindow(
+      start: sortedInstants.first,
+      end: sortedInstants.last.add(const Duration(seconds: 1)),
+    );
+    final generated = rule == null
+        ? [master]
+        : expandTimedRecurrenceForArtifact(
+            start: master,
+            rule: rule,
+            window: window,
+            resolver: resolver,
+            maxCandidateWork: work.maxWork,
+            maxResults: 10000,
+            sharedWorkBudget: work,
+          );
+    final members = {...generated, ...explicit}..removeAll(removed);
+    return (
+      status: 'projected',
+      instants: [
+        for (final target in targets)
+          members.contains(target) ? target.instant : null,
+      ],
+    );
+  } on ZoneCoverageException {
+    return (status: 'unknown', instants: null);
+  } on RecurrenceLimitException {
+    return (status: 'workLimit', instants: null);
+  } on ArgumentError {
+    return (status: 'invalidRecurrence', instants: null);
+  }
+}
+
+Map<String, Object> _membershipJson(
+  _MembershipProof proof,
+  List<CivilDateTime> originals,
+) => {
+  'status': proof.status,
+  if (proof.instants case final instants?)
+    'originals': [
+      for (final (index, original) in originals.indexed)
+        {
+          'original': original.toString(),
+          'member': instants[index] != null,
+          if (instants[index] case final instant?)
+            'instant': instant.toIso8601String(),
+        },
+    ],
+};

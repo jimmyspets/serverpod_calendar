@@ -274,6 +274,13 @@ and complete geometry report, and stores the result or blocker. Exact
 retries do not write again. Bounded abort discards the proof evidence
 before removing its source work references.
 
+The [paired-artifact recurring membership comparison](../timezone-data.md)
+checks explicit original wall identities against one zoned rule and its
+additions and exclusions under both artifacts. It shares the runtime
+generator and one bounded work budget. Missing originals and exhausted
+proof work remain blockers. Binding the requested originals to stored
+dependencies and proving recurrence geometry remain open.
+
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each
 page carries the closed gate identity, exact artifact pair, task IDs and

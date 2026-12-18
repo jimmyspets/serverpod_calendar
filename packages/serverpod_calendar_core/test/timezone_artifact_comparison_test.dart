@@ -4,6 +4,7 @@ library;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:serverpod_calendar_core/serverpod_calendar_core.dart';
 import 'package:test/test.dart';
 // The generator and comparator intentionally use the pinned TZF format.
 // ignore: implementation_imports
@@ -510,6 +511,111 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test(
+    'proves original membership with independent artifact gap and COUNT rules',
+    () {
+      final old = _artifact([
+        _zone('Test/Changed', [_offset(1), _offset(1)]),
+      ]);
+      final candidate = _artifact([
+        _zone('Test/Changed', [
+          _offset(1),
+          _offset(2),
+        ], change: DateTime.utc(2030, 1, 3, 2).millisecondsSinceEpoch),
+      ]);
+      CivilDateTime local(int day, {int hour = 3}) => CivilDateTime(
+        date: CalendarDate(year: 2030, month: 1, day: day),
+        hour: hour,
+        minute: 30,
+      );
+      Map<String, Object> compare(
+        List<CivilDateTime> originals, {
+        List<CivilDateTime> additions = const [],
+        List<CivilDateTime> exclusions = const [],
+        TimedRecurrenceRule? rule,
+        Uint8List? next,
+      }) => compareZonedRecurrenceMembership(
+        currentBytes: old,
+        currentToolchain: _manifest(old),
+        candidateBytes: next ?? candidate,
+        candidateToolchain: _manifest(next ?? candidate, release: '2026f'),
+        zoneId: 'Test/Changed',
+        start: local(2),
+        originals: originals,
+        additions: additions,
+        exclusions: exclusions,
+        rule:
+            rule ??
+            TimedRecurrenceRule(
+              frequency: TimedRecurrenceFrequency.daily,
+              count: 2,
+            ),
+      );
+      List<Map> originalsIn(Map<String, Object> report, String side) =>
+          ((report[side] as Map)['originals'] as List).cast<Map>();
+      final report = compare([local(2), local(3), local(4)]);
+      expect(report['outcome'], 'blocked');
+      expect(originalsIn(report, 'current').map((item) => item['member']), [
+        true,
+        true,
+        false,
+      ]);
+      final after = originalsIn(report, 'candidate');
+      expect(after.map((item) => item['member']), [true, false, true]);
+      expect(after[2]['instant'], '2030-01-04T01:30:00.000Z');
+      expect(after[1], isNot(contains('instant')));
+
+      final explicit = compare([local(3)], additions: [local(3)]);
+      expect(explicit['outcome'], 'unchanged');
+      expect(
+        originalsIn(explicit, 'candidate').single['instant'],
+        '2030-01-03T02:30:00.000Z',
+      );
+      final excluded = compare(
+        [local(3)],
+        additions: [local(3)],
+        exclusions: [local(3)],
+      );
+      expect(originalsIn(excluded, 'current').single['member'], false);
+      expect(originalsIn(excluded, 'candidate').single['member'], false);
+
+      final moved = compare(
+        [local(4)],
+        rule: TimedRecurrenceRule(
+          frequency: TimedRecurrenceFrequency.daily,
+          count: 3,
+        ),
+      );
+      expect(moved['outcome'], 'changed');
+      expect(
+        originalsIn(moved, 'current').single['instant'],
+        '2030-01-04T02:30:00.000Z',
+      );
+
+      final missing = compare(
+        [local(2)],
+        next: _artifact([
+          _zone('Test/Other', [_offset(1), _offset(1)]),
+        ]),
+      );
+      expect(missing['candidate'], {'status': 'missing'});
+      expect(missing['outcome'], 'blocked');
+
+      final tooFar = CivilDateTime(
+        date: CalendarDate(year: 2090, month: 1, day: 1),
+        hour: 3,
+        minute: 30,
+      );
+      final limited = compare(
+        [tooFar],
+        rule: TimedRecurrenceRule(frequency: TimedRecurrenceFrequency.minutely),
+      );
+      expect(limited['current'], {'status': 'workLimit'});
+      expect(limited['candidate'], {'status': 'workLimit'});
+      expect(limited['outcome'], 'blocked');
+    },
+  );
 
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
