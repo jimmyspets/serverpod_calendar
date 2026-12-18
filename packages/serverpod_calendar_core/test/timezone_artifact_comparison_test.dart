@@ -1681,6 +1681,14 @@ void main() {
       expect(proof.blocker(['Test/Equivalent']), isNull);
       expect(proof.blocker(['Test/Daylight']), 'sourceZoneChanged');
       expect(proof.blocker(['Test/Unknown']), 'sourceZoneUnknown');
+      expect(
+        proof.blocker(['Test/Daylight', 'Test/Unknown']),
+        'sourceZoneUnknown',
+      );
+      expect(
+        proof.blocker(['Test/Daylight', 'Test/equivalent']),
+        'sourceZoneMissing',
+      );
       expect(proof.blocker(['Test/equivalent']), 'sourceZoneMissing');
     },
   );

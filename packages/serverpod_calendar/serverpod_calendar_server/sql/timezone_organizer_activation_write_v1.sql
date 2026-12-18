@@ -12,6 +12,16 @@ CREATE TABLE IF NOT EXISTS public.serverpod_calendar_timezone_organizer_acceptan
 );
 REVOKE ALL ON TABLE public.serverpod_calendar_timezone_organizer_acceptance_audit FROM PUBLIC;
 
+CREATE TABLE IF NOT EXISTS public.serverpod_calendar_timezone_organizer_withdrawal_audit (
+    delivery_id uuid PRIMARY KEY REFERENCES public.serverpod_calendar_scheduling_delivery (id) ON DELETE CASCADE,
+    upgrade_id uuid NOT NULL,
+    input_digest text NOT NULL CHECK (input_digest ~ '^[0-9a-f]{64}$'),
+    authority_digest text NOT NULL CHECK (authority_digest ~ '^[0-9a-f]{64}$'),
+    handoff_audit_digest text NOT NULL CHECK (handoff_audit_digest ~ '^[0-9a-f]{64}$'),
+    recorded_at timestamp without time zone NOT NULL
+);
+REVOKE ALL ON TABLE public.serverpod_calendar_timezone_organizer_withdrawal_audit FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_apply_timezone_organizer_plan(
     requested_upgrade uuid, admitted_generation bigint, plan jsonb
 ) RETURNS void
@@ -35,6 +45,40 @@ BEGIN
     PERFORM public.serverpod_calendar_check_timezone_activation_write_budget(
         2 + (plan->>'writeRows')::integer, (plan->>'rewriteBytes')::bigint
     );
+    FOR item IN SELECT value FROM jsonb_array_elements(plan->'withdrawals')
+    LOOP
+        UPDATE public.serverpod_calendar_scheduling_delivery AS delivery
+        SET state = 'superseded', "resultCode" = 'superseded', "terminalAt" = write_time
+        FROM public.serverpod_calendar_timezone_organizer_carry_forward AS stage
+        WHERE stage.upgrade_id = requested_upgrade AND stage.scope_id = (item->>'scopeId')::bigint
+            AND stage.delivery_id = (item->>'deliveryId')::uuid
+            AND stage.carry_digest = decode(item->>'inputDigest', 'hex')
+            AND stage.authority_digest = decode(item->>'authorityDigest', 'hex')
+            AND delivery.id = stage.delivery_id AND delivery."publicationId" = (item->>'publicationId')::uuid
+            AND delivery.state = 'pending' AND delivery."terminalAt" IS NULL
+            AND delivery."attemptCount" = 0 AND delivery."leaseFence" = 0
+            AND delivery."leaseOwner" IS NULL AND delivery."leaseToken" IS NULL AND delivery."leaseUntil" IS NULL
+            AND NOT EXISTS (
+                SELECT FROM public.serverpod_calendar_scheduling_attempt AS attempt WHERE attempt."deliveryId" = delivery.id
+            ) AND write_time IS NOT NULL;
+        GET DIAGNOSTICS written = ROW_COUNT;
+        IF written <> 1 THEN
+            RAISE EXCEPTION 'Organizer withdrawal write did not match its plan';
+        END IF;
+        INSERT INTO public.serverpod_calendar_timezone_organizer_withdrawal_audit (
+            delivery_id, upgrade_id, input_digest, authority_digest, handoff_audit_digest, recorded_at
+        ) VALUES (
+            (item->>'deliveryId')::uuid, requested_upgrade, item->>'inputDigest',
+            item->>'authorityDigest', item->>'handoffAuditDigest', write_time
+        );
+        write_rows := write_rows + 2;
+        rewrite_bytes := rewrite_bytes + octet_length(jsonb_build_object(
+            'state', 'superseded', 'resultCode', 'superseded', 'terminalAt', write_time
+        )::text) + octet_length(public.serverpod_calendar_organizer_withdrawal_audit_values(
+            requested_upgrade, item, write_time
+        )::text);
+    END LOOP;
+
     FOR item IN SELECT value FROM jsonb_array_elements(plan->'accepted')
     LOOP
         UPDATE public.serverpod_calendar_scheduling_delivery AS delivery

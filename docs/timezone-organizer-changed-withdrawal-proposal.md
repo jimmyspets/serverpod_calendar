@@ -34,3 +34,31 @@ explicit host review, accepted history, undispatched withdrawal,
 stale source or route, active claim, packet retention, and rollback
 when later writes fail. Rehearse that the candidate worker never
 submits the withdrawn packet.
+
+## Implementation
+
+The organizer wire verifier records a positive `wireChanged` result
+only for a validated current packet with a known named-zone offset or
+daylight change under the candidate artifact. Invalid packets, unknown
+coverage and missing zones remain blocked. The proof covers the named
+zone definitions used to validate and produce the packet.
+
+Install the [owner withdrawal SQL](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_withdrawal_v1.sql)
+after the organizer wire results and carry-forward stage, before the
+final organizer activation functions. Use
+`serverpod_calendar_read_timezone_organizer_withdrawal` with the exact
+no-handoff audit digest. The owner must use the coordinated host's
+decision about that capture when calling
+`serverpod_calendar_stage_timezone_organizer_withdrawal`. During final
+activation supply the current approval and no-handoff evidence as
+`authorityDigest` and `withdrawalAuditDigest` in the organizer delivery
+map. Changes to the exact packet, native source or roster invalidate
+staging. A changed publication cannot retain any eligible pending
+delivery. Verified acceptance of another delivery can be applied in
+the same transaction.
+
+Withdrawn deliveries use the existing superseded outcome. The
+owner-only audit keeps the reason and the exact proof and decision
+digests until delivery retention expires. The packet, sequence,
+attempt history and prior receipts are preserved. No replacement is
+created by activation.
