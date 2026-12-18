@@ -279,7 +279,10 @@ most 64 equivalent candidate reports per scope to
 both proofs against the current source, stages only digests, profiles and
 byte counts, and enforces the approved 256-action and 32 MiB rewrite caps
 across the upgrade. Exact retries are idempotent and abort removes stages.
-Applying these stages requires the final activation transaction.
+Call `serverpod_calendar_timezone_baseline_stage_status` under the same
+gate to recheck the stages, count unresolved evidence, and confirm complete
+baseline staging for a scope. Applying these stages requires the final
+activation transaction.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
