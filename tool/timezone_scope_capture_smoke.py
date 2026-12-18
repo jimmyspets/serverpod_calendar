@@ -13,6 +13,7 @@ PREPARATION = BASELINE.with_name("timezone_scope_preparation_v1.sql")
 FINAL_GUARDS = BASELINE.with_name("timezone_final_activation_guards_v1.sql")
 FINAL_RECEIPT = BASELINE.with_name("timezone_final_activation_receipt_v1.sql")
 FINAL_CLEANUP = BASELINE.with_name("timezone_final_activation_cleanup_v1.sql")
+COMMITTED_IDENTITY = BASELINE.with_name("timezone_committed_upgrade_identity_v1.sql")
 CALENDAR_SCAN = BASELINE.with_name("timezone_calendar_zone_scan_v1.sql")
 ABORT = BASELINE.with_name("timezone_preparation_abort_v1.sql")
 CAPTURE = "public.serverpod_calendar_capture_timezone_scopes"
@@ -208,13 +209,35 @@ def verify(database):
     assert replayed == json.loads(sql(database, read_receipt))
     assert sql(database, cleanup) == "0|t"
 
+    def reverse_capture(request_id, revision):
+        return f"""
+            BEGIN;
+            UPDATE {ACTIVATION} SET mode = 'maintenance' WHERE id = 1;
+            DELETE FROM {SCOPES} WHERE id >= 100;
+            SELECT * FROM {CAPTURE}(
+                '{request_id}', 2, '2026f', repeat('a',64), 2,
+                '{timezone["iana"]}', '{timezone["tzfSha256"]}', 2, 64, {revision}
+            );
+        """
+
+    sql(database, reverse_capture(upgrade, 2) + "ROLLBACK;",
+        expected_error="requires a new upgrade identity")
+    sql(database, reverse_capture(alternate, 1) + "ROLLBACK;",
+        expected_error="requires the current preparation revision")
+    resumed = sql(database, reverse_capture(alternate, 2) + "ROLLBACK;").splitlines()
+    assert resumed[-2] == "3|t"
+    sql(database, reverse_capture(alternate, 2) + read_receipt + "ROLLBACK;",
+        expected_error="stale for the current gate")
+    assert replayed == json.loads(sql(database, read_receipt))
+
+
 
 def main():
     database = f"calendar_tz_scope_{uuid4().hex}"
     sql("postgres", f'CREATE DATABASE "{database}";')
     try:
         definition = sorted((SERVER / "migrations").glob("*/definition.sql"))[-1]
-        for path in (definition, BASELINE, PREPARATION, CALENDAR_SCAN, ABORT, FINAL_GUARDS, FINAL_RECEIPT, FINAL_CLEANUP):
+        for path in (definition, BASELINE, PREPARATION, CALENDAR_SCAN, ABORT, FINAL_GUARDS, FINAL_RECEIPT, FINAL_CLEANUP, COMMITTED_IDENTITY):
             sql(database, path.read_text(encoding="utf-8"))
         verify(database)
     finally:

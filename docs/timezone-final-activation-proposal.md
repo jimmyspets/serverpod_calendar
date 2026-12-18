@@ -99,3 +99,8 @@ transaction. It reports the total verified stages and the subset that
 requires a profile rewrite, measuring each full proposed JSON value.
 The final writer must use the same value and verify actual totals
 before it commits.
+
+The [upgrade identity guard](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_committed_upgrade_identity_v1.sql)
+rejects a pending upgrade that reuses the most recent committed receipt's
+UUID. A rollback capture requires a fresh UUID and the current
+preparation revision under the active candidate identity.
