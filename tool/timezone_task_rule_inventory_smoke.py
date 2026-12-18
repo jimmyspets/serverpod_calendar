@@ -1,6 +1,7 @@
 """Verify task and availability timezone inventories in an isolated database."""
 
 from copy import deepcopy
+from hashlib import sha256
 import json
 from uuid import uuid4
 
@@ -19,6 +20,7 @@ EVENTS = "public.serverpod_calendar_capture_timezone_events"
 READ = "public.serverpod_calendar_read_timezone_task_inputs"
 RECORD_RULE = "public.serverpod_calendar_record_timezone_availability_results"
 GEOMETRY = "public.serverpod_calendar_timezone_availability_geometry"
+READ_TASK_ORIGINALS = "public.serverpod_calendar_read_timezone_task_originals"
 READ_RULE = "public.serverpod_calendar_read_timezone_availability_inputs"
 RECORD = "public.serverpod_calendar_record_timezone_task_results"
 TIMING = "public.serverpod_calendar_timezone_task_timing"
@@ -61,7 +63,7 @@ def verify(database):
         INSERT INTO public.serverpod_calendar_task (id, "calendarId", revision, "deletedAt")
         SELECT ('20000000-0000-4000-8000-00000000000' || n)::uuid,
             CASE WHEN n = 4 THEN '{other}'::uuid ELSE '{calendar}'::uuid END,
-            n, CASE WHEN n = 5 THEN now() END FROM generate_series(1,7) AS n;
+            n, CASE WHEN n = 5 THEN now() END FROM generate_series(1,8) AS n;
         INSERT INTO public.serverpod_calendar_task_data
             ("taskId", "calendarId", "protocolUid", "uidDigest", "protocolVersion", content,
              progress, assignees, "createdAt", "updatedAt", "importBaseline")
@@ -75,7 +77,7 @@ def verify(database):
                         "duration":{{"days":2}}}}'::json
                     ELSE json_build_object('kind', kind) END),
             '{{}}', '[]', now(), now(), CASE WHEN n = 2 THEN '{{}}'::json END
-        FROM (VALUES (1, 'date'), (2, 'zoned'), (3, 'zoned'), (6, 'utc'), (7, 'date')) AS typed(n, kind);
+        FROM (VALUES (1, 'date'), (2, 'zoned'), (3, 'zoned'), (6, 'utc'), (7, 'date'), (8, 'zoned')) AS typed(n, kind);
         INSERT INTO public.serverpod_calendar_task_history
             ("taskId", "originalKey", "originalStart", revision, action, before, after, "recordedAt")
         VALUES ('20000000-0000-4000-8000-000000000001', 'synthetic-original', '{{}}',
@@ -109,11 +111,45 @@ def verify(database):
             '{timezone["tzfSha256"]}', {timezone["profile"]}, '2026f',
             '{timezone["tzfSha256"]}', 2);
     """)
+    history_task = "20000000-0000-4000-8000-000000000008"
+
+    def identity(day):
+        return {"kind": "zoned", "zoneId": "Europe/Stockholm",
+                "start": {"year": 2030, "month": 1, "day": day, "hour": 9}}
+
+    recurrence = {
+        "rule": {
+            "frequency": "daily", "count": 6, "byDay": [], "byMonthDay": [],
+            "byYearDay": [], "byWeekNo": [], "byMonth": [], "byHour": [],
+            "byMinute": [], "bySetPosition": [],
+        },
+        "inclusions": [], "exclusions": [],
+    }
+    key = json.dumps(["zoned", "Europe/Stockholm", 2030, 1, 4, 9, 0, 0, 0],
+                     separators=(",", ":"))
+    sql(database, f"""
+        UPDATE public.serverpod_calendar_task_data
+        SET content = (content::jsonb || $content${json.dumps({
+            "timing": identity(3), "recurrence": recurrence,
+        })}$content$::jsonb)::json, "cancelledFrom" = $cutoff${json.dumps(identity(5))}$cutoff$::json
+        WHERE "taskId" = '{history_task}';
+        INSERT INTO public.serverpod_calendar_task_occurrence
+            ("taskId", "originalKey", "originalStart", progress)
+        VALUES ('{history_task}', $key${key}$key$, $source${json.dumps(identity(4))}$source$,
+            '{{"private":"Private task progress"}}');
+        INSERT INTO public.serverpod_calendar_task_history
+            ("taskId", "originalKey", "originalStart", revision, action, before, after, "recordedAt")
+        SELECT '{history_task}', $key${key}$key$, $source${json.dumps(identity(4))}$source$,
+            n, 'complete', '{{}}', '{{"private":"Private task history"}}', now()
+        FROM generate_series(1,2) AS n;
+    """)
+    history_read = f"SELECT {READ_TASK_ORIGINALS}('{upgrade}', 1, 10);"
     sql(database, page("task"), expected_error="requires a completed event inventory")
     sql(database, f"SELECT * FROM {CALENDARS}('{upgrade}', 1, 10, $proof${report}$proof$);")
     assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10);") == "0|f"
     assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10);") == "0|t"
     sql(database, task_inputs("zoned"), expected_error="requires a completed task inventory")
+    sql(database, history_read, expected_error="requires a completed task inventory")
     sql(database, rule_inputs(), expected_error="requires a completed availability inventory")
     sql(database, page("worker"), expected_error="Invalid timezone source inventory parameters")
     sql(database, f"UPDATE {INVENTORY} SET source_scanned = 65535 WHERE scope_id = 20;")
@@ -125,11 +161,11 @@ def verify(database):
     lose_session(database, page("task"), committed=True, function_name=SCAN)
     assert sql(database, f"SELECT scanned FROM {CURSORS} WHERE family = 'task';") == "1"
     assert sql(database, page("availability", 4)) == "3|f"
-    assert sql(database, page("task", 5)) == "5|f"
-    assert sql(database, page("task")) == "5|t"
+    assert sql(database, page("task", 6)) == "6|f"
+    assert sql(database, page("task")) == "6|t"
     assert sql(database, page("availability")) == "3|t"
     assert sql(database, page("availability")) == "3|t"
-    assert sql(database, f"SELECT source_scanned FROM {INVENTORY} WHERE scope_id = 10;") == "8"
+    assert sql(database, f"SELECT source_scanned FROM {INVENTORY} WHERE scope_id = 10;") == "9"
     assert sql(database, f"""
         SELECT family, source_revision, array_to_string(required_proofs, ',')
         FROM {WORK} ORDER BY family, source_id;
@@ -140,7 +176,8 @@ def verify(database):
         "task|1|dateTaskTiming,taskRecurrenceOrHistory\n"
         "task|2|zonedTaskTiming,retainedSource\n"
         "task|3|zonedTaskTiming\n"
-        "task|7|dateTaskTiming"
+        "task|7|dateTaskTiming\n"
+        "task|8|zonedTaskTiming,taskRecurrenceOrHistory"
     )
     rules = json.loads(sql(database, rule_inputs()))
     rule_id = "30000000-0000-4000-8000-000000000001"
@@ -309,6 +346,38 @@ def verify(database):
     assert "digest does not match" in rejected.stderr
     stale = {**reports[1], "entries": [{**reports[1]["entries"][0], "inputDigest": "0" * 64}]}
     record(stale, expected_error="proof input changed")
+    history_page = json.loads(sql(database, history_read))
+    [task_entry] = history_page["items"]
+    assert task_entry["taskId"] == history_task and task_entry["taskRevision"] == 8
+    raw = json.loads(task_entry["recurrenceJson"])
+    assert "Private task" not in task_entry["recurrenceJson"]
+    assert [row["family"] for row in raw["dependencies"]] == ["cutoff", "history", "history", "occurrence"]
+    proved = proof_cli(history_page, mode="--task-originals")
+    if proved.returncode:
+        raise RuntimeError(proved.stderr)
+    [proof] = json.loads(proved.stdout)["entries"]
+    assert proof["outcome"] == "unchanged" and proof["inputDigest"] == task_entry["inputDigest"]
+    assert [row["instant"] for row in proof["membership"]["candidate"]["originals"]] == [
+        "2030-01-05T08:00:00.000Z", "2030-01-04T08:00:00.000Z",
+    ]
+    broken = deepcopy(history_page)
+    raw["dependencies"][1]["key"] = "mismatched-history-key"
+    altered = json.dumps(raw)
+    broken["items"][0].update(recurrenceJson=altered, inputDigest=sha256(altered.encode()).hexdigest())
+    rejected = proof_cli(broken, mode="--task-originals")
+    if rejected.returncode:
+        raise RuntimeError(rejected.stderr)
+    [blocker] = json.loads(rejected.stdout)["entries"]
+    assert blocker["outcome"] == "blocked" and blocker["reason"] == "invalidRecurringTaskInput"
+    sql(database, f"""
+        INSERT INTO public.serverpod_calendar_task_history
+            ("taskId", "originalKey", "originalStart", revision, action, before, after, "recordedAt")
+        SELECT '{history_task}', $key${key}$key$, $source${json.dumps(identity(4))}$source$,
+            n, 'complete', '{{}}', '{{}}', now()
+        FROM generate_series(3,257) AS n;
+    """)
+    [limited] = json.loads(sql(database, history_read))["items"]
+    assert json.loads(limited["recurrenceJson"]) == {"overLimit": True}
     assert sql(database, f"SELECT count(*) FROM {TIMING} WHERE outcome = 'blocked';") == "1"
     sql(database, f"UPDATE {SCOPES} SET revision = 10 WHERE id = 10;")
     sql(database, page("task"), expected_error="scope revision changed")
@@ -318,14 +387,14 @@ def verify(database):
     assert sql(database, abort) == "2|f|1"
     sql(database, page("availability"), expected_error="matching closed activation gate")
     sql(database, task_inputs("zoned"), expected_error="matching closed activation gate")
-    for _ in range(6):
+    for _ in range(7):
         assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "2|t|2"
+    assert sql(database, abort) == "1|t|2"
     assert sql(database, f"SELECT count(*) FROM {TIMING};") == "0"
     assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {CURSORS};") == "0"
-    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_task;") == "7"
+    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_task;") == "8"
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_availability;") == "4"
 
 
@@ -340,6 +409,7 @@ def main():
                 "timezone_event_inventory_v1.sql", "timezone_task_rule_inventory_v1.sql",
                 "timezone_task_inputs_v1.sql", "timezone_task_results_v1.sql",
                 "timezone_availability_inputs_v1.sql", "timezone_availability_results_v1.sql",
+                "timezone_task_originals_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))

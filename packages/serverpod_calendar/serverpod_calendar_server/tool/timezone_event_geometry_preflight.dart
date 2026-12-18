@@ -8,6 +8,9 @@ import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:serverpod_calendar_server/src/event_values.dart'
     show eventTimedRule, validateEventTiming;
 
+import 'package:serverpod_calendar_server/src/task_recurrence_values.dart'
+    show encodeTaskOriginalKey;
+
 import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
     show compareTimezoneArtifactFiles, compareZonedRecurrenceMembershipFiles;
 
@@ -26,18 +29,21 @@ void main(List<String> args) {
   final tasks = args.firstOrNull == '--tasks';
   final availability = args.firstOrNull == '--availability';
   final eventOriginals = args.firstOrNull == '--event-originals';
-  if (tasks || availability || eventOriginals) args = args.skip(1).toList();
+  final taskOriginals = args.firstOrNull == '--task-originals';
+  if (tasks || availability || eventOriginals || taskOriginals) {
+    args = args.skip(1).toList();
+  }
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--event-originals] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--event-originals|--task-originals] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
     return;
   }
   try {
-    final pageLimit = eventOriginals ? 256 * 1024 : _pageBytes;
+    final pageLimit = eventOriginals || taskOriginals ? 256 * 1024 : _pageBytes;
     final file = File(args[4]).openSync();
     final List<int> encoded;
     try {
@@ -50,8 +56,8 @@ void main(List<String> args) {
     }
     final page = jsonDecode(utf8.decode(encoded));
     final paths = args.take(4).toList();
-    final result = eventOriginals
-        ? _proveEventOriginalsPage(page, paths)
+    final result = eventOriginals || taskOriginals
+        ? _proveOriginalsPage(page, paths, tasks: taskOriginals)
         : availability
         ? _proveAvailabilityPage(
             page,

@@ -287,7 +287,13 @@ then compares the original identities, including explicit PERIOD starts.
 The [owner-only recurrence recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_event_original_results_v1.sql)
 rereads the page under the gate, verifies the complete ordered original
 set and outcome, and accepts exact retries without another write.
-Bounded abort removes its results. Task history and full recurring
+Bounded abort removes its results. The
+[owner-only recurring task reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_originals_v1.sql)
+captures revision-bound zoned task originals from occurrence rows, history,
+and the cancellation cutoff. The offline command with `--task-originals`
+checks retained keys and compares distinct originals. It charges raw
+history rows before deduplication and reports an explicit blocker on
+overflow. Recording task history results and proving full recurring
 geometry remain open.
 
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)

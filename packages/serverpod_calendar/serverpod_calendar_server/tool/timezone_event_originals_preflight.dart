@@ -1,9 +1,13 @@
 part of 'timezone_event_geometry_preflight.dart';
 
-Map<String, Object?> _proveEventOriginalsPage(
+Map<String, Object?> _proveOriginalsPage(
   Object? page,
-  List<String> paths,
-) {
+  List<String> paths, {
+  required bool tasks,
+}) {
+  final idKey = tasks ? 'taskId' : 'eventId';
+  final revisionKey = tasks ? 'taskRevision' : 'eventRevision';
+  final cursorKey = tasks ? 'afterTask' : 'afterEvent';
   const counters = [
     'generation',
     'scopeId',
@@ -12,51 +16,60 @@ Map<String, Object?> _proveEventOriginalsPage(
   ];
   if (page is! Map ||
       !_isUuid(page['upgradeId']) ||
-      (page['afterEvent'] != null && !_isUuid(page['afterEvent'])) ||
+      (page[cursorKey] != null && !_isUuid(page[cursorKey])) ||
       !counters.every((key) => _validCounter(page[key]))) {
-    throw const FormatException('Invalid recurring event proof page identity.');
+    throw const FormatException(
+      'Invalid recurring membership proof page identity.',
+    );
   }
   final items = page['items'];
   if (items is! List || items.length > 1) {
-    throw const FormatException('Invalid recurring event proof page size.');
+    throw const FormatException(
+      'Invalid recurring membership proof page size.',
+    );
   }
   final entries = <Map<String, Object?>>[];
   if (items.isEmpty) {
     if (page['nextAfter'] != null) {
       throw const FormatException(
-        'Invalid recurring event proof continuation.',
+        'Invalid recurring membership proof continuation.',
       );
     }
     _requireRecurringArtifacts(page, compareTimezoneArtifactFiles(paths));
   } else {
     final item = items.single;
     if (item is! Map ||
-        !_isUuid(item['eventId']) ||
-        !_validCounter(item['eventRevision']) ||
+        !_isUuid(item[idKey]) ||
+        !_validCounter(item[revisionKey]) ||
         !_isDigest(item['inputDigest'])) {
-      throw const FormatException('Invalid recurring event proof reference.');
+      throw const FormatException(
+        'Invalid recurring membership proof reference.',
+      );
     }
-    final id = item['eventId'] as String;
-    final after = page['afterEvent'] as String?;
+    final id = item[idKey] as String;
+    final after = page[cursorKey] as String?;
     if ((after != null && id.compareTo(after) <= 0) ||
         (page['nextAfter'] != null && page['nextAfter'] != id)) {
       throw const FormatException(
-        'Invalid recurring event proof continuation.',
+        'Invalid recurring membership proof continuation.',
       );
     }
     final encoded = item['recurrenceJson'];
     if (encoded is! String || encoded.length > 98304) {
-      throw const FormatException('Invalid recurring event proof input.');
+      throw const FormatException('Invalid recurring membership proof input.');
     }
     final bytes = utf8.encode(encoded);
     if (bytes.length > 98304 ||
         sha256.convert(bytes).toString() != item['inputDigest']) {
       throw const FormatException(
-        'Recurring event input digest does not match.',
+        'Recurring membership input digest does not match.',
       );
     }
 
-    final (series, blocker) = _decodeEventOriginals(jsonDecode(encoded));
+    final decoded = jsonDecode(encoded);
+    final (series, blocker) = tasks
+        ? _decodeTaskOriginals(decoded)
+        : _decodeEventOriginals(decoded);
     final result = series == null
         ? compareTimezoneArtifactFiles(paths)
         : compareZonedRecurrenceMembershipFiles(
@@ -70,8 +83,8 @@ Map<String, Object?> _proveEventOriginalsPage(
           );
     _requireRecurringArtifacts(page, result);
     entries.add({
-      'eventId': id,
-      'eventRevision': item['eventRevision'],
+      idKey: id,
+      revisionKey: item[revisionKey],
       'inputDigest': item['inputDigest'],
       'outcome': series == null ? 'blocked' : result['outcome'],
       if (series == null)
@@ -91,7 +104,7 @@ Map<String, Object?> _proveEventOriginalsPage(
       'current',
       'candidate',
       'profile',
-      'afterEvent',
+      cursorKey,
       'nextAfter',
     ])
       key: page[key],
@@ -110,7 +123,7 @@ void _requireRecurringArtifacts(Map page, Map<String, Object> report) {
       ) ||
       page['profile'] != report['profile']) {
     throw const FormatException(
-      'Recurring event proof artifacts do not match the page.',
+      'Recurring membership proof artifacts do not match the page.',
     );
   }
 }
@@ -195,6 +208,58 @@ typedef _EventOriginalSeries = ({
         exclusions: exclusions.map(original).toList(),
       ),
       null,
+    );
+  } on ArgumentError {
+    return invalid;
+  } on FormatException {
+    return invalid;
+  } on TypeError {
+    return invalid;
+  }
+}
+
+(_EventOriginalSeries?, String?) _decodeTaskOriginals(Object? decoded) {
+  const invalid = (null, 'invalidRecurringTaskInput');
+  if (decoded is! Map) return invalid;
+  if (decoded['overLimit'] == true) return (null, 'recurringTaskInputLimit');
+  final dependencies = decoded['dependencies'];
+  if (dependencies is! List || dependencies.length > 256) return invalid;
+  if (decoded['recurrence'] == null) return invalid;
+  final originals = <Object?>[];
+  try {
+    for (final dependency in dependencies) {
+      if (dependency is! Map) return invalid;
+      final raw = dependency['original'];
+      final original = CalendarEventTiming.fromJson(
+        raw as Map<String, dynamic>,
+      );
+      switch (dependency['family']) {
+        case 'occurrence':
+        case 'history':
+          if (!_validCounter(dependency['reference']) ||
+              dependency['key'] != encodeTaskOriginalKey(original)) {
+            return invalid;
+          }
+        case 'cutoff':
+          if (dependency['reference'] != 0 || dependency['key'] != null) {
+            return invalid;
+          }
+        default:
+          return invalid;
+      }
+      originals.add(raw);
+    }
+    final (series, reason) = _decodeEventOriginals({
+      ...decoded,
+      'originals': originals,
+    });
+    return (
+      series,
+      switch (reason) {
+        'invalidRecurringEventInput' => 'invalidRecurringTaskInput',
+        'recurringEventInputLimit' => 'recurringTaskInputLimit',
+        _ => reason,
+      },
     );
   } on ArgumentError {
     return invalid;
