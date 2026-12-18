@@ -146,8 +146,15 @@ instant. It binds the result to the captured alarm and delivery
 evidence. The [fixed timing recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_fixed_alarm_results_v1.sql)
 rechecks the capture and stores the result or blocker. It accepts
 exact retries and bounded abort removes the proof before delivery work.
-Relative proofs, current parent and recipient authority, and delivery
-decisions remain open.
+The [relative timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_relative_alarm_inputs_v1.sql)
+captures the current event or task with the alarm and firing evidence.
+For non-recurring parents, `--relative-alarm` reuses the worker's plan
+digest and checks that the original, repeat ordinal and UTC due time
+match the stored firing under the exact old build. The candidate mode
+uses the exact candidate build and distinguishes unchanged and changed
+due instants. Both reports bind the same private input. Timed tasks
+require an explicit start under the current planner. Recurring parents, paired result recording, current recipient authority, and
+delivery decisions remain open.
 
 An immutable scheduling or free/busy command with a changed or
 unprovable source projection cannot submit or retry under the old

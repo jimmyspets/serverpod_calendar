@@ -71,8 +71,8 @@ Map<String, Object?> _proveFixedAlarm(Object? page, List<String> paths) {
   };
 
   try {
-    final due = _fixedAlarmInstant(input['dueAt']);
-    final expires = _fixedAlarmInstant(input['expiresAt']);
+    final due = _alarmProofInstant(input['dueAt']);
+    final expires = _alarmProofInstant(input['expiresAt']);
     if (!expires.isAfter(due)) return blocked('invalidFiringWindow');
     final ordinal = input['repeatOrdinal'];
     final revision = input['snoozeRevision'];
@@ -100,7 +100,7 @@ Map<String, Object?> _proveFixedAlarm(Object? page, List<String> paths) {
             revision < 1 ||
             !_isDigest(firing['actionInputDigest']) ||
             input['actionSnoozeRevision'] != revision ||
-            _fixedAlarmInstant(input['actionSnoozeAt']) != due) {
+            _alarmProofInstant(input['actionSnoozeAt']) != due) {
           return blocked('snoozeActionMismatch');
         }
       default:
@@ -116,7 +116,7 @@ Map<String, Object?> _proveFixedAlarm(Object? page, List<String> paths) {
   }
 }
 
-DateTime _fixedAlarmInstant(Object? value) {
+DateTime _alarmProofInstant(Object? value) {
   if (value is! String) {
     throw const FormatException('Invalid fixed alarm instant.');
   }

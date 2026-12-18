@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:serverpod_calendar_core/serverpod_calendar_core.dart';
 
 import 'generated/protocol.dart';
@@ -114,3 +117,60 @@ UtcWindow alarmAnchorWindow(
   }
   return UtcWindow(start: from, end: until);
 }
+
+String eventAlarmTimingDigest(
+  CalendarAlarmDefinition definition,
+  CalendarEventContent content,
+  CalendarEventTimingOverrides? overrides,
+) => _alarmTimingDigest(definition, [
+  content.timing.toJson(),
+  content.recurrence?.toJson(),
+  content.periods?.map((value) => value.toJson()).toList(),
+  content.status.name,
+  overrides?.cancelledFrom?.toJson(),
+  [
+    for (final value
+        in overrides?.singles ?? const <CalendarEventSingleOverride>[])
+      [
+        value.originalStart.toJson(),
+        value.replacement?.toJson(),
+        value.cancelled,
+      ],
+  ],
+  [
+    for (final value
+        in overrides?.future ?? const <CalendarEventFutureOverride>[])
+      [value.originalStart.toJson(), value.replacement.toJson()],
+  ],
+]);
+
+String taskAlarmTimingDigest(
+  CalendarAlarmDefinition definition,
+  CalendarTaskContent content,
+  CalendarTaskProgress progress,
+  CalendarEventTiming? cancelledFrom,
+  List<CalendarTaskOccurrence> records,
+) => _alarmTimingDigest(definition, [
+  content.timing.toJson(),
+  content.recurrence?.toJson(),
+  progress.toJson(),
+  if (definition.absoluteUtc == null && cancelledFrom != null)
+    cancelledFrom.toJson(),
+  [
+    for (final value in records)
+      if (value.futureContentRules?.nativeOnly != true)
+        [
+          value.originalStart.toJson(),
+          value.replacementTiming?.toJson(),
+          value.futureTiming?.toJson(),
+          value.progress.toJson(),
+        ],
+  ],
+]);
+
+String _alarmTimingDigest(
+  CalendarAlarmDefinition definition,
+  List<Object?> timingState,
+) => sha256
+    .convert(utf8.encode(jsonEncode([definition.toJson(), timingState])))
+    .toString();

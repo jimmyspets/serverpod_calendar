@@ -16,7 +16,7 @@ import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart'
         parseIcalendarSchedulingMessage;
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:serverpod_calendar_server/src/alarm_values.dart'
-    show alarmTiming;
+    show alarmTiming, eventAlarmTimingDigest, taskAlarmTimingDigest;
 import 'package:serverpod_calendar_server/src/calendar_module.dart'
     show verifyRetainedOrganizerCheckpoint;
 // The offline command uses the same canonical DATE decoder as event storage.
@@ -36,7 +36,9 @@ import 'timezone_retained_import_source_proof.dart'
     show requireCompiledCandidateArtifact, requireCompiledCurrentArtifact;
 
 import 'package:serverpod_calendar_server/src/task_recurrence_values.dart'
-    show encodeTaskOriginalKey;
+    show encodeTaskOriginalKey, taskAlarmCandidates;
+import 'package:serverpod_calendar_server/src/task_values.dart'
+    show validateTaskContent, validateTaskProgress;
 
 import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
     show
@@ -74,6 +76,7 @@ part 'timezone_freebusy_source_refs_preflight.dart';
 part 'timezone_organizer_wire_preflight.dart';
 part 'timezone_organizer_checkpoint_preflight.dart';
 part 'timezone_fixed_alarm_preflight.dart';
+part 'timezone_relative_alarm_preflight.dart';
 part 'timezone_date_event_horizon_preflight.dart';
 part 'timezone_date_task_horizon_preflight.dart';
 part 'timezone_event_originals_preflight.dart';
@@ -95,6 +98,9 @@ void main(List<String> args) {
       args.firstOrNull == '--calendar-bookings' || bookingOverlaps;
   final calendarCombined = args.firstOrNull == '--calendar-coverage';
   final freeBusySnapshot = args.firstOrNull == '--freebusy-snapshot';
+  final candidateAlarm = args.firstOrNull == '--relative-alarm-candidate';
+  final relativeAlarm =
+      args.firstOrNull == '--relative-alarm' || candidateAlarm;
   final fixedAlarm = args.firstOrNull == '--fixed-alarm';
   final candidateCheckpoint =
       args.firstOrNull == '--organizer-checkpoint-candidate';
@@ -111,7 +117,8 @@ void main(List<String> args) {
   final eventSpans = args.firstOrNull == '--event-spans' || horizon;
   final eventOriginals = args.firstOrNull == '--event-originals';
   final taskOriginals = args.firstOrNull == '--task-originals';
-  if (fixedAlarm ||
+  if (relativeAlarm ||
+      fixedAlarm ||
       organizerCheckpoint ||
       organizerWire ||
       freeBusySourceRefs ||
@@ -129,7 +136,7 @@ void main(List<String> args) {
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--organizer-wire|--organizer-checkpoint|--organizer-checkpoint-candidate|--fixed-alarm|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--organizer-wire|--organizer-checkpoint|--organizer-checkpoint-candidate|--fixed-alarm|--relative-alarm|--relative-alarm-candidate|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
@@ -140,7 +147,7 @@ void main(List<String> args) {
         ? 7 * 1024 * 1024
         : freeBusySourceRefs
         ? 5 * 1024 * 1024
-        : organizerWire
+        : organizerWire || relativeAlarm
         ? 3 * 1024 * 1024
         : freeBusySnapshot
         ? 2 * 1024 * 1024
@@ -165,7 +172,9 @@ void main(List<String> args) {
     }
     final page = jsonDecode(utf8.decode(encoded));
     final paths = args.take(4).toList();
-    final result = fixedAlarm
+    final result = relativeAlarm
+        ? _proveRelativeAlarm(page, paths, candidate: candidateAlarm)
+        : fixedAlarm
         ? _proveFixedAlarm(page, paths)
         : organizerCheckpoint
         ? _proveOrganizerCheckpoint(page, paths, candidate: candidateCheckpoint)

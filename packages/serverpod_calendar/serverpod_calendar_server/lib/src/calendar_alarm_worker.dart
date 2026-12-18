@@ -56,53 +56,19 @@ final class _AlarmWorker {
           ];
     final event = parent.event;
     final task = parent.task;
-    final timingState = event != null
-        ? <Object?>[
-            event.data.content.timing.toJson(),
-            event.data.content.recurrence?.toJson(),
-            event.data.content.periods?.map((v) => v.toJson()).toList(),
-            event.data.content.status.name,
-            event.data.timingOverrides?.cancelledFrom?.toJson(),
-            [
-              for (final v
-                  in event.data.timingOverrides?.singles ??
-                      <CalendarEventSingleOverride>[])
-                [
-                  v.originalStart.toJson(),
-                  v.replacement?.toJson(),
-                  v.cancelled,
-                ],
-            ],
-            [
-              for (final v
-                  in event.data.timingOverrides?.future ??
-                      <CalendarEventFutureOverride>[])
-                [v.originalStart.toJson(), v.replacement.toJson()],
-            ],
-          ]
-        : <Object?>[
-            task!.data.content.timing.toJson(),
-            task.data.content.recurrence?.toJson(),
-            task.data.progress.toJson(),
-            if (row.definition.absoluteUtc == null &&
-                task.data.cancelledFrom != null)
-              task.data.cancelledFrom!.toJson(),
-            [
-              for (final r in records)
-                if (r.futureContentRules?.nativeOnly != true)
-                  [
-                    r.originalStart.toJson(),
-                    r.replacementTiming?.toJson(),
-                    r.futureTiming?.toJson(),
-                    r.progress.toJson(),
-                  ],
-            ],
-          ];
-    final digest = sha256
-        .convert(
-          utf8.encode(jsonEncode([row.definition.toJson(), timingState])),
-        )
-        .toString();
+    final digest = event != null
+        ? eventAlarmTimingDigest(
+            row.definition,
+            event.data.content,
+            event.data.timingOverrides,
+          )
+        : taskAlarmTimingDigest(
+            row.definition,
+            task!.data.content,
+            task.data.progress,
+            task.data.cancelledFrom,
+            records,
+          );
     return _AlarmSnapshot(
       row,
       parent,

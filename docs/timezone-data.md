@@ -297,6 +297,14 @@ Submit the result to `serverpod_calendar_record_timezone_fixed_alarm`.
 It rechecks the captured inputs under the gate and records the result.
 Parent and recipient authority still require review.
 
+For a relative firing against a non-recurring event or task, pass the
+private page from `serverpod_calendar_read_timezone_relative_alarm_inputs`
+to `--relative-alarm` on the old build and
+`--relative-alarm-candidate` on the candidate build. The old result
+requires a matching saved plan digest, original and due time. The
+candidate compares its computed due time against the same saved firing.
+Retain the matching capture digest when reviewing the two results.
+
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
 It applies the runtime recurrence rule to each artifact with a shared
