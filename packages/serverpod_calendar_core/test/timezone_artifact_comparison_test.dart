@@ -1537,6 +1537,65 @@ void main() {
     expect(invalid.containsKey('changedBookingEvents'), isFalse);
   });
 
+  test('compares exact cross-calendar intersections with the same union', () {
+    final old = _artifact([
+      _zone('Test/Changed', [_offset(1), _offset(1)]),
+    ]);
+    final next = _artifact([
+      _zone('Test/Changed', [_offset(2), _offset(2)]),
+    ]);
+    TimedBookingHorizon booking(int start, {String? zone}) =>
+        TimedBookingHorizon(
+          start: CivilDateTime(
+            date: CalendarDate(year: 2030, month: 1, day: 3),
+            hour: start,
+            minute: 0,
+          ),
+          zoneId: zone,
+          geometry: (endExclusive: null, duration: CalendarDuration(hours: 1)),
+        );
+    final fixed = {'early': booking(7), 'late': booking(8)};
+    final moving = {'moving': booking(9, zone: 'Test/Changed')};
+    Map<String, Object> compare(
+      Map<String, Map<String, BookingHorizon>> calendars,
+    ) => compareResourceBookingOverlaps(
+      currentBytes: old,
+      currentToolchain: _manifest(old),
+      candidateBytes: next,
+      candidateToolchain: _manifest(next, release: '2026f'),
+      calendars: calendars,
+    );
+    final union = compareCalendarBookingCoverage(
+      currentBytes: old,
+      currentToolchain: _manifest(old),
+      candidateBytes: next,
+      candidateToolchain: _manifest(next, release: '2026f'),
+      events: {...fixed, ...moving},
+    );
+    expect(union['outcome'], 'unchanged');
+
+    final result = compare({'fixed': fixed, 'moving': moving, 'empty': {}});
+    expect(result['outcome'], 'changed');
+    expect((result['currentSummary'] as Map)['pairs'], 1);
+    expect((result['candidateSummary'] as Map)['pairs'], 1);
+    expect(result['changedCalendars'], ['fixed', 'moving']);
+    expect(compare({'moving': moving, 'fixed': fixed, 'empty': {}}), result);
+    expect(
+      compare({
+        'same': {...fixed, ...moving},
+        'empty': {},
+      })['outcome'],
+      'unchanged',
+    );
+
+    final dense = compare({
+      'a': {for (var index = 0; index < 128; index++) 'a-$index': booking(8)},
+      'b': {for (var index = 0; index < 128; index++) 'b-$index': booking(8)},
+    });
+    expect(dense['outcome'], 'blocked');
+    expect(dense['reason'], 'overlapWorkLimit');
+  });
+
   test('reports booking overlaps introduced and removed by an artifact', () {
     final old = _artifact([
       _zone('Test/Changed', [_offset(1), _offset(1)]),

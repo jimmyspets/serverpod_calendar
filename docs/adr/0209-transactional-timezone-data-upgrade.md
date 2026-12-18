@@ -592,8 +592,11 @@ binds the decision to both report digests and an opaque host audit
 reference. The [booking activation preflight](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_booking_review_preflight_v1.sql)
 checks captured calendars and requires matching affirmative decisions and
 coordinated policy and grouping facts from the trusted owner for changed
-calendars. Host maintenance integration and the final activation call
-remain open.
+calendars. The maintainer approved the [shared resource review](../timezone-booking-group-review-proposal.md)
+in PR #379. The owner activation procedure rechecks the exact
+cross-calendar overlap proof, host membership and group decision, then
+accounts for all affected scopes. Host maintenance integration remains
+open.
 
 The [paired-artifact recurring membership comparison](../timezone-data.md)
 checks explicit original wall identities against one zoned rule and its

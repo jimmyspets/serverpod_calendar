@@ -69,6 +69,17 @@ BEGIN
         removed := removed + source_removed;
         remaining := page_size - removed;
     END IF;
+    IF to_regclass('public.serverpod_calendar_timezone_booking_group_review') IS NOT NULL THEN
+        WITH page AS (
+            SELECT grouping_digest FROM public.serverpod_calendar_timezone_booking_group_review
+            WHERE upgrade_id = requested_upgrade ORDER BY grouping_digest LIMIT remaining
+        )
+        DELETE FROM public.serverpod_calendar_timezone_booking_group_review AS row USING page
+        WHERE row.upgrade_id = requested_upgrade AND row.grouping_digest = page.grouping_digest;
+        GET DIAGNOSTICS source_removed = ROW_COUNT;
+        removed := removed + source_removed;
+        remaining := page_size - removed;
+    END IF;
     IF to_regclass('public.serverpod_calendar_timezone_booking_review') IS NOT NULL THEN
         WITH page AS (
             SELECT scope_id, calendar_id FROM public.serverpod_calendar_timezone_booking_review

@@ -41,7 +41,7 @@ BEGIN
         OR jsonb_typeof(candidate_build) IS DISTINCT FROM 'object' OR octet_length(candidate_build::text) > 1024
         OR ((old_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
         OR ((candidate_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
-        OR approval_inputs - ARRAY['booking', 'organizer', 'commands', 'dataFree', 'retries', 'acceptances', 'alarms'] <> '{}'::jsonb
+        OR approval_inputs - ARRAY['booking', 'bookingGroups', 'organizer', 'commands', 'dataFree', 'retries', 'acceptances', 'alarms'] <> '{}'::jsonb
     THEN
         RAISE EXCEPTION 'Invalid timezone activation inputs';
     END IF;
@@ -100,7 +100,8 @@ BEGIN
     SELECT * INTO STRICT booking FROM public.serverpod_calendar_preflight_timezone_booking_review(
         requested_upgrade, admitted_generation, expected_preparation_revision,
         current_release, current_digest, current_profile, candidate_release, candidate_digest, candidate_profile,
-        coalesce(approval_inputs->'booking', '{}'::jsonb)
+        coalesce(approval_inputs->'booking', '{}'::jsonb),
+        coalesce(approval_inputs->'bookingGroups', '{}'::jsonb)
     );
     SELECT * INTO STRICT baselines FROM public.serverpod_calendar_preflight_timezone_baseline_activation(
         requested_upgrade, admitted_generation, expected_preparation_revision,
