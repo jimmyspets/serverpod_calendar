@@ -51,3 +51,37 @@ Test two real hosts, a retained changed packet rejected by the candidate
 parser, authorized status and denied disclosure, a prompted explicit
 candidate publication, monotonic version floors, retries, stale source
 and authority, and history preservation through rollback.
+
+## Initial implementation
+
+The old-build `--organizer-historical-checkpoint` proof validates the
+retained invitation, then records its typed status and version floors.
+The owner activation input accepts the optional `historicalCheckpoint`
+report with a verified organizer withdrawal. Submit one such report
+per publication. Activation rechecks the exact packet and checkpoint
+capture and stores the proof in the same transaction as the terminal
+roster and activation receipt. The publication owns the proof's
+retention.
+
+On the candidate, ordinary status can use the proof only after its
+regular checkpoint reader refuses the packet and the stored proof
+matches the active artifact and every retained publication binding.
+The ordinary scope and operation-specific disclosure checks still
+apply. Ordinary Save and notify can replace a verified non-recurring
+REQUEST with an exact terminal roster after fresh source, roster and
+message authorization. This path advances SEQUENCE and DTSTAMP,
+preserves the original publication and attempts, and leaves historical
+recurring, cancellation and range compositions fenced. A replacement
+is an explicit new command with its own immutable retry receipt.
+
+The initial capture applies when organizer withdrawal closes the
+publication during activation. Publications that were already terminal
+before preparation still require a historical capture path.
+
+Run the scope-specific native rehearsal with
+`python tool/timezone_rehearsal_hosts.py --atomic --active-data --withdrawal --historical`.
+It verifies an authorized status read, refusal for another account,
+rejection of a stale event revision and a mismatched checkpoint proof,
+an explicit replacement, exact retry, and preservation of the original
+packet and the withdrawal through rollback. It uses synthetic transport
+and disposable PostgreSQL storage.

@@ -459,9 +459,46 @@ extension CalendarSchedulingOperations on CalendarService {
           reopen: false,
         );
       }
-      final previousCheckpoint = last == null
-          ? null
-          : _schedulingReadCheckpoint(last);
+      _SchedulingCheckpoint? previousCheckpoint;
+      Map<String, dynamic>? historical;
+      if (last != null) {
+        try {
+          previousCheckpoint = _schedulingReadCheckpoint(last);
+        } on CalendarException {
+          historical = await _historicalOrganizer(last, meeting!, e, tx);
+          if (historical == null ||
+              historical['replaceable'] != true ||
+              cancellation ||
+              addition != null ||
+              retry != null ||
+              _schedulingRecurring(e.data.content)) {
+            rethrow;
+          }
+          final roster = await CalendarSchedulingDeliveryRecord.db.find(
+            _session,
+            where: (row) => row.publicationId.equals(last.id!),
+            limit: 65,
+            transaction: tx,
+          );
+          if (roster.length != last.recipients.length ||
+              roster.length > 64 ||
+              roster.map((row) => row.recipientAddress).toSet().length !=
+                  roster.length ||
+              roster.any(
+                (row) =>
+                    row.scopeKey != c.scopeKey ||
+                    !last.recipients.contains(row.recipientAddress) ||
+                    row.terminalAt == null ||
+                    row.state == CalendarSchedulingDeliveryState.pending ||
+                    row.state == CalendarSchedulingDeliveryState.claimed ||
+                    row.leaseOwner != null ||
+                    row.leaseToken != null ||
+                    row.leaseUntil != null,
+              )) {
+            throw _failure(CalendarFailureCode.unavailable);
+          }
+        }
+      }
       final absorbingTiming =
           retry == null && previousCheckpoint?.kind == _occurrenceTimingKind;
       if (absorbingTiming &&
@@ -515,8 +552,8 @@ extension CalendarSchedulingOperations on CalendarService {
           (previousCheckpoint?.cancelled.isNotEmpty ?? false)) {
         throw _failure(CalendarFailureCode.dependencyConflict);
       }
-      if (last != null &&
-          _schedulingRecurring(previousCheckpoint!.outgoing.content) !=
+      if (previousCheckpoint != null &&
+          _schedulingRecurring(previousCheckpoint.outgoing.content) !=
               _schedulingRecurring(e.data.content)) {
         throw _failure(CalendarFailureCode.unavailable);
       }
@@ -570,6 +607,7 @@ extension CalendarSchedulingOperations on CalendarService {
           : content;
       final projection = _schedulingProjection(content, baseState);
       final unchanged =
+          historical == null &&
           addition == null &&
           last != null &&
           last.method == method &&
@@ -611,7 +649,7 @@ extension CalendarSchedulingOperations on CalendarService {
                           protocolState: baseState,
                           timingOverrides: e.data.timingOverrides,
                         ),
-                        previousCheckpoint,
+                        previousCheckpoint!,
                         options.maxPayloadBytes,
                       ),
                     ));
@@ -664,7 +702,9 @@ extension CalendarSchedulingOperations on CalendarService {
                       : publishedMaster?.sequence ?? -1) +
                   1,
             );
-      final nextSequence = addition == null
+      final nextSequence = historical != null
+          ? max(ordinarySequence, (historical['sequenceFloor'] as int) + 1)
+          : addition == null
           ? ordinarySequence
           : max(ordinarySequence, addition.sequence + 1);
       if (retry == null && !unchanged && nextSequence > eventMaxSequence) {
@@ -680,6 +720,13 @@ extension CalendarSchedulingOperations on CalendarService {
           in previousCheckpoint?.individuals ?? <_SchedulingCancellation>[]) {
         versionTime = latest(versionTime, row.version.stamp);
       }
+      if (historical != null) {
+        versionTime = latest(
+          versionTime,
+          DateTime.parse(historical['stampFloor'] as String)
+              .add(const Duration(seconds: 1)),
+        );
+      }
       final modifiedTime = latest(
         latest(versionTime, baseState.version.lastModified),
         previousPublished?.protocolState?.version.lastModified,
@@ -688,7 +735,8 @@ extension CalendarSchedulingOperations on CalendarService {
           retry != null ||
               unchanged ||
               masterUnchanged ||
-              !cancellation &&
+              historical == null &&
+                  !cancellation &&
                   !componentChanged &&
                   nextSequence == currentSequence
           ? e.data.protocolState!
@@ -945,6 +993,21 @@ extension CalendarSchedulingOperations on CalendarService {
         cancellation: cancellation,
         proposed: proposed,
       );
+      final historicalRequests = historical == null
+          ? const <CalendarAuthorizationRequest>[]
+          : _schedulingRequests(
+              e,
+              CalendarSchedulingIntent(
+                method: last!.method,
+                publicationKind: CalendarSchedulingPublicationKind.request,
+                organizerAddress: meeting!.organizerAddress,
+                recipients: last.recipients,
+                payload: last.payload,
+                publicationId: last.id,
+                generation: last.generation,
+              ),
+              write: false,
+            );
       final hostContext = CalendarSchedulingPolicyContext(
         scopeKey: c.scopeKey,
         actor: c,
@@ -965,6 +1028,14 @@ extension CalendarSchedulingOperations on CalendarService {
             : _schedulingReadCheckpoint(previousCheckpoint!.basisRecord!)
                   .outgoing,
       );
+      if (historicalRequests.isNotEmpty) {
+        await _schedulingAuthorize(
+          c,
+          historicalRequests,
+          tx,
+          CalendarAuthorizationPhase.preliminaryWrite,
+        );
+      }
       await _schedulingAuthorize(
         c,
         requests,
@@ -992,6 +1063,14 @@ extension CalendarSchedulingOperations on CalendarService {
         tx,
         CalendarAuthorizationPhase.finalWrite,
       );
+      if (historicalRequests.isNotEmpty) {
+        await _schedulingAuthorize(
+          c,
+          historicalRequests,
+          tx,
+          CalendarAuthorizationPhase.finalWrite,
+        );
+      }
       await _schedulingAuthorize(
         c,
         requests,
@@ -1188,16 +1267,54 @@ extension CalendarSchedulingOperations on CalendarService {
         throw _failure(CalendarFailureCode.unavailable);
       }
       await _verifyContext(c);
-      final checkpoint = p == null ? null : _schedulingReadCheckpoint(p);
-      if (checkpoint?.target != null) {
+      _SchedulingCheckpoint? checkpoint;
+      Map<String, dynamic>? historical;
+      if (p != null) {
+        try {
+          checkpoint = _schedulingReadCheckpoint(p);
+        } on CalendarException {
+          historical = await _historicalOrganizer(p, binding!, e, tx);
+          if (historical == null) rethrow;
+          if (deliveries.map((row) => row.recipientAddress).toSet().length !=
+                  deliveries.length ||
+              deliveries.any(
+                (row) =>
+                    row.scopeKey != c.scopeKey ||
+                    !p.recipients.contains(row.recipientAddress) ||
+                    row.terminalAt == null ||
+                    row.leaseOwner != null ||
+                    row.leaseToken != null ||
+                    row.leaseUntil != null,
+              )) {
+            throw _failure(CalendarFailureCode.unavailable);
+          }
+        }
+      }
+      final historicalTarget = historical?['target'];
+      final historicalRange = historical?['publishedRangeStart'];
+      final kind =
+          checkpoint?.kind ??
+          (historical == null
+              ? null
+              : CalendarSchedulingPublicationKind.fromJson(
+                  historical['kind'] as String,
+                ));
+      final target =
+          checkpoint?.target ??
+          (historicalTarget == null
+              ? null
+              : CalendarEventTiming.fromJson(
+                  historicalTarget as Map<String, dynamic>,
+                ));
+      if (target != null) {
         await _schedulingAuthorize(
           c,
           _schedulingRequests(
             e,
             CalendarSchedulingIntent(
               method: p!.method,
-              publicationKind: checkpoint!.kind,
-              originalStart: checkpoint.target,
+              publicationKind: kind,
+              originalStart: target,
               organizerAddress: binding!.organizerAddress,
               recipients: p.recipients,
               payload: p.payload,
@@ -1225,21 +1342,34 @@ extension CalendarSchedulingOperations on CalendarService {
         publicationId: p?.id,
         publishedAt: p?.createdAt,
         method: p?.method,
-        publicationKind: checkpoint?.kind,
-        originalStart: checkpoint?.target,
-        hasOccurrenceCancellations: checkpoint?.cancelled.isNotEmpty ?? false,
-        usesPublicationExclusions: checkpoint?.publicationExclusions != null,
-        hasPublishedRangeCancellation:
-            checkpoint?.rangeControl?.active ?? false,
-        publishedRangeStart: checkpoint?.rangeControl?.active == true
+        publicationKind: kind,
+        originalStart: target,
+        hasOccurrenceCancellations: historical == null
+            ? checkpoint?.cancelled.isNotEmpty ?? false
+            : historical['hasOccurrenceCancellations'] as bool,
+        usesPublicationExclusions: historical == null
+            ? checkpoint?.publicationExclusions != null
+            : historical['usesPublicationExclusions'] as bool,
+        hasPublishedRangeCancellation: historical == null
+            ? checkpoint?.rangeControl?.active ?? false
+            : historical['hasPublishedRangeCancellation'] as bool,
+        publishedRangeStart: historicalRange != null
+            ? CalendarEventTiming.fromJson(
+                historicalRange as Map<String, dynamic>,
+              )
+            : checkpoint?.rangeControl?.active == true
             ? checkpoint!.rangeControl!.anchor
             : null,
-        hasLocalChanges:
-            p == null ||
-            _schedulingCanonicalKey(
-                  _schedulingValue(() => _schedulingExpectedState(checkpoint!)),
-                ) !=
-                _schedulingCanonicalKey(e.snapshot),
+        hasLocalChanges: historical != null
+            ? _schedulingDigest(_schedulingCanonicalKey(e.snapshot)) !=
+                  historical['canonicalDigest']
+            : p == null ||
+                  _schedulingCanonicalKey(
+                        _schedulingValue(
+                          () => _schedulingExpectedState(checkpoint!),
+                        ),
+                      ) !=
+                      _schedulingCanonicalKey(e.snapshot),
         deliveries: [
           for (final d in deliveries)
             CalendarSchedulingDeliveryView(

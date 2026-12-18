@@ -26,6 +26,7 @@ import 'package:serverpod_calendar_server/src/alarm_values.dart'
 import 'package:serverpod_calendar_server/src/calendar_module.dart'
     show
         validateRetainedTaskAlarmOccurrences,
+        verifyHistoricalOrganizerCheckpoint,
         verifyRetainedOrganizerCheckpoint;
 // The offline command uses the same canonical DATE decoder as event storage.
 import 'package:serverpod_calendar_server/src/event_values.dart'
@@ -119,8 +120,12 @@ void main(List<String> args) {
   final fixedAlarm = args.firstOrNull == '--fixed-alarm';
   final candidateCheckpoint =
       args.firstOrNull == '--organizer-checkpoint-candidate';
+  final historicalCheckpoint =
+      args.firstOrNull == '--organizer-historical-checkpoint';
   final organizerCheckpoint =
-      args.firstOrNull == '--organizer-checkpoint' || candidateCheckpoint;
+      args.firstOrNull == '--organizer-checkpoint' ||
+      candidateCheckpoint ||
+      historicalCheckpoint;
   final organizerWire = args.firstOrNull == '--organizer-wire';
   final organizerRefreshWire = args.firstOrNull == '--organizer-refresh-wire';
   final freeBusySourceRefs = args.firstOrNull == '--freebusy-source-refs';
@@ -155,7 +160,7 @@ void main(List<String> args) {
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--resource-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--organizer-wire|--organizer-refresh-wire|--organizer-checkpoint|--organizer-checkpoint-candidate|--fixed-alarm|--relative-alarm|--relative-alarm-candidate|--alarm-plan|--alarm-plan-candidate|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--resource-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--organizer-wire|--organizer-refresh-wire|--organizer-checkpoint|--organizer-checkpoint-candidate|--organizer-historical-checkpoint|--fixed-alarm|--relative-alarm|--relative-alarm-candidate|--alarm-plan|--alarm-plan-candidate|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
@@ -200,7 +205,12 @@ void main(List<String> args) {
         : fixedAlarm
         ? _proveFixedAlarm(page, paths)
         : organizerCheckpoint
-        ? _proveOrganizerCheckpoint(page, paths, candidate: candidateCheckpoint)
+        ? _proveOrganizerCheckpoint(
+            page,
+            paths,
+            candidate: candidateCheckpoint,
+            historical: historicalCheckpoint,
+          )
         : organizerWire
         ? _proveOrganizerWire(page, paths)
         : organizerRefreshWire

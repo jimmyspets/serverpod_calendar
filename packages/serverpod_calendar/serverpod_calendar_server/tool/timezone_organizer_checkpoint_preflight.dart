@@ -4,6 +4,7 @@ Map<String, Object?> _proveOrganizerCheckpoint(
   Object? page,
   List<String> paths, {
   required bool candidate,
+  bool historical = false,
 }) {
   if (page is! Map ||
       page['checkpointInputJson'] is! String ||
@@ -88,6 +89,25 @@ Map<String, Object?> _proveOrganizerCheckpoint(
   };
   final CalendarSchedulingPublicationKind kind;
   try {
+    if (historical) {
+      if (candidate || input['purpose'] != 'invitation') {
+        throw const FormatException(
+          'Historical proof requires the original invitation artifact.',
+        );
+      }
+      final proof = verifyHistoricalOrganizerCheckpoint(
+        CalendarSchedulingPublicationRecord.fromJson(publication),
+        calendarId: UuidValue.fromString(input['calendarId'] as String),
+        eventId: UuidValue.fromString(input['eventId'] as String),
+        organizerAddress: input['organizerAddress'] as String,
+      );
+      return {
+        ...identity,
+        'outcome': 'historicalCheckpointValid',
+        'historical': proof,
+      };
+    }
+
     kind = verifyRetainedOrganizerCheckpoint(
       CalendarSchedulingPublicationRecord.fromJson(publication),
       purpose: CalendarSchedulingBindingPurpose.fromJson(
