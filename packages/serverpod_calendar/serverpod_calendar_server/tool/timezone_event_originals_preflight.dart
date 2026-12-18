@@ -4,6 +4,7 @@ Map<String, Object?> _proveOriginalsPage(
   Object? page,
   List<String> paths, {
   required bool tasks,
+  required bool spans,
 }) {
   final idKey = tasks ? 'taskId' : 'eventId';
   final revisionKey = tasks ? 'taskRevision' : 'eventRevision';
@@ -16,6 +17,7 @@ Map<String, Object?> _proveOriginalsPage(
   ];
   if (page is! Map ||
       !_isUuid(page['upgradeId']) ||
+      page['proofKind'] != (spans ? 'inheritedEventSpans' : null) ||
       (page[cursorKey] != null && !_isUuid(page[cursorKey])) ||
       !counters.every((key) => _validCounter(page[key]))) {
     throw const FormatException(
@@ -70,32 +72,41 @@ Map<String, Object?> _proveOriginalsPage(
     final (series, blocker) = tasks
         ? _decodeTaskOriginals(decoded)
         : _decodeEventOriginals(decoded);
-    final result = series == null
-        ? compareTimezoneArtifactFiles(paths)
-        : compareZonedRecurrenceMembershipFiles(
-            paths,
-            zoneId: series.zone,
-            start: series.start,
-            originals: series.originals,
-            rule: series.rule,
-            additions: series.additions,
-            exclusions: series.exclusions,
-          );
-    _requireRecurringArtifacts(page, result);
-    entries.add({
-      idKey: id,
-      revisionKey: item[revisionKey],
-      'inputDigest': item['inputDigest'],
-      'outcome': series == null ? 'blocked' : result['outcome'],
-      if (series == null)
-        'reason': blocker
-      else
-        'membership': {
-          'zone': result['zone'],
-          'current': result['current'],
-          'candidate': result['candidate'],
-        },
-    });
+    if (spans) {
+      entries.add({
+        idKey: id,
+        revisionKey: item[revisionKey],
+        'inputDigest': item['inputDigest'],
+        ..._proveStoredEventSpans(page, decoded, series, blocker, paths),
+      });
+    } else {
+      final result = series == null
+          ? compareTimezoneArtifactFiles(paths)
+          : compareZonedRecurrenceMembershipFiles(
+              paths,
+              zoneId: series.zone,
+              start: series.start,
+              originals: series.originals,
+              rule: series.rule,
+              additions: series.additions,
+              exclusions: series.exclusions,
+            );
+      _requireRecurringArtifacts(page, result);
+      entries.add({
+        idKey: id,
+        revisionKey: item[revisionKey],
+        'inputDigest': item['inputDigest'],
+        'outcome': series == null ? 'blocked' : result['outcome'],
+        if (series == null)
+          'reason': blocker
+        else
+          'membership': {
+            'zone': result['zone'],
+            'current': result['current'],
+            'candidate': result['candidate'],
+          },
+      });
+    }
   }
   return {
     for (final key in [
@@ -108,6 +119,7 @@ Map<String, Object?> _proveOriginalsPage(
       'nextAfter',
     ])
       key: page[key],
+    if (spans) 'proofKind': page['proofKind'],
     'entries': entries,
   };
 }
@@ -154,28 +166,8 @@ typedef _EventOriginalSeries = ({
         _zoneKey.firstMatch(zone)?.end != zone.length) {
       return invalid;
     }
-    CivilDateTime original(CalendarEventTiming timing) {
-      if (timing.kind != CalendarEventTimeKind.zoned ||
-          timing.zoneId != zone ||
-          timing.end != null ||
-          timing.duration != null) {
-        throw ArgumentError(
-          'Original identity requires the exact master profile.',
-        );
-      }
-      final value = timing.start;
-      return CivilDateTime(
-        date: CalendarDate(
-          year: value.year,
-          month: value.month,
-          day: value.day,
-        ),
-        hour: value.hour,
-        minute: value.minute,
-        second: value.second,
-        microsecond: value.microsecond,
-      );
-    }
+    CivilDateTime original(CalendarEventTiming timing) =>
+        _storedOriginal(timing, zone);
 
     CalendarEventTiming readTiming(Object? value) =>
         CalendarEventTiming.fromJson(value as Map<String, dynamic>);
@@ -268,4 +260,27 @@ typedef _EventOriginalSeries = ({
   } on TypeError {
     return invalid;
   }
+}
+
+CivilDateTime _storedOriginal(CalendarEventTiming timing, String zone) {
+  if (timing.kind != CalendarEventTimeKind.zoned ||
+      timing.zoneId != zone ||
+      timing.end != null ||
+      timing.duration != null) {
+    throw ArgumentError(
+      'Original identity requires the exact master profile.',
+    );
+  }
+  final value = timing.start;
+  return CivilDateTime(
+    date: CalendarDate(
+      year: value.year,
+      month: value.month,
+      day: value.day,
+    ),
+    hour: value.hour,
+    minute: value.minute,
+    second: value.second,
+    microsecond: value.microsecond,
+  );
 }

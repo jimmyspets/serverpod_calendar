@@ -5,7 +5,8 @@ CREATE FUNCTION public.serverpod_calendar_read_timezone_event_originals(
     requested_upgrade uuid,
     admitted_generation bigint,
     requested_scope bigint,
-    after_event uuid DEFAULT NULL
+    after_event uuid DEFAULT NULL,
+    include_geometry boolean DEFAULT false
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -25,6 +26,7 @@ DECLARE
     next_after uuid;
 BEGIN
     IF requested_upgrade IS NULL OR requested_scope IS NULL OR requested_scope <= 0
+        OR include_geometry IS NULL
     THEN
         RAISE EXCEPTION 'Invalid timezone recurring event proof page parameters';
     END IF;
@@ -130,6 +132,22 @@ BEGIN
             ),
             'originals', anchors
         );
+        IF include_geometry THEN
+            proof_input := proof_input || jsonb_build_object(
+                'masterTiming', content->'timing',
+                'singleTimingOriginals', (
+                    SELECT coalesce(jsonb_agg(item->'originalStart' ORDER BY position), '[]'::jsonb)
+                    FROM jsonb_array_elements(coalesce(overrides->'singles', '[]'::jsonb))
+                        WITH ORDINALITY AS singles(item, position)
+                    WHERE item->>'replacement' IS NOT NULL
+                ),
+                'futureTimingOriginals', (
+                    SELECT coalesce(jsonb_agg(item->'originalStart' ORDER BY position), '[]'::jsonb)
+                    FROM jsonb_array_elements(coalesce(overrides->'future', '[]'::jsonb))
+                        WITH ORDINALITY AS future(item, position)
+                )
+            );
+        END IF;
         IF octet_length(proof_input::text) > 98304 THEN
             RAISE EXCEPTION 'Timezone recurring event proof exceeds the bounded input size';
         END IF;
@@ -151,12 +169,13 @@ BEGIN
                                       'sha256', activation."candidateArtifactDigest"),
         'profile', activation."activeCalculationProfile",
         'items', items, 'afterEvent', after_event, 'nextAfter', next_after
-    );
+    ) || CASE WHEN include_geometry THEN jsonb_build_object('proofKind', 'inheritedEventSpans')
+        ELSE '{}'::jsonb END;
 END;
 $read$;
 
 REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_event_originals(
-    uuid, bigint, bigint, uuid
+    uuid, bigint, bigint, uuid, boolean
 ) FROM PUBLIC;
 
 COMMIT;

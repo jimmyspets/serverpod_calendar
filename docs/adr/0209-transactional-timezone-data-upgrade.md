@@ -304,8 +304,12 @@ The [offline recurring event span comparison](../timezone-data.md)
 projects selected zoned occurrences that inherit the master span. It
 preserves the elapsed length derived from an explicit end under each
 artifact, and applies nominal duration using each original wall time.
-Binding geometry to stored effective timing, including PERIOD and
-override spans, remains open.
+The recurring event reader can include geometry inputs bound to a separate
+digest. The offline command with `--event-spans` compares the inherited
+subset and lists originals requiring a PERIOD, single replacement, or
+future timing proof. It reports an overall blocker when any requested
+original needs that additional geometry. Recording the span result and
+resolving replacement geometry remain open.
 
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each
