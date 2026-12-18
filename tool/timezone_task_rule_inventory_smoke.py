@@ -891,6 +891,69 @@ def verify(database):
     changed_alarm = relative_alarm_proof(candidate_alarm_page, candidate=True)
     assert changed_alarm["outcome"] == "timingChanged" and changed_alarm["validatedArtifact"] == "candidate"
 
+    recurring_event = f'''
+        UPDATE public.serverpod_calendar_event_data
+        SET content = jsonb_set(content::jsonb, '{{recurrence}}',
+            '{{"rule":{{"frequency":"daily","count":2,"byDay":[],"byMonthDay":[],"byYearDay":[],"byWeekNo":[],"byMonth":[],"byHour":[],"byMinute":[],"bySetPosition":[]}},"inclusions":[],"exclusions":[]}}')::json
+        WHERE "eventId" = '50000000-0000-4000-8000-000000000001';
+        UPDATE public.serverpod_calendar_alarm_plan
+        SET "timingDigest" = '418cd65c7f001f16ea42b3ca5a3097d637064fefe6fa2acd7c18f7a3c190cbc2'
+        WHERE "alarmId" = '{alarm_id}';
+    '''
+
+    def recurring_occurrence(day):
+        return f'''
+            UPDATE public.serverpod_calendar_alarm_firing
+            SET "originalKey" = '["utc",null,2030,1,{day},9,0,0,0]',
+                "dueAt" = '2030-01-0{day} 08:50:00', "expiresAt" = '2030-01-0{day} 09:00:00'
+            WHERE id = '{alarm_firing}';
+        '''
+
+    recurring_setup = recurring_event + recurring_occurrence(5)
+    recurring_page = relative_alarm_capture(recurring_setup)
+    recurring_report = relative_alarm_proof(recurring_page)
+    assert recurring_report["outcome"] == "timingMatches", recurring_report
+    missing_original = relative_alarm_proof(relative_alarm_capture(recurring_event + recurring_occurrence(6)))
+    assert missing_original["reason"] == "retainedFiringNotProjected", missing_original
+
+    relative_alarm_recorder = "public.serverpod_calendar_record_timezone_relative_alarm"
+    relative_alarm_table = "public.serverpod_calendar_timezone_relative_alarm_evidence"
+
+    def record_relative_alarm(current, candidate):
+        return (
+            f"SELECT * FROM {relative_alarm_recorder}('{upgrade}', 1, 10, '{alarm_firing}', "
+            f"$current${json.dumps(current)}$current$, $candidate${json.dumps(candidate)}$candidate$);"
+        )
+
+    # The recorder fixture supplies a synthetic candidate result for the same capture.
+    candidate_match = {**recurring_report, "validatedArtifact": "candidate"}
+    recurring_stmt = record_relative_alarm(recurring_report, candidate_match)
+    recurring_transaction = f"{alarm_setup} {recurring_setup} {alarm_checkpoint}"
+    sql(database, f"BEGIN; {recurring_transaction} {record_relative_alarm(recurring_report, recurring_report)} ROLLBACK;",
+        expected_error="does not match the capture and artifact side")
+    sql(database, f'''
+        BEGIN; {recurring_transaction}
+        UPDATE public.serverpod_calendar_alarm_firing SET "originalKey" = 'different-original'
+        WHERE id = '{alarm_firing}';
+        {recurring_stmt} ROLLBACK;
+    ''', expected_error="does not match the capture and artifact side")
+    recorded_changed = record_relative_alarm(recurring_report, {**candidate_match, "outcome": "timingChanged"})
+    changed_save = sql(database, f'''
+        BEGIN; {recurring_transaction} {recorded_changed}
+        SELECT outcome FROM {relative_alarm_table};
+        ROLLBACK;
+    ''').splitlines()
+    assert changed_save[-3:-1] == ["1", "changed"]
+    saved_relative = sql(database, f'''
+        BEGIN; {recurring_transaction} {recurring_stmt} {recurring_stmt}
+        SELECT outcome FROM {relative_alarm_table};
+        SELECT * FROM {ABORT}('{upgrade}', 1, 1, 64);
+        SELECT count(*) FROM {relative_alarm_table};
+        ROLLBACK;
+    ''').splitlines()
+    assert saved_relative[-6:-3] == ["1", "0", "unchanged"]
+    assert saved_relative[-2] == "0"
+
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, f"SELECT classification FROM {delivery_work} ORDER BY delivery_id;") == (
@@ -1781,6 +1844,7 @@ def main():
                 "timezone_baseline_staging_v1.sql", "timezone_baseline_stage_status_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
                 "timezone_alarm_firing_evidence_v1.sql", "timezone_relative_alarm_inputs_v1.sql",
+                "timezone_relative_alarm_results_v1.sql",
                 "timezone_fixed_alarm_inputs_v1.sql", "timezone_fixed_alarm_results_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",

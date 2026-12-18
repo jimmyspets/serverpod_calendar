@@ -16,12 +16,17 @@ import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart'
         parseIcalendarSchedulingMessage;
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:serverpod_calendar_server/src/alarm_values.dart'
-    show alarmTiming, eventAlarmTimingDigest, taskAlarmTimingDigest;
+    show
+        alarmAnchorWindow,
+        alarmTiming,
+        eventAlarmTimingDigest,
+        taskAlarmTimingDigest;
 import 'package:serverpod_calendar_server/src/calendar_module.dart'
     show verifyRetainedOrganizerCheckpoint;
 // The offline command uses the same canonical DATE decoder as event storage.
 import 'package:serverpod_calendar_server/src/event_values.dart'
     show
+        eventAlarmCandidates,
         eventDateRule,
         eventTimedRule,
         validateEventTiming,

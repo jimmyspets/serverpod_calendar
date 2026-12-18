@@ -100,9 +100,7 @@ Map<String, Object?> _proveRelativeAlarm(
     );
     final timing = alarmTiming(definition);
     if (timing.offset == null) return blocked('invalidRelativeAlarm');
-    final String originalKey;
-    final String digest;
-    final List<DateTime> projected;
+    final DateTime? projectedDue;
     if (input['parentKind'] == 'event') {
       final content = validateEventContent(
         CalendarEventContent.fromJson(
@@ -117,20 +115,21 @@ Map<String, Object?> _proveRelativeAlarm(
                 parent['overrides'] as Map<String, dynamic>,
               ),
       );
-      if (content.recurrence != null ||
-          (content.periods?.isNotEmpty ?? false) ||
-          overrides != null) {
-        return blocked('unsupportedRelativeParent');
-      }
       if (content.status == CalendarEventStatus.cancelled) {
         return blocked('parentInactive');
       }
-      digest = eventAlarmTimingDigest(definition, content, overrides);
-      originalKey = encodeTaskOriginalKey(content.timing);
-      final (date, timed) = validateEventTiming(content.timing);
-      projected = date == null
-          ? timing.resolveTimedEvent(timed!)
-          : timing.resolveDateEvent(date);
+      final digest = eventAlarmTimingDigest(definition, content, overrides);
+      if (digest != input['planTimingDigest']) {
+        return blocked('planTimingChanged');
+      }
+      projectedDue = _relativeEventDue(
+        content,
+        overrides,
+        timing,
+        due,
+        input['originalKey'],
+        ordinal,
+      );
     } else if (input['parentKind'] == 'task') {
       final content = validateTaskContent(
         CalendarTaskContent.fromJson(parent['content'] as Map<String, dynamic>),
@@ -154,31 +153,32 @@ Map<String, Object?> _proveRelativeAlarm(
           progress.completedAt != null) {
         return blocked('parentInactive');
       }
-      digest = taskAlarmTimingDigest(
+      final digest = taskAlarmTimingDigest(
         definition,
         content,
         progress,
         null,
         const [],
       );
-      originalKey = 'item';
+      if (digest != input['planTimingDigest']) {
+        return blocked('planTimingChanged');
+      }
+      if (input['originalKey'] != 'item') {
+        return blocked('invalidFiringIdentity');
+      }
       // The non-recurring branch resolves its one anchor without scanning this window.
-      projected = taskAlarmCandidates(
+      final projected = taskAlarmCandidates(
         content,
         const [],
         timing,
         UtcWindow(start: DateTime.utc(1970), end: DateTime.utc(2100)),
       ).map((value) => value.dueAt).toList();
+      projectedDue = ordinal < projected.length ? projected[ordinal] : null;
     } else {
       return blocked('unsupportedRelativeParent');
     }
-    if (digest != input['planTimingDigest']) {
-      return blocked('planTimingChanged');
-    }
-    if (input['originalKey'] != originalKey || ordinal >= projected.length) {
-      return blocked('invalidFiringIdentity');
-    }
-    final matches = projected[ordinal] == due;
+    if (projectedDue == null) return blocked('retainedFiringNotProjected');
+    final matches = projectedDue == due;
     if (!matches && !candidate) return blocked('retainedDueMismatch');
     return {
       ...identity,
@@ -195,4 +195,51 @@ Map<String, Object?> _proveRelativeAlarm(
   } on RecurrenceLimitException {
     return blocked('relativeWorkLimit');
   }
+}
+
+DateTime? _relativeEventDue(
+  CalendarEventContent content,
+  CalendarEventTimingOverrides? overrides,
+  AlarmTiming timing,
+  DateTime retainedDue,
+  Object? originalKey,
+  int ordinal,
+) {
+  if (content.recurrence == null &&
+      (content.periods?.isEmpty ?? true) &&
+      overrides == null) {
+    if (originalKey != encodeTaskOriginalKey(content.timing)) return null;
+    final (date, timed) = validateEventTiming(content.timing);
+    final projected = date == null
+        ? timing.resolveTimedEvent(timed!)
+        : timing.resolveDateEvent(date);
+    return ordinal < projected.length ? projected[ordinal] : null;
+  }
+
+  // A bounded window around the saved due instant allows offset changes.
+  // Exhausting this window without the exact identity cannot prove equivalence.
+  final first = DateTime.utc(1970);
+  final last = DateTime.utc(2100);
+  final lower = retainedDue.subtract(const Duration(days: 2));
+  final upper = retainedDue.add(const Duration(days: 2, seconds: 1));
+  final anchors = alarmAnchorWindow(
+    timing,
+    UtcWindow(
+      start: lower.isBefore(first) ? first : lower,
+      end: upper.isAfter(last) ? last : upper,
+    ),
+  );
+  DateTime? projected;
+  for (final firing in eventAlarmCandidates(
+    content,
+    overrides,
+    timing,
+    anchors,
+  )) {
+    if (firing.originalKey == originalKey && firing.repeatOrdinal == ordinal) {
+      if (projected != null) return null;
+      projected = firing.dueAt;
+    }
+  }
+  return projected;
 }
