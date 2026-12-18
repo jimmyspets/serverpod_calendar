@@ -232,7 +232,7 @@ def verify(database):
         SELECT ('{delivery_prefix}' || n)::uuid, scope, 'Synthetic private owner',
             ('61000000-0000-4000-8000-00000000000' || command)::uuid,
             'hidden@example.invalid', 'Synthetic private route', 1, state, attempts, now(),
-            CASE WHEN n = 2 THEN now() - interval '1 minute' END, now(), now(),
+            CASE WHEN n = 2 THEN now() - interval '1 minute' END, now(), now() + interval '1 day',
             CASE WHEN n IN (3, 5) THEN now() END, CASE WHEN n = 3 THEN 'Synthetic receipt' END
         FROM (VALUES
             (1, 'synthetic-source-inventory', 1, 'queued', 0),
@@ -1602,6 +1602,93 @@ def verify(database):
     assert blocked_refs_save.splitlines()[-2] == "1"
     assert sql(database, f"SELECT count(*) FROM {refs_evidence_table};") == "0"
 
+
+    carry_forward = f"""
+        SELECT public.serverpod_calendar_read_timezone_freebusy_carry_forward(
+            '{upgrade}', 1, 10, '{delivery_prefix}1');
+    """
+    carry_delivery_id = delivery_prefix + "1"
+    carry_command_id = "61000000-0000-4000-8000-000000000001"
+    carry_source_id = "64000000-0000-4000-8000-000000000001"
+
+    def carry_setup(action):
+        method = "PUBLISH" if action == "publish" else "REPLY"
+        lines = [
+            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Synthetic//Snapshot//EN",
+            f"METHOD:{method}", "BEGIN:VFREEBUSY", "UID:hidden-synthetic-snapshot",
+            "DTSTAMP:20300103T000000Z", "DTSTART:20300103T000000Z", "DTEND:20300105T000000Z",
+            "ORGANIZER:mailto:synthetic-organizer@example.invalid",
+        ]
+        if action == "share":
+            lines.append("ATTENDEE:mailto:synthetic-attendee@example.invalid")
+        lines.extend(["FREEBUSY;FBTYPE=BUSY-TENTATIVE:20300104T090000Z/20300104T100000Z",
+                      "END:VFREEBUSY", "END:VCALENDAR", ""])
+        payload = "\r\n".join(lines).encode()
+        wire = b64encode(payload).decode()
+        source = ""
+        if action == "share":
+            source = f"""
+                INSERT INTO public.serverpod_calendar_fb_source
+                    (id, "scopeKey", "ownerKey", method, "payloadDigest", "byteCount",
+                    payload, "sourceStamp", "receivedAt", "expiresAt")
+                VALUES ('{carry_source_id}', 'synthetic-source-inventory', 'Synthetic private owner',
+                    'request', encode(sha256(convert_to('synthetic-retained-request', 'UTF8')), 'hex'), 26,
+                    'synthetic-retained-request', now(), now(), now() + interval '1 day');
+            """
+        source_id = "NULL" if action == "publish" else f"'{carry_source_id}'"
+        return f"""
+            {only_event} {source}
+            UPDATE public.{commands} SET action = '{action}', method = '{method.lower()}',
+                "calendarId" = '{calendar}', "sourceId" = {source_id}, "expiresAt" = now() + interval '1 day',
+                "timezoneIdentity" = repeat('a',64), "calculationProfile" = 1, arguments = '{{}}',
+                payload = convert_from(decode('{wire}', 'base64'), 'UTF8'),
+                "payloadDigest" = '{sha256(payload).hexdigest()}'
+            WHERE id = '{carry_command_id}';
+            UPDATE public.{deliveries} SET "authorityRef" = 'Synthetic private authority'
+            WHERE id = '{carry_delivery_id}';
+        """
+
+    for action in ["publish", "share"]:
+        setup = carry_setup(action)
+        snapshot_capture = json.loads(sql(database,
+            f"BEGIN; {setup} {snapshot_read} ROLLBACK;").splitlines()[-2])
+        source_capture = json.loads(sql(database,
+            f"BEGIN; {setup} {refs_read} ROLLBACK;").splitlines()[-2])
+        snapshot_check = proof_cli(snapshot_capture, mode="--freebusy-snapshot")
+        source_check = proof_cli(source_capture, mode="--freebusy-source-refs")
+        assert snapshot_check.returncode == source_check.returncode == 0, (snapshot_check.stderr, source_check.stderr)
+        snapshot_proof = json.loads(snapshot_check.stdout)
+        source_proof = json.loads(source_check.stdout)
+        assert snapshot_proof["outcome"] == "unchanged", snapshot_proof
+        assert source_proof["outcome"] == "matched", source_proof
+        proofs = record_snapshot(snapshot_proof) + record_refs(source_proof)
+        sql(database, f"BEGIN; {setup} {carry_forward} ROLLBACK;",
+            expected_error="requires equivalent snapshot and matched source proofs")
+        replay = sql(database, f"BEGIN; {setup} {proofs} {carry_forward} {carry_forward} ROLLBACK;").splitlines()
+        carry = json.loads(replay[-2])
+        assert carry == json.loads(replay[-3]) and carry["action"] == action
+        assert len(carry["carryForwardDigest"]) == 64 and "private" not in replay[-2].lower()
+        assert "example.invalid" not in replay[-2]
+        changed_route = f"""
+            UPDATE public.{deliveries} SET "routeRef" = 'changed-route' WHERE id = '{carry_delivery_id}';
+        """
+        changed = json.loads(sql(database,
+            f"BEGIN; {setup} {proofs} {changed_route} {carry_forward} ROLLBACK;").splitlines()[-2])
+        assert carry["routeBindingDigest"] != changed["routeBindingDigest"]
+        assert carry["carryForwardDigest"] != changed["carryForwardDigest"]
+        if action == "publish":
+            new_attempt = add_first.replace(delivery_prefix + "2", carry_delivery_id)
+            sql(database, f"BEGIN; {setup} {new_attempt} {carry_forward} ROLLBACK;",
+                expected_error="requires an unattempted delivery")
+            sql(database, f"""BEGIN; {setup}
+                UPDATE public.{commands} SET "expiresAt" = now() WHERE id = '{carry_command_id}';
+                {carry_forward} ROLLBACK;
+            """, expected_error="requires time remaining")
+            sql(database, f"""BEGIN; {setup} {proofs}
+                UPDATE public.serverpod_calendar_event SET revision = revision + 1 WHERE id = '{event_id}';
+                {carry_forward} ROLLBACK;
+            """, expected_error="requires complete current snapshot and source inputs")
+
     tampered_page = deepcopy(calendar_page)
     tampered_page["inputDigest"] = "0" * 64
     tampered_report = proof_cli(tampered_page, mode="--calendar-availability")
@@ -2233,6 +2320,7 @@ def main():
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
                 "timezone_organizer_wire_inputs_v1.sql", "timezone_organizer_wire_results_v1.sql",
+                "timezone_freebusy_carry_forward_inputs_v1.sql",
                 "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
                 "timezone_organizer_carry_forward_inputs_v1.sql",
                 "timezone_organizer_carry_forward_stage_v1.sql",

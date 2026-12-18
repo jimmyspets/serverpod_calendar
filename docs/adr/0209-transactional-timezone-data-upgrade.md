@@ -249,9 +249,17 @@ the command and calendar inputs and reports counts or a blocker. The
 [owner-only source recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_source_ref_results_v1.sql)
 recaptures the same inputs and validates the report before recording
 its outcome. It accepts exact retries and abort removes the evidence
-before deleting the delivery checkpoint. The [free/busy carry-forward proposal](../timezone-freebusy-delivery-carry-forward-proposal.md)
-describes the disposition for equivalent never-attempted publish and
-share deliveries. It is pending maintainer review.
+before deleting the delivery checkpoint. The maintainer approved the
+[free/busy carry-forward design](../timezone-freebusy-delivery-carry-forward-proposal.md)
+in PR #349. The [carry-forward evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_carry_forward_inputs_v1.sql)
+rechecks equivalent saved-window and matching source-reference proof
+bindings for queued, never-attempted publish and share deliveries. It
+binds the current command, route, expiration and retained source facts
+without exposing packet or route details. Trusted maintenance reuses
+the worker's complete source and route authorization in the same
+host-coordinated transaction. The current worker requires the saved
+command's timezone identity to match its compiled identity. Carry-forward
+across distinct artifacts requires an approved binding update.
 
 The [organizer delivery evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_delivery_evidence_v1.sql)
 rechecks captured organizer invitation and information deliveries
