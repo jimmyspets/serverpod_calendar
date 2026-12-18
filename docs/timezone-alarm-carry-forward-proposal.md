@@ -35,7 +35,8 @@ the two reviewed builds. The maintainer approved the design in PR #369.
 
 Changed or dirty plans, changed or expired firings, and any unresolved
 transport history block activation until a separate reviewed action is
-available.
+available. The [changed plan rebuild proposal](timezone-alarm-rebuild-proposal.md)
+covers one such action.
 
 ## Implementation
 
