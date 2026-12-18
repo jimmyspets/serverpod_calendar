@@ -8,6 +8,7 @@ extension _TimezoneOrganizerCarryForward on CalendarService {
     required UuidValue deliveryId,
     required String hostAuthorityDigest,
     String? reviewedDigest,
+    String? retryAuditDigest,
   }) async {
     final gate = _runtime.timezoneActivation;
     if (gate == null ||
@@ -23,15 +24,21 @@ extension _TimezoneOrganizerCarryForward on CalendarService {
       'WHERE id = 1 FOR UPDATE',
       transaction: tx,
     );
+    final retryArguments = retryAuditDigest == null
+        ? ''
+        : ', @retryLimit, @audit';
     final parameters = {
       'upgrade': upgradeId.toString(),
       'generation': gate.generation,
       'scope': scopeId,
       'delivery': deliveryId.toString(),
+      if (retryAuditDigest != null)
+        'retryLimit': _scheduling.options.maxAttempts,
+      'audit': ?retryAuditDigest,
     };
     final rows = await _session.db.unsafeQuery(
       'SELECT public.serverpod_calendar_read_timezone_organizer_carry_forward('
-      'CAST(@upgrade AS uuid), @generation, @scope, CAST(@delivery AS uuid))::text',
+      'CAST(@upgrade AS uuid), @generation, @scope, CAST(@delivery AS uuid)$retryArguments)::text',
       parameters: QueryParameters.named(parameters),
       transaction: tx,
     );
@@ -79,9 +86,9 @@ extension _TimezoneOrganizerCarryForward on CalendarService {
     await _session.db.unsafeQuery(
       reviewedDigest == null
           ? 'SELECT public.serverpod_calendar_check_timezone_organizer_carry_forward('
-                '$binding, @authority)'
+                '$binding, @authority$retryArguments)'
           : 'SELECT public.serverpod_calendar_stage_timezone_organizer_carry_forward('
-                '$binding, @reviewed, @authority)',
+                '$binding, @reviewed, @authority$retryArguments)',
       parameters: QueryParameters.named({
         ...parameters,
         'authority': hostAuthorityDigest,

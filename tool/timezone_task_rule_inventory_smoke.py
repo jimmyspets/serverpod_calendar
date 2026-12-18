@@ -3363,6 +3363,155 @@ def verify(database):
     assert organizer_final[-4:-2] == ["1", "1"]
     assert json.loads(organizer_final[-2]) == json.loads(before)
 
+    transport_reader = "public.serverpod_calendar_read_timezone_organizer_transport"
+    transport_stage = "public.serverpod_calendar_stage_timezone_organizer_transport"
+    organizer_writer = "public.serverpod_calendar_apply_timezone_organizer_plan"
+    transport_planner = "public.serverpod_calendar_plan_timezone_organizer_activation"
+    acceptance_audit = "public.serverpod_calendar_timezone_organizer_acceptance_audit"
+    retry_delivery = organizer_delivery
+    accepted_delivery = "65000000-0000-4000-8000-000000000075"
+    acceptance_attempt = "65000000-0000-4000-8000-000000000076"
+    retry_attempt = "65000000-0000-4000-8000-000000000077"
+    organizer_d = "public.serverpod_calendar_scheduling_delivery"
+    organizer_p = "public.serverpod_calendar_scheduling_publication"
+    organizer_a = "public.serverpod_calendar_scheduling_attempt"
+    interrupted_setup = f"""
+        DELETE FROM {organizer_evidence_table} WHERE upgrade_id = '{upgrade}';
+        DELETE FROM {delivery_work} WHERE upgrade_id = '{upgrade}' AND family = 'organizerScheduling';
+        DELETE FROM {checkpoint_table} WHERE upgrade_id = '{upgrade}' AND family = 'organizerScheduling';
+        UPDATE {organizer_p} SET recipients = '["synthetic-recipient@example.test","verified-recipient@example.test"]'
+        WHERE id = '{organizer_publication}';
+        INSERT INTO {organizer_d} (id, "scopeKey", "publicationId", "recipientAddress", "routeRef", "deliveryKey", "nextAttemptAt")
+        SELECT '{accepted_delivery}', "scopeKey", "publicationId", 'verified-recipient@example.test',
+            'synthetic-verified-route', '65000000-0000-4000-8000-000000000079', '2020-01-03'
+        FROM {organizer_d} WHERE id = '{retry_delivery}';
+        UPDATE {organizer_d} SET state = 'claimed', "attemptCount" = 1, "leaseFence" = 1,
+            "leaseOwner" = '65000000-0000-4000-8000-000000000070',
+            "leaseToken" = id, "leaseUntil" = '2020-01-03'
+        WHERE id IN ('{retry_delivery}', '{accepted_delivery}');
+        INSERT INTO {organizer_a} (id, "deliveryId", "attemptNumber", "leaseToken", "leaseFence", "startedAt", outcome)
+        SELECT item.attempt_id, item.delivery_id, 1, item.delivery_id, 1, '2020-01-02', 'started'
+        FROM (VALUES ('{retry_attempt}'::uuid, '{retry_delivery}'::uuid),
+                     ('{acceptance_attempt}'::uuid, '{accepted_delivery}'::uuid)) AS item(attempt_id, delivery_id);
+        {organizer_capture}
+        {complete_other_organizer_scope}
+    """
+
+    def transport_input(delivery_id):
+        return f"SELECT * FROM {transport_reader}('{upgrade}', 1, 10, '{delivery_id}');"
+
+    def stage_transport(delivery_id, report, audit, arguments):
+        return (f"SELECT * FROM {transport_stage}('{upgrade}', 1, 10, '{delivery_id}', "
+                f"$report${json.dumps(report)}$report$, repeat('{audit}', 64), {arguments});")
+
+    accepted_input = json.loads(sql(database,
+        f"BEGIN; {interrupted_setup} {transport_input(accepted_delivery)} ROLLBACK;").splitlines()[-2])
+    retry_input = json.loads(sql(database,
+        f"BEGIN; {interrupted_setup} {transport_input(retry_delivery)} ROLLBACK;").splitlines()[-2])
+    assert accepted_input["attemptId"] == acceptance_attempt and retry_input["attemptIds"] == [retry_attempt]
+    assert "private" not in json.dumps(accepted_input)
+    accept_report = {"disposition": "accepted", "inputDigest": accepted_input["inputDigest"], "attemptId": acceptance_attempt}
+    retry_report = {"disposition": "retry", "inputDigest": retry_input["inputDigest"],
+                    "outcomes": {retry_attempt: "notAccepted"}}
+    accept_stage = stage_transport(accepted_delivery, accept_report, "a", "'synthetic-verified-receipt'")
+    retry_stage = stage_transport(retry_delivery, retry_report, "b", "NULL, 8")
+    sql(database, f"BEGIN; {interrupted_setup} {stage_transport(retry_delivery, dict(retry_report, outcomes={}), 'b', 'NULL, 8')} ROLLBACK;",
+        expected_error="does not match the captured attempts")
+    sql(database, f"BEGIN; {interrupted_setup} {stage_transport(retry_delivery, retry_report, 'b', 'NULL, 1')} ROLLBACK;",
+        expected_error="requires remaining attempts and time")
+    conflicting = stage_transport(accepted_delivery, dict(accept_report, attemptId=retry_attempt), "a", "'synthetic-verified-receipt'")
+    sql(database, f"BEGIN; {interrupted_setup} {conflicting} ROLLBACK;",
+        expected_error="does not match the captured attempts")
+    sql(database, f"BEGIN; {interrupted_setup} {accept_stage} {accept_stage.replace('synthetic-verified-receipt', 'other-receipt')} ROLLBACK;",
+        expected_error="conflicts with the recorded disposition")
+
+    retry_wire = proof_cli(json.loads(sql(database,
+        f"BEGIN; {interrupted_setup} {organizer_wire_read} ROLLBACK;").splitlines()[-2]), mode="--organizer-wire")
+    assert retry_wire.returncode == 0, retry_wire.stderr
+    retry_wire_sql = record_organizer_wire(json.loads(retry_wire.stdout))
+    retry_checkpoint = proof_cli(json.loads(sql(database,
+        f"BEGIN; {interrupted_setup} {organizer_checkpoint_read} ROLLBACK;").splitlines()[-2]), mode="--organizer-checkpoint")
+    assert retry_checkpoint.returncode == 0, retry_checkpoint.stderr
+    retry_report_valid = {key: value for key, value in json.loads(retry_checkpoint.stdout).items() if key != "reason"}
+    retry_report_valid.update(outcome="checkpointValid", publicationKind="request")
+    retry_checkpoints = record_organizer_checkpoints(retry_report_valid, dict(retry_report_valid, validatedArtifact="candidate"))
+    retry_read = carry_forward.replace(f"'{retry_delivery}'", f"'{retry_delivery}', 8, repeat('b', 64)")
+    reviewed_retry = json.loads(sql(database, f"""
+        BEGIN; {interrupted_setup} {retry_stage} {retry_wire_sql} {retry_checkpoints} {retry_read} ROLLBACK;
+    """).splitlines()[-2])
+    stage_retry_source = stage_carry(reviewed=reviewed_retry["carryForwardDigest"], authority="c").replace(
+        "repeat('c', 64));", "repeat('c', 64), 8, repeat('b', 64));")
+    activation_input = {
+        accepted_delivery: {"auditDigest": "a" * 64},
+        retry_delivery: {"auditDigest": "b" * 64, "authorityDigest": "c" * 64, "retryLimit": 8},
+    }
+
+    def plan_transport(authority):
+        return organizer_activation(authority).replace(organizer_preflight, transport_planner).strip()
+
+    mixed_transport = interrupted_setup + accept_stage + retry_stage + retry_wire_sql + retry_checkpoints + stage_retry_source
+    planned = plan_transport(activation_input)
+    accounts = json.loads(sql(database, f"BEGIN; {mixed_transport} {planned} ROLLBACK;").splitlines()[-2])
+    assert accounts["writeRows"] == 3 and accounts["changedScopes"] == [10] and accounts["aggregates"] == []
+    sql(database, f"""
+        BEGIN; {mixed_transport}
+        UPDATE {organizer_d} SET "routeRef" = 'changed-route' WHERE id = '{accepted_delivery}';
+        {planned} ROLLBACK;
+    """, expected_error="requires an exact current audited disposition")
+    expression = planned.removeprefix("SELECT ").removesuffix(";")
+    observed_organizer = f"""
+        SELECT state, "attemptCount", "leaseFence", "leaseUntil" IS NULL FROM {organizer_d}
+        WHERE id IN ('{accepted_delivery}', '{retry_delivery}') ORDER BY state;
+        SELECT outcome, "completedAt" IS NULL FROM {organizer_p} WHERE id = '{organizer_publication}';
+        SELECT count(*) FROM {acceptance_audit} WHERE delivery_id = '{accepted_delivery}';
+        SELECT count(*) FROM {organizer_a} WHERE id IN ('{retry_attempt}', '{acceptance_attempt}') AND outcome = 'started';
+    """
+    applied = sql(database, f"""
+        BEGIN; {mixed_transport}
+        SELECT {organizer_writer}('{upgrade}', 1, {expression});
+        {observed_organizer}
+        ROLLBACK;
+    """).splitlines()
+    assert applied[-6:-1] == ["accepted|1|1|t", "pending|1|1|t", "pending|t", "1", "2"]
+
+    accepted_retry_report = {"disposition": "accepted", "inputDigest": retry_input["inputDigest"], "attemptId": retry_attempt}
+    both_setup = interrupted_setup + accept_stage + stage_transport(retry_delivery, accepted_retry_report, "b", "'second-receipt'")
+    both = plan_transport({accepted_delivery: {"auditDigest": "a" * 64}, retry_delivery: {"auditDigest": "b" * 64}})
+    both_expression = both.removeprefix("SELECT ").removesuffix(";")
+    fully_accepted = json.loads(sql(database, f"BEGIN; {both_setup} {both} ROLLBACK;").splitlines()[-2])
+    assert fully_accepted["writeRows"] == 5 and fully_accepted["aggregates"] == [
+        {"publicationId": organizer_publication, "outcome": "accepted"}]
+    assert sql(database, f"""
+        BEGIN; {both_setup}
+        SELECT {organizer_writer}('{upgrade}', 1, {both_expression});
+        SELECT outcome, "completedAt" IS NOT NULL FROM {organizer_p} WHERE id = '{organizer_publication}';
+        ROLLBACK;
+    """).splitlines()[-2] == "accepted|t"
+    failed_organizer = sql(database, f"""
+        BEGIN; {both_setup}
+        DO $rollback$
+        DECLARE plan jsonb := {both_expression};
+        BEGIN
+            BEGIN
+                PERFORM {organizer_writer}('{upgrade}', 1, jsonb_set(plan, '{{aggregates,0,outcome}}', '"partial"'));
+                RAISE EXCEPTION 'Fixture expected a later organizer write to fail';
+            EXCEPTION WHEN raise_exception THEN
+                IF SQLERRM <> 'Organizer aggregate write did not match its plan' THEN RAISE; END IF;
+            END;
+        END;
+        $rollback$;
+        {observed_organizer}
+        ROLLBACK;
+    """).splitlines()
+    assert failed_organizer[-6:-1] == ["claimed|1|1|f", "claimed|1|1|f", "pending|t", "0", "2"]
+    assert sql(database, f"""
+        BEGIN; {both_setup}
+        SELECT * FROM {ABORT}('{upgrade}', 1, 1, 64);
+        SELECT count(*) FROM public.serverpod_calendar_timezone_organizer_transport;
+        ROLLBACK;
+    """).splitlines()[-2] == "0"
+
+
     lose_session(database, valid_pair + stage_carry(), committed=False, function_name=stage_recorder)
     assert sql(database, f"SELECT count(*) FROM {stage_table};") == "0"
     cleaned = sql(database, f"""
@@ -3548,9 +3697,10 @@ def install_activation_sql(database, *, definition=None, include_baseline=True):
             "timezone_freebusy_command_activation_preflight_v1.sql",
             "timezone_freebusy_activation_write_v1.sql",
             "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
+            "timezone_organizer_transport_v1.sql",
             "timezone_organizer_carry_forward_inputs_v1.sql",
             "timezone_organizer_carry_forward_stage_v1.sql",
-            "timezone_organizer_activation_preflight_v1.sql",
+            "timezone_organizer_activation_preflight_v1.sql", "timezone_organizer_activation_write_v1.sql",
             "timezone_final_activation_v1.sql", "timezone_final_reopen_v1.sql",
             "timezone_committed_upgrade_identity_v1.sql", "timezone_final_activation_cleanup_v1.sql",
         )

@@ -2,8 +2,10 @@
 -- and timezone_organizer_checkpoint_results_v1.sql.
 BEGIN;
 
-CREATE FUNCTION public.serverpod_calendar_read_timezone_organizer_carry_forward(
-    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid
+DROP FUNCTION IF EXISTS public.serverpod_calendar_read_timezone_organizer_carry_forward(uuid, bigint, bigint, uuid);
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_organizer_carry_forward(
+    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid, retry_limit integer DEFAULT NULL, retry_audit text DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -21,12 +23,21 @@ DECLARE
     expected_wire_hash bytea;
     expected_checkpoint_hash bytea;
     binding jsonb;
+    transport jsonb;
 BEGIN
+    IF (retry_limit IS NULL) <> (retry_audit IS NULL) THEN
+        RAISE EXCEPTION 'Organizer carry-forward requires both retry audit and limit';
+    END IF;
+    IF retry_limit IS NOT NULL THEN
+        transport := public.serverpod_calendar_check_timezone_organizer_transport(
+            requested_upgrade, admitted_generation, requested_scope, requested_delivery, retry_audit, retry_limit
+        );
+    END IF;
     observed := public.serverpod_calendar_read_timezone_organizer_delivery_evidence(
         requested_upgrade, admitted_generation, requested_scope, requested_delivery
     );
-    IF observed->>'transportRequirement' IS DISTINCT FROM 'unattempted'
-        OR observed->'observedAttempts' IS DISTINCT FROM '0'::jsonb
+    IF transport IS NULL AND (observed->>'transportRequirement' IS DISTINCT FROM 'unattempted'
+        OR observed->'observedAttempts' IS DISTINCT FROM '0'::jsonb)
     THEN
         RAISE EXCEPTION 'Organizer carry-forward requires an unattempted delivery';
     END IF;
@@ -51,10 +62,12 @@ BEGIN
         ON event.id = meeting."eventId" AND event."calendarId" = meeting."calendarId"
     JOIN public.serverpod_calendar_identity AS calendar
         ON calendar.id = meeting."calendarId" AND calendar."scopeKey" = meeting."scopeKey"
-    WHERE delivery.id = requested_delivery AND delivery.state = 'pending'
-        AND delivery."attemptCount" = 0 AND delivery."leaseFence" = 0
-        AND delivery."leaseOwner" IS NULL AND delivery."leaseToken" IS NULL AND delivery."leaseUntil" IS NULL
-        AND delivery."terminalAt" IS NULL
+    WHERE delivery.id = requested_delivery AND (
+        transport IS NOT NULL OR (
+            delivery.state = 'pending' AND delivery."attemptCount" = 0 AND delivery."leaseFence" = 0
+            AND delivery."leaseOwner" IS NULL AND delivery."leaseToken" IS NULL AND delivery."leaseUntil" IS NULL
+        )
+    ) AND delivery."terminalAt" IS NULL
         AND event."deletedAt" IS NULL AND calendar."deletedAt" IS NULL;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Organizer carry-forward requires an unclaimed delivery and current source';
@@ -114,11 +127,14 @@ BEGIN
         'eventRevision', current_source.event_revision, 'calendarId', current_source.calendar_id,
         'calendarRevision', current_source.calendar_revision, 'nextAttemptAt', current_source.next_attempt
     );
+    IF transport IS NOT NULL THEN
+        binding := binding || jsonb_build_object('transport', transport, 'retryLimit', retry_limit);
+    END IF;
     RETURN binding || jsonb_build_object('carryForwardDigest', encode(sha256(convert_to(binding::text, 'UTF8')), 'hex'));
 END;
 $read$;
 
-REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_organizer_carry_forward(uuid, bigint, bigint, uuid)
+REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_organizer_carry_forward(uuid, bigint, bigint, uuid, integer, text)
 FROM PUBLIC;
 
 COMMIT;

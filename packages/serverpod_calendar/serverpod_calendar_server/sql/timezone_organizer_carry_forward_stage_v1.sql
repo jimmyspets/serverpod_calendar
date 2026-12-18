@@ -1,7 +1,7 @@
 -- Apply as schema owner after timezone_organizer_carry_forward_inputs_v1.sql.
 BEGIN;
 
-CREATE TABLE public.serverpod_calendar_timezone_organizer_carry_forward (
+CREATE TABLE IF NOT EXISTS public.serverpod_calendar_timezone_organizer_carry_forward (
     upgrade_id uuid NOT NULL,
     scope_id bigint NOT NULL,
     delivery_id uuid NOT NULL,
@@ -16,9 +16,13 @@ REVOKE ALL ON TABLE public.serverpod_calendar_timezone_organizer_carry_forward F
 
 -- Run only from the trusted owner transaction after the worker's read-only
 -- checks have authorized the exact captured source and route.
-CREATE FUNCTION public.serverpod_calendar_stage_timezone_organizer_carry_forward(
+DROP FUNCTION IF EXISTS public.serverpod_calendar_stage_timezone_organizer_carry_forward(uuid, bigint, bigint, uuid, text, text);
+DROP FUNCTION IF EXISTS public.serverpod_calendar_check_timezone_organizer_carry_forward(uuid, bigint, bigint, uuid, text);
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_stage_timezone_organizer_carry_forward(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
-    requested_delivery uuid, reviewed_digest text, host_authority_digest text
+    requested_delivery uuid, reviewed_digest text, host_authority_digest text,
+    retry_limit integer DEFAULT NULL, retry_audit text DEFAULT NULL
 ) RETURNS integer
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -32,7 +36,7 @@ BEGIN
     END IF;
     PERFORM id FROM public.serverpod_calendar_timezone_activation WHERE id = 1 FOR UPDATE;
     evidence := public.serverpod_calendar_read_timezone_organizer_carry_forward(
-        requested_upgrade, admitted_generation, requested_scope, requested_delivery
+        requested_upgrade, admitted_generation, requested_scope, requested_delivery, retry_limit, retry_audit
     );
     IF reviewed_digest IS DISTINCT FROM evidence->>'carryForwardDigest' THEN
         RAISE EXCEPTION 'Organizer carry-forward reviewed evidence changed';
@@ -58,9 +62,10 @@ $stage$;
 
 -- Recheck inside the final locked transaction after a fresh coordinated
 -- host authorization. Keeping an exact row has zero rewrite cost.
-CREATE FUNCTION public.serverpod_calendar_check_timezone_organizer_carry_forward(
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_check_timezone_organizer_carry_forward(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
-    requested_delivery uuid, host_authority_digest text
+    requested_delivery uuid, host_authority_digest text,
+    retry_limit integer DEFAULT NULL, retry_audit text DEFAULT NULL
 ) RETURNS void
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -73,7 +78,7 @@ BEGIN
     END IF;
     PERFORM id FROM public.serverpod_calendar_timezone_activation WHERE id = 1 FOR UPDATE;
     evidence := public.serverpod_calendar_read_timezone_organizer_carry_forward(
-        requested_upgrade, admitted_generation, requested_scope, requested_delivery
+        requested_upgrade, admitted_generation, requested_scope, requested_delivery, retry_limit, retry_audit
     );
     IF NOT EXISTS (
         SELECT FROM public.serverpod_calendar_timezone_organizer_carry_forward AS saved
@@ -88,10 +93,10 @@ END;
 $check$;
 
 REVOKE ALL ON FUNCTION public.serverpod_calendar_stage_timezone_organizer_carry_forward(
-    uuid, bigint, bigint, uuid, text, text
+    uuid, bigint, bigint, uuid, text, text, integer, text
 ) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.serverpod_calendar_check_timezone_organizer_carry_forward(
-    uuid, bigint, bigint, uuid, text
+    uuid, bigint, bigint, uuid, text, integer, text
 ) FROM PUBLIC;
 
 COMMIT;
