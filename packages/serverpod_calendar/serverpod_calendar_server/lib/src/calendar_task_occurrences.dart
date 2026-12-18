@@ -3,7 +3,12 @@ part of 'calendar_module.dart';
 CalendarTaskOccurrence _taskRecordValue(
   CalendarTaskOccurrenceRecord r, {
   required _Task task,
-}) => CalendarTaskOccurrence(
+}) => _taskOccurrenceValue(r, _taskRowProgress(task, r));
+
+CalendarTaskOccurrence _taskOccurrenceValue(
+  CalendarTaskOccurrenceRecord r,
+  CalendarTaskProgress effectiveProgress,
+) => CalendarTaskOccurrence(
   originalStart: r.originalStart,
   actualStart: r.replacementTiming != null
       ? taskAnchor(r.replacementTiming!)
@@ -14,8 +19,120 @@ CalendarTaskOccurrence _taskRecordValue(
   futureTiming: r.futureTiming,
   contentOverrides: r.contentOverrides,
   futureContentRules: r.futureContentRules,
-  progress: _taskRowProgress(task, r),
+  progress: effectiveProgress,
 );
+
+void _validateTaskOccurrenceRows(
+  CalendarTaskContent content,
+  CalendarTaskSourceState? sourceState,
+  CalendarEventTiming? cutoff,
+  List<CalendarTaskOccurrenceRecord> rows,
+) {
+  if (rows.length > (cutoff == null ? 1000 : 999)) {
+    throw _failure(CalendarFailureCode.limitExceeded);
+  }
+  for (final row in rows) {
+    try {
+      if (row.originalKey != taskOriginalKey(row.originalStart)) {
+        throw ArgumentError('Stored identity mismatch');
+      }
+      validateTaskProgress(row.progress);
+      if (row.futureContentRules case final rules?) {
+        final canonical = _taskFutureChanges(
+          null,
+          rules.changes,
+          nativeOnly: rules.nativeOnly,
+        );
+        if (canonical != rules ||
+            rules.nativeOnly &&
+                (row.contentOverrides != null ||
+                    row.protocolVersion != null ||
+                    row.replacementTiming != null ||
+                    row.futureTiming != null)) {
+          throw ArgumentError('Invalid native future content');
+        }
+        row.futureContentRules = canonical;
+      }
+      if (validateTaskOccurrenceContent(row.contentOverrides) !=
+          row.contentOverrides) {
+        throw ArgumentError('Noncanonical content overrides');
+      }
+      if (row.replacementTiming != null) {
+        validateTaskReplacement(content, row.replacementTiming!);
+      }
+      if (row.futureTiming != null) {
+        validateTaskReplacement(content, row.futureTiming!);
+      }
+      if (row.replacementTiming != null && row.futureTiming != null) {
+        throw ArgumentError('Ambiguous stored timing');
+      }
+      if (row.protocolVersion != null) {
+        validateTaskVersion(row.protocolVersion!);
+      }
+    } catch (_) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+  }
+  if (sourceState != null && sourceState.nativeMetadataOnly != true) {
+    final components = {
+      for (final o in sourceState.occurrences)
+        taskOriginalKey(o.originalStart!): o,
+    };
+    final componentRows = rows.where((r) => !_taskNativeContentOnly(r));
+    if (components.length != componentRows.length ||
+        componentRows.any(
+          (r) =>
+              components[r.originalKey]?.progress != r.progress ||
+              components[r.originalKey]?.version != r.protocolVersion ||
+              taskSourceReplacement(components[r.originalKey]!) !=
+                  r.replacementTiming ||
+              taskSourceFuture(components[r.originalKey]!) != r.futureTiming ||
+              taskSourceContentOverrides(components[r.originalKey]!) !=
+                  r.contentOverrides,
+        )) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+  }
+  try {
+    requireTaskOriginals(content, [
+      for (final r in rows) r.originalStart,
+      ?cutoff,
+    ]);
+  } on RecurrenceLimitException {
+    throw _failure(CalendarFailureCode.limitExceeded);
+  } catch (_) {
+    throw _failure(CalendarFailureCode.unavailable);
+  }
+}
+
+/// Validates captured occurrence rows for offline alarm timing.
+List<CalendarTaskOccurrence> validateRetainedTaskAlarmOccurrences({
+  required CalendarTaskContent content,
+  required CalendarTaskProgress progress,
+  required CalendarEventTiming? cutoff,
+  required List<CalendarTaskOccurrenceRecord> rows,
+  CalendarTaskSourceState? sourceState,
+  String? protocolUid,
+  CalendarTaskProtocolVersion? protocolVersion,
+}) {
+  if (sourceState != null) {
+    final checked = validateTaskSourceState(protocolUid!, sourceState);
+    if (checked.master.content != content ||
+        checked.master.progress != progress ||
+        checked.master.version != protocolVersion) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    sourceState = checked;
+  }
+  _validateTaskOccurrenceRows(content, sourceState, cutoff, rows);
+  return [
+    for (final row in rows)
+      _taskOccurrenceValue(
+        row,
+        _taskNativeContentOnly(row) ? progress : row.progress,
+      ),
+  ];
+}
 
 extension CalendarTaskOccurrenceOperations on CalendarService {
   Future<List<CalendarTaskOccurrenceRecord>> _taskRecords(
@@ -29,83 +146,12 @@ extension CalendarTaskOccurrenceOperations on CalendarService {
       limit: 1001,
       transaction: tx,
     );
-    if (rows.length > _taskOccurrenceCapacity(task)) {
-      throw _failure(CalendarFailureCode.limitExceeded);
-    }
-    for (final row in rows) {
-      try {
-        if (row.originalKey != taskOriginalKey(row.originalStart)) {
-          throw ArgumentError('Stored identity mismatch');
-        }
-        validateTaskProgress(row.progress);
-        if (row.futureContentRules case final rules?) {
-          final canonical = _taskFutureChanges(
-            null,
-            rules.changes,
-            nativeOnly: rules.nativeOnly,
-          );
-          if (canonical != rules ||
-              rules.nativeOnly &&
-                  (row.contentOverrides != null ||
-                      row.protocolVersion != null ||
-                      row.replacementTiming != null ||
-                      row.futureTiming != null)) {
-            throw ArgumentError('Invalid native future content');
-          }
-          row.futureContentRules = canonical;
-        }
-        if (validateTaskOccurrenceContent(row.contentOverrides) !=
-            row.contentOverrides) {
-          throw ArgumentError('Noncanonical content overrides');
-        }
-        if (row.replacementTiming != null) {
-          validateTaskReplacement(task.data.content, row.replacementTiming!);
-        }
-        if (row.futureTiming != null) {
-          validateTaskReplacement(task.data.content, row.futureTiming!);
-        }
-        if (row.replacementTiming != null && row.futureTiming != null) {
-          throw ArgumentError('Ambiguous stored timing');
-        }
-        if (row.protocolVersion != null) {
-          validateTaskVersion(row.protocolVersion!);
-        }
-      } catch (_) {
-        throw _failure(CalendarFailureCode.unavailable);
-      }
-    }
-    if (task.data.sourceState != null &&
-        task.data.sourceState!.nativeMetadataOnly != true) {
-      final components = {
-        for (final o in task.data.sourceState!.occurrences)
-          taskOriginalKey(o.originalStart!): o,
-      };
-      final componentRows = rows.where((r) => !_taskNativeContentOnly(r));
-      if (components.length != componentRows.length ||
-          componentRows.any(
-            (r) =>
-                components[r.originalKey]?.progress != r.progress ||
-                components[r.originalKey]?.version != r.protocolVersion ||
-                taskSourceReplacement(components[r.originalKey]!) !=
-                    r.replacementTiming ||
-                taskSourceFuture(components[r.originalKey]!) !=
-                    r.futureTiming ||
-                taskSourceContentOverrides(components[r.originalKey]!) !=
-                    r.contentOverrides,
-          )) {
-        throw _failure(CalendarFailureCode.unavailable);
-      }
-    }
-    try {
-      requireTaskOriginals(task.data.content, [
-        for (final r in rows) r.originalStart,
-        ?task.data.cancelledFrom,
-      ]);
-    } on RecurrenceLimitException {
-      throw _failure(CalendarFailureCode.limitExceeded);
-    } catch (_) {
-      throw _failure(CalendarFailureCode.unavailable);
-    }
+    _validateTaskOccurrenceRows(
+      task.data.content,
+      task.data.sourceState,
+      task.data.cancelledFrom,
+      rows,
+    );
     return rows;
   }
 
