@@ -1491,6 +1491,45 @@ def verify(database):
     """)
     assert cleaned.splitlines()[-2] == "0"
 
+
+    acceptance_preflight = "public.serverpod_calendar_preflight_timezone_freebusy_acceptance"
+
+    def acceptance_plan(audits):
+        return f"""
+            SELECT * FROM {acceptance_preflight}('{upgrade}', 1, 1, '{timezone["iana"]}',
+                '{timezone["tzfSha256"]}', {timezone["profile"]}, '2026f',
+                '{timezone["tzfSha256"]}', {timezone["profile"]}, $audit${json.dumps(audits)}$audit$);
+        """
+
+    checked_plan = acceptance_plan({acceptance_delivery: "a" * 64})
+    consistent_siblings = f"""
+        UPDATE public.{deliveries} SET state = 'accepted' WHERE id = '{delivery_prefix}5';
+    """
+    closes_command = f"""
+        UPDATE public.{deliveries} SET state = 'withdrawn', "terminalAt" = '2020-01-03',
+            "leaseOwner" = NULL, "leaseToken" = NULL, "leaseUntil" = NULL
+        WHERE "commandId" = '61000000-0000-4000-8000-000000000001' AND id <> '{acceptance_delivery}';
+    """
+    sql(database, f"BEGIN; {acceptance_setup} {stage} {checked_plan} ROLLBACK;",
+        expected_error="found inconsistent command siblings")
+    still_open = json.loads(sql(database,
+        f"BEGIN; {acceptance_setup} {stage} {consistent_siblings} {checked_plan} ROLLBACK;").splitlines()[-2])
+    assert still_open["writeRows"] == 1 and still_open["changedScopes"] == [10]
+    assert still_open["acceptedDeliveries"][0]["deliveryId"] == acceptance_delivery
+    assert still_open["terminalCommands"] == []
+    last = json.loads(sql(database,
+        f"BEGIN; {acceptance_setup} {stage} {closes_command} {checked_plan} ROLLBACK;").splitlines()[-2])
+    assert last["writeRows"] == 2 and last["rewriteBytes"] > still_open["rewriteBytes"]
+    assert last["terminalCommands"] == [{"scopeId": 10, "commandId": "61000000-0000-4000-8000-000000000001"}]
+    sql(database, f"""
+        BEGIN; {acceptance_setup} {stage} {consistent_siblings}
+        {acceptance_plan({})} ROLLBACK;
+    """, expected_error="Invalid free/busy transport audit digest")
+    sql(database, f"""
+        BEGIN; {acceptance_setup} {stage} {consistent_siblings}
+        {acceptance_plan({acceptance_delivery: "a" * 64, "extra": "b" * 64})} ROLLBACK;
+    """, expected_error="requires exact staged delivery coverage")
+
     snapshot_read = f'''
         SELECT public.serverpod_calendar_read_timezone_freebusy_snapshot_inputs(
             '{upgrade}', 1, 10, '{delivery_prefix}1'
@@ -2634,6 +2673,7 @@ def main():
                 "timezone_freebusy_carry_forward_inputs_v1.sql",
                 "timezone_freebusy_data_free_v1.sql",
                 "timezone_freebusy_acceptance_stage_v1.sql",
+                "timezone_freebusy_acceptance_preflight_v1.sql",
                 "timezone_freebusy_command_binding_stage_v1.sql",
                 "timezone_freebusy_command_activation_preflight_v1.sql",
                 "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
