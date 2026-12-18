@@ -507,9 +507,12 @@ The booking input also supports an offline `--calendar-booking-overlaps`
 comparison. It compares intersections between distinct events within
 one calendar and reports introduced, removed and reshaped overlaps even
 when aggregate coverage stays the same. Exhausting the overlap work or
-change budget blocks the report. The [booking review proposal](../timezone-booking-review-proposal.md)
-describes the host decision and evidence required for an affected
-calendar. It is pending maintainer review.
+change budget blocks the report. The
+[owner-only overlap recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_booking_overlap_evidence_v1.sql)
+rechecks the exact booking inputs and stores the result and report
+digest under the closed gate. The maintainer approved the
+[booking review design](../timezone-booking-review-proposal.md) in
+PR #343. Host decision recording and final review checks remain open.
 
 The [paired-artifact recurring membership comparison](../timezone-data.md)
 checks explicit original wall identities against one zoned rule and its

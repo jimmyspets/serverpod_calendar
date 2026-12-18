@@ -1,6 +1,6 @@
-# Timezone upgrade booking review proposal
+# Timezone upgrade booking review
 
-This proposal covers the booking and availability review required by
+The maintainer approved this design in PR #343. It covers the booking and availability review required by
 [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md). It uses the
 existing combined calendar coverage and same-calendar booking overlap
 proofs. The host continues to decide which calendars represent resources

@@ -262,6 +262,39 @@ def verify(database):
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["reason"] == "unavailableEvent"
 
+    overlap_recorder = "public.serverpod_calendar_record_timezone_booking_overlap"
+    overlap_table = "public.serverpod_calendar_timezone_booking_overlap"
+
+    def submit_overlap(value):
+        return f"""
+            SELECT * FROM {overlap_recorder}(
+                '{upgrade}', 1, 10, '{calendar}', $overlap${json.dumps(value)}$overlap$
+            );
+        """
+
+    unchanged_overlap = submit_overlap(overlaps)
+    receipt = sql(database, f"BEGIN; {clean_bookings} {unchanged_overlap} {unchanged_overlap} ROLLBACK;")
+    assert receipt.splitlines()[-3:-1] == ["1", "0"]
+    sql(database, unchanged_overlap, expected_error="does not match the current page")
+    eligible = sorted(row["eventId"] for row in booking_input["events"]
+                      if row["status"] in ["confirmed", "tentative"] and row["transparency"] == "opaque")
+    changed_overlap = dict(overlaps, outcome="changed", candidatePairs=4, changedPairs=[{
+        "events": eligible[:2], "outcome": "introduced",
+        "candidate": {"intervals": 1, "digest": "a" * 64},
+    }])
+    changed_stmt = submit_overlap(changed_overlap)
+    assert sql(database, f"BEGIN; {clean_bookings} {changed_stmt} ROLLBACK;").splitlines()[-2] == "1"
+    sql(database, f"BEGIN; {clean_bookings} {unchanged_overlap} {changed_stmt} ROLLBACK;",
+        expected_error="conflicts with recorded evidence")
+    invalid_overlap = dict(changed_overlap, candidatePairs=3)
+    sql(database, f"BEGIN; {clean_bookings} {submit_overlap(invalid_overlap)} ROLLBACK;",
+        expected_error="overlap counts")
+    blocker = submit_overlap(json.loads(result.stdout))
+    lose_session(database, blocker, committed=False, function_name=overlap_recorder)
+    assert sql(database, f"SELECT count(*) FROM {overlap_table};") == "0"
+    lose_session(database, blocker, committed=True, function_name=overlap_recorder)
+    assert sql(database, blocker) == "0"
+
     def submit_booking(value):
         return f'''
             SELECT * FROM {RECORD_BOOKINGS}(
@@ -518,7 +551,8 @@ def verify(database):
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "1|t|2"
+    assert sql(database, abort) == "2|t|2"
+    assert sql(database, f"SELECT count(*) FROM {overlap_table};") == "0"
     assert sql(database, f"SELECT count(*) FROM {BOOKING_COVERAGE};") == "0"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
@@ -539,7 +573,8 @@ def main():
                 "timezone_event_inventory_v1.sql",
                 "timezone_event_date_inputs_v1.sql",
                 "timezone_event_date_results_v1.sql",
-                "timezone_calendar_booking_inputs_v1.sql", "timezone_calendar_booking_results_v1.sql", "timezone_event_originals_v1.sql", "timezone_event_original_results_v1.sql",
+                "timezone_calendar_booking_inputs_v1.sql", "timezone_calendar_booking_results_v1.sql",
+                "timezone_booking_overlap_evidence_v1.sql", "timezone_event_originals_v1.sql", "timezone_event_original_results_v1.sql",
                 "timezone_recurring_event_spans_v1.sql", "timezone_recurring_event_horizon_v1.sql",
             )
         )):
