@@ -155,6 +155,10 @@ Run `python tool/timezone_rehearsal_hosts.py --atomic` to exercise the
 owner activation, cleanup and reopen procedures with the two live
 builds. This rehearsal creates and deletes synthetic calendars through
 the ordinary generated client to exercise captured scopes with no
-active calendar data. It switches forward and back through two
-different upgrade IDs and fences both previous admissions. Pending
-worker reconciliation still needs a nonempty two-host fixture.
+active calendar data. With `--active-data`, it additionally retains
+a generated-client calendar and UTC event, records their booking proofs
+from both exact artifacts, and verifies that the admitted host reads
+the same event identity, revision and timing after each reopen.
+Both variants switch forward and back through two different upgrade
+IDs and fence the previous admissions. Pending worker reconciliation
+still needs a two-host fixture with queued deliveries.
