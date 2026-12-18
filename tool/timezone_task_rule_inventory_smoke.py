@@ -672,6 +672,52 @@ def verify(database):
         f"BEGIN; {two_rules} {snapshot_setup('20300104T110000Z')} {blocker_statement} {blocker_statement} ROLLBACK;")
     assert blocked_save.splitlines()[-3:-1] == ["1", "0"]
 
+    refs_read = f'''
+        SELECT public.serverpod_calendar_read_timezone_freebusy_source_refs(
+            '{upgrade}', 1, 10, '{delivery_prefix}1'
+        );
+    '''
+
+    def capture_refs(setup):
+        return json.loads(sql(database,
+            f"BEGIN; {good_snapshot_setup} {setup} {refs_read} ROLLBACK;").splitlines()[-2])
+
+    missing_refs = proof_cli(capture_refs(two_rules), mode="--freebusy-source-refs")
+    assert missing_refs.returncode == 0, missing_refs.stderr
+    assert json.loads(missing_refs.stdout)["reason"] == "sourceSetChanged"
+
+    # The digest below comes from the native encoder for the fixture's UTC event.
+    event_digest = "972437d9851003f1fc0c993c44aa4c7d4a74933dfced41c4cff870fc300598e9"
+    event_id = "50000000-0000-4000-8000-000000000001"
+    only_event = f'''
+        UPDATE public.serverpod_calendar_availability SET "deletedAt" = now()
+        WHERE "calendarId" = '{calendar}';
+        INSERT INTO public.serverpod_calendar_fb_source_ref
+            ("scopeKey", "ownerKey", "commandId", "sourceKey", "eventId", revision, "contentDigest")
+        VALUES ('synthetic-source-inventory', 'Synthetic private owner',
+            '61000000-0000-4000-8000-000000000001', 'event:{event_id}', '{event_id}', 1, '{event_digest}');
+    '''
+    matched_page = capture_refs(only_event)
+    proved_refs = proof_cli(matched_page, mode="--freebusy-source-refs")
+    assert proved_refs.returncode == 0, proved_refs.stderr
+    matched_refs = json.loads(proved_refs.stdout)
+    assert matched_refs["outcome"] == "matched", matched_refs
+    assert matched_refs["verifiedSources"] == 1
+    assert matched_refs["sourceInputDigest"] == matched_page["sourceInputDigest"]
+    assert "private" not in proved_refs.stdout.lower() and event_digest not in proved_refs.stdout
+
+    changed_content = f'''
+        UPDATE public.serverpod_calendar_event_data
+        SET content = jsonb_set(content::jsonb, '{{summary}}', '"Edited synthetic text"'::jsonb)::json
+        WHERE "eventId" = '{event_id}';
+    '''
+    mismatched_refs = proof_cli(capture_refs(only_event + changed_content), mode="--freebusy-source-refs")
+    assert mismatched_refs.returncode == 0, mismatched_refs.stderr
+    changed_refs = json.loads(mismatched_refs.stdout)
+    assert changed_refs["reason"] == "sourceContentChanged", changed_refs
+    assert changed_refs["blockedSource"] == event_id and changed_refs["blockedFamily"] == "event"
+    assert changed_refs["bookingInputDigest"] == matched_refs["bookingInputDigest"]
+
     tampered_page = deepcopy(calendar_page)
     tampered_page["inputDigest"] = "0" * 64
     tampered_report = proof_cli(tampered_page, mode="--calendar-availability")
@@ -1131,7 +1177,7 @@ def main():
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
-                "timezone_freebusy_snapshot_results_v1.sql",
+                "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))

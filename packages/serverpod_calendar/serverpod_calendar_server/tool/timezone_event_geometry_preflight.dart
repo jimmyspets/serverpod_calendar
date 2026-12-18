@@ -13,7 +13,19 @@ import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart'
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 // The offline command uses the same canonical DATE decoder as event storage.
 import 'package:serverpod_calendar_server/src/event_values.dart'
-    show eventDateRule, eventTimedRule, validateEventTiming;
+    show
+        eventDateRule,
+        eventTimedRule,
+        validateEventTiming,
+        validateEventContent,
+        validateEventOverrides;
+import 'package:serverpod_calendar_server/src/availability_values.dart'
+    show validateAvailabilityContent, validateAvailabilityEdits;
+import 'package:serverpod_calendar_server/src/free_busy_exchange_values.dart'
+    show freeBusyEventSourceDigest, freeBusyAvailabilitySourceDigest;
+
+import 'timezone_retained_import_source_proof.dart'
+    show requireCompiledCurrentArtifact;
 
 import 'package:serverpod_calendar_server/src/task_recurrence_values.dart'
     show encodeTaskOriginalKey;
@@ -25,6 +37,7 @@ import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
         BookingHorizon,
         BookingHorizonStatus,
         CalendarFreeBusySnapshotGeometry,
+        RetainedSourceZoneProof,
         DateBookingHorizon,
         TimedBookingHorizon,
         compareCalendarBookingCoverageFiles,
@@ -49,6 +62,7 @@ part 'timezone_calendar_availability_preflight.dart';
 part 'timezone_calendar_booking_preflight.dart';
 part 'timezone_calendar_combined_preflight.dart';
 part 'timezone_freebusy_snapshot_preflight.dart';
+part 'timezone_freebusy_source_refs_preflight.dart';
 part 'timezone_date_event_horizon_preflight.dart';
 part 'timezone_date_task_horizon_preflight.dart';
 part 'timezone_event_originals_preflight.dart';
@@ -70,6 +84,7 @@ void main(List<String> args) {
       args.firstOrNull == '--calendar-bookings' || bookingOverlaps;
   final calendarCombined = args.firstOrNull == '--calendar-coverage';
   final freeBusySnapshot = args.firstOrNull == '--freebusy-snapshot';
+  final freeBusySourceRefs = args.firstOrNull == '--freebusy-source-refs';
   final tasks = args.firstOrNull == '--tasks';
   final availabilityHorizon = args.firstOrNull == '--availability-horizon';
   final availability =
@@ -79,7 +94,8 @@ void main(List<String> args) {
   final eventSpans = args.firstOrNull == '--event-spans' || horizon;
   final eventOriginals = args.firstOrNull == '--event-originals';
   final taskOriginals = args.firstOrNull == '--task-originals';
-  if (freeBusySnapshot ||
+  if (freeBusySourceRefs ||
+      freeBusySnapshot ||
       calendarCombined ||
       calendarAvailability ||
       calendarBooking ||
@@ -93,14 +109,16 @@ void main(List<String> args) {
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
     return;
   }
   try {
-    final pageLimit = freeBusySnapshot
+    final pageLimit = freeBusySourceRefs
+        ? 5 * 1024 * 1024
+        : freeBusySnapshot
         ? 2 * 1024 * 1024
         : calendarCombined
         ? 512 * 1024
@@ -123,7 +141,9 @@ void main(List<String> args) {
     }
     final page = jsonDecode(utf8.decode(encoded));
     final paths = args.take(4).toList();
-    final result = freeBusySnapshot
+    final result = freeBusySourceRefs
+        ? _proveFreeBusySourceRefs(page, paths)
+        : freeBusySnapshot
         ? _proveFreeBusySnapshot(page, paths)
         : calendarCombined
         ? _proveCombinedCalendarCoverage(page, paths)

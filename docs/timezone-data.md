@@ -226,6 +226,16 @@ input digests. Source and route authorization and delivery disposition
 still require their own decisions. Keep the private input out of logs
 and version control.
 
+For the same publish or share delivery, pass the private page from
+`serverpod_calendar_read_timezone_freebusy_source_refs` to
+`--freebusy-source-refs`. It checks the complete saved source set
+against the captured booking and availability inputs, then uses the
+exact old artifact compiled into the tool to validate source values
+and reproduce the worker's digests. The page can contain private
+event and availability content. The offline result reports digests,
+a count or a blocker. Recording this result and checking current
+source authorization are separate steps.
+
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
 It applies the runtime recurrence rule to each artifact with a shared
