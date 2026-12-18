@@ -16,6 +16,7 @@ SCAN = "public.serverpod_calendar_capture_timezone_sources"
 CALENDARS = "public.serverpod_calendar_scan_timezone_calendars"
 EVENTS = "public.serverpod_calendar_capture_timezone_events"
 READ = "public.serverpod_calendar_read_timezone_task_inputs"
+READ_RULE = "public.serverpod_calendar_read_timezone_availability_inputs"
 RECORD = "public.serverpod_calendar_record_timezone_task_results"
 TIMING = "public.serverpod_calendar_timezone_task_timing"
 ABORT = "public.serverpod_calendar_abort_timezone_preparation"
@@ -39,6 +40,10 @@ def verify(database):
 
     def task_inputs(kind, cursor="NULL"):
         return f"SELECT {READ}('{upgrade}', 1, 10, '{kind}', {cursor}, 1);"
+
+    def rule_inputs(cursor=None):
+        after = "NULL" if cursor is None else f"'{cursor}'"
+        return f"SELECT {READ_RULE}('{upgrade}', 1, 10, {after});"
 
     sql(database, f"""
         UPDATE {ACTIVATION} SET mode = 'maintenance';
@@ -75,12 +80,28 @@ def verify(database):
         INSERT INTO public.serverpod_calendar_availability (id, "calendarId", revision)
         SELECT ('30000000-0000-4000-8000-00000000000' || n)::uuid,
             CASE WHEN n = 3 THEN '{other}'::uuid ELSE '{calendar}'::uuid END,
-            n FROM generate_series(1,3) AS n;
+            n FROM generate_series(1,4) AS n;
         INSERT INTO public.serverpod_calendar_availability_data
             ("availabilityId", "calendarId", "protocolUid", "uidDigest", content,
              "timingOverrides", "importBaseline", "createdAt", "updatedAt")
         VALUES ('30000000-0000-4000-8000-000000000001', '{calendar}', 'synthetic-rule',
-            repeat('c', 64), '{{"openings":[{{}}]}}', '[{{}}]', '{{}}', now(), now());
+            repeat('c', 64), '{{"summary":"Private rule text","openings":[{{
+                "uid":"40000000-0000-4000-8000-000000000001",
+                "summary":"Private opening text",
+                "timing":{{"kind":"utc","start":{{"year":2030,"month":1,"day":3}},
+                    "duration":{{"hours":1}}}},
+                "recurrence":{{"rule":"Synthetic recurrence input"}}
+            }}]}}', '[{{}}]', '{{}}', now(), now());
+        INSERT INTO public.serverpod_calendar_availability_data
+            ("availabilityId", "calendarId", "protocolUid", "uidDigest", content,
+             "createdAt", "updatedAt")
+        SELECT '30000000-0000-4000-8000-000000000004', '{calendar}', 'synthetic-many-openings',
+            repeat('d', 64), jsonb_build_object('openings', jsonb_agg(jsonb_build_object(
+                'uid', '40000000-0000-4000-8000-' || lpad(n::text, 12, '0'),
+                'timing', '{{"kind":"utc","start":{{"year":2030,"month":1,"day":3}},
+                    "duration":{{"hours":1}}}}'::jsonb
+            ) ORDER BY n)), now(), now()
+        FROM generate_series(1,128) AS n;
         SELECT * FROM {CAPTURE}('{upgrade}', 1, '{timezone["iana"]}',
             '{timezone["tzfSha256"]}', {timezone["profile"]}, '2026f',
             '{timezone["tzfSha256"]}', 2);
@@ -90,6 +111,7 @@ def verify(database):
     assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10);") == "0|f"
     assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10);") == "0|t"
     sql(database, task_inputs("zoned"), expected_error="requires a completed task inventory")
+    sql(database, rule_inputs(), expected_error="requires a completed availability inventory")
     sql(database, page("worker"), expected_error="Invalid timezone source inventory parameters")
     sql(database, f"UPDATE {INVENTORY} SET source_scanned = 65535 WHERE scope_id = 20;")
     sql(database, page("task"), expected_error="exceeded the shared row limit")
@@ -99,23 +121,78 @@ def verify(database):
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     lose_session(database, page("task"), committed=True, function_name=SCAN)
     assert sql(database, f"SELECT scanned FROM {CURSORS} WHERE family = 'task';") == "1"
-    assert sql(database, page("availability", 3)) == "2|f"
+    assert sql(database, page("availability", 4)) == "3|f"
     assert sql(database, page("task", 5)) == "5|f"
     assert sql(database, page("task")) == "5|t"
-    assert sql(database, page("availability")) == "2|t"
-    assert sql(database, page("availability")) == "2|t"
-    assert sql(database, f"SELECT source_scanned FROM {INVENTORY} WHERE scope_id = 10;") == "7"
+    assert sql(database, page("availability")) == "3|t"
+    assert sql(database, page("availability")) == "3|t"
+    assert sql(database, f"SELECT source_scanned FROM {INVENTORY} WHERE scope_id = 10;") == "8"
     assert sql(database, f"""
         SELECT family, source_revision, array_to_string(required_proofs, ',')
         FROM {WORK} ORDER BY family, source_id;
     """) == (
         "availability|1|availabilityGeometry,openingOverrides,retainedSource\n"
         "availability|2|missingAvailabilityData\n"
+        "availability|4|availabilityGeometry\n"
         "task|1|dateTaskTiming,taskRecurrenceOrHistory\n"
         "task|2|zonedTaskTiming,retainedSource\n"
         "task|3|zonedTaskTiming\n"
         "task|7|dateTaskTiming"
     )
+    rules = json.loads(sql(database, rule_inputs()))
+    rule_id = "30000000-0000-4000-8000-000000000001"
+    assert rules["nextAfter"] == rule_id
+    assert rules["scopeRevision"] == 9
+    assert rules["candidate"]["iana"] == "2026f"
+    [rule] = rules["items"]
+    assert rule["ruleId"] == rule_id and rule["ruleRevision"] == 1
+    assert len(rule["inputDigest"]) == 64
+    geometry = json.loads(rule["geometryJson"])
+    assert geometry["hasOverrides"] is True
+    assert geometry["openings"] == [{
+        "uid": "40000000-0000-4000-8000-000000000001",
+        "timing": {"kind": "utc", "start": {"year": 2030, "month": 1, "day": 3},
+                   "duration": {"hours": 1}},
+        "hasRecurrence": True,
+    }]
+    assert "Private" not in rule["geometryJson"]
+    next_rules = json.loads(sql(database, rule_inputs(rule_id)))
+    assert next_rules["nextAfter"] is None
+    [many_rule] = next_rules["items"]
+    assert many_rule["ruleRevision"] == 4
+    many_openings = json.loads(many_rule["geometryJson"])["openings"]
+    assert len(many_openings) == 128 and all(not item["hasRecurrence"] for item in many_openings)
+    for input_page, expected in ((rules, "blocked"), (next_rules, "unchanged")):
+        result = proof_cli(input_page, mode="--availability")
+        if result.returncode:
+            raise RuntimeError(result.stderr)
+        [entry] = json.loads(result.stdout)["entries"]
+        assert entry["outcome"] == expected
+        if expected == "blocked":
+            assert entry["reason"] == "openingOverrides" and "openings" not in entry
+        else:
+            assert entry["ruleRevision"] == 4 and entry["inputDigest"] == many_rule["inputDigest"]
+            assert len(entry["openings"]) == 128
+            assert entry["openings"][-1] == {
+                "uid": "40000000-0000-4000-8000-000000000128",
+                "geometry": {
+                    "current": {"status": "projected", "start": "2030-01-03T00:00:00.000Z",
+                                "endExclusive": "2030-01-03T01:00:00.000Z"},
+                    "candidate": {"status": "projected", "start": "2030-01-03T00:00:00.000Z",
+                                  "endExclusive": "2030-01-03T01:00:00.000Z"},
+                    "outcome": "unchanged",
+                },
+            }
+    assert json.loads(sql(database, rule_inputs(many_rule["ruleId"])))["items"] == []
+    sql(database, rule_inputs("30000000-0000-4000-8000-000000000003"),
+        expected_error="cursor does not belong")
+    sql(database, f"""
+        BEGIN;
+        UPDATE public.serverpod_calendar_availability SET revision = 99
+        WHERE id = '{rule_id}';
+        {rule_inputs()}
+        ROLLBACK;
+    """, expected_error="rule or parent changed")
     assert sql(database, f"""
         SELECT EXISTS (
             SELECT FROM pg_proc AS routine CROSS JOIN LATERAL aclexplode(routine.proacl)
@@ -161,7 +238,7 @@ def verify(database):
 
     reports = []
     for input_page in (date, first, second):
-        result = proof_cli(input_page, tasks=True)
+        result = proof_cli(input_page, mode="--tasks")
         if result.returncode:
             raise RuntimeError(result.stderr)
         proved = json.loads(result.stdout)
@@ -175,11 +252,11 @@ def verify(database):
         "status": "projected", "due": "2030-01-03T08:00:00.000Z",
     }
     assert reports[2]["entries"][0]["reason"] == "invalidZonedTiming"
-    rejected = proof_cli(first, use_candidate=False, tasks=True)
+    rejected = proof_cli(first, use_candidate=False, mode="--tasks")
     assert rejected.returncode != 0 and not rejected.stdout
     assert "artifacts do not match the page" in rejected.stderr
     altered = {**first, "items": [{**first["items"][0], "timingJson": "{}"}]}
-    rejected = proof_cli(altered, tasks=True)
+    rejected = proof_cli(altered, mode="--tasks")
     assert rejected.returncode != 0 and not rejected.stdout
     assert "digest does not match" in rejected.stderr
     stale = {**reports[1], "entries": [{**reports[1]["entries"][0], "inputDigest": "0" * 64}]}
@@ -188,18 +265,19 @@ def verify(database):
     sql(database, f"UPDATE {SCOPES} SET revision = 10 WHERE id = 10;")
     sql(database, page("task"), expected_error="scope revision changed")
     sql(database, task_inputs("zoned"), expected_error="scope revision changed")
+    sql(database, rule_inputs(), expected_error="scope revision changed")
     abort = f"SELECT * FROM {ABORT}('{upgrade}', 1, 1, 2);"
     assert sql(database, abort) == "2|f|1"
     sql(database, page("availability"), expected_error="matching closed activation gate")
     sql(database, task_inputs("zoned"), expected_error="matching closed activation gate")
     for _ in range(5):
         assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "1|t|2"
+    assert sql(database, abort) == "2|t|2"
     assert sql(database, f"SELECT count(*) FROM {TIMING};") == "0"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {CURSORS};") == "0"
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_task;") == "7"
-    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_availability;") == "3"
+    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_availability;") == "4"
 
 
 def main():
@@ -212,13 +290,14 @@ def main():
                 "timezone_calendar_zone_scan_v1.sql", "timezone_preparation_abort_v1.sql",
                 "timezone_event_inventory_v1.sql", "timezone_task_rule_inventory_v1.sql",
                 "timezone_task_inputs_v1.sql", "timezone_task_results_v1.sql",
+                "timezone_availability_inputs_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
         verify(database)
     finally:
         sql("postgres", f'DROP DATABASE "{database}";')
-    print("PASS: task and availability inventory, stored task timing pages, shared budget and abort cleanup.")
+    print("PASS: task and availability inventory, stored task and availability proof pages, shared budget and abort cleanup.")
 
 
 if __name__ == "__main__":

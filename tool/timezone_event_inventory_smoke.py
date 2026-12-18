@@ -24,7 +24,7 @@ READ_GEOMETRY = "public.serverpod_calendar_read_timezone_geometry_inputs"
 RECORD_GEOMETRY = "public.serverpod_calendar_record_timezone_geometry_results"
 
 
-def proof_cli(page, *, use_candidate=True, tasks=False):
+def proof_cli(page, *, use_candidate=True, mode=None):
     launcher = shutil.which("dart")
     if launcher is None:
         raise RuntimeError("The pinned Dart SDK is not on PATH.")
@@ -53,7 +53,7 @@ def proof_cli(page, *, use_candidate=True, tasks=False):
         inputs.write_text(json.dumps(page), encoding="utf-8")
 
         return subprocess.run(
-            [str(dart), "run", str(command), *(["--tasks"] if tasks else []),
+            [str(dart), "run", str(command), *([mode] if mode else []),
              str(artifact), str(old), str(artifact),
              str(new if use_candidate else old), str(inputs)],
             text=True, capture_output=True, encoding="utf-8", cwd=ROOT, timeout=120,
