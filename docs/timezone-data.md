@@ -297,7 +297,7 @@ Submit the result to `serverpod_calendar_record_timezone_fixed_alarm`.
 It rechecks the captured inputs under the gate and records the result.
 Parent and recipient authority still require review.
 
-For a relative firing against an event or non-recurring task, pass the
+For a relative firing against an event or a task without stored occurrence edits, pass the
 private page from `serverpod_calendar_read_timezone_relative_alarm_inputs`
 to `--relative-alarm` on the old build and
 `--relative-alarm-candidate` on the candidate build. The old result
@@ -306,8 +306,8 @@ candidate compares its computed due time against the same saved firing.
 Submit both results to
 `serverpod_calendar_record_timezone_relative_alarm`. The recorder
 checks the matching capture and artifact sides before recording the
-pair. A recurring event requires an exact original and repeat ordinal
-within the worker's bounded projection.
+pair. Recurring originals require an exact match within the worker's
+bounded projection. A task cutoff excludes masked originals.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
