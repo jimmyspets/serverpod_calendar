@@ -31,7 +31,10 @@ final class _TimezoneActivationGate {
     );
   }
 
-  Future<void> check(Session session, Transaction transaction) async {
+  Future<CalendarTimezoneActivationRecord> _readLocked(
+    Session session,
+    Transaction transaction,
+  ) async {
     final List<CalendarTimezoneActivationRecord> rows;
     try {
       rows = await CalendarTimezoneActivationRecord.db.find(
@@ -45,18 +48,60 @@ final class _TimezoneActivationGate {
       throw _failure(CalendarFailureCode.unavailable);
     }
     if (rows.length != 1) throw _failure(CalendarFailureCode.unavailable);
-    final active = rows.single;
-    if (active.id != 1 ||
-        active.mode != 'active' ||
-        active.generation != generation ||
-        active.activeIanaRelease != identity.iana ||
-        active.activeArtifactDigest != identity.digest ||
-        active.activeCalculationProfile != identity.profile ||
-        active.pendingUpgradeId != null ||
-        active.candidateIanaRelease != null ||
-        active.candidateArtifactDigest != null ||
-        active.candidateCalculationProfile != null) {
+    return rows.single;
+  }
+
+  bool _matches(CalendarTimezoneActivationRecord active, String mode) =>
+      active.id == 1 &&
+      active.mode == mode &&
+      active.generation == generation &&
+      active.activeIanaRelease == identity.iana &&
+      active.activeArtifactDigest == identity.digest &&
+      active.activeCalculationProfile == identity.profile &&
+      active.pendingUpgradeId == null &&
+      active.candidateIanaRelease == null &&
+      active.candidateArtifactDigest == null &&
+      active.candidateCalculationProfile == null;
+
+  Future<void> check(Session session, Transaction transaction) async {
+    if (!_matches(await _readLocked(session, transaction), 'active')) {
       throw _failure(CalendarFailureCode.unavailable);
     }
   }
+
+  Future<Map<String, Object?>> probeReopen(
+    Session session, {
+    required UuidValue upgradeId,
+    required int preparationRevision,
+    required String oldRelease,
+    required String oldDigest,
+  }) => session.db.transaction((tx) async {
+    // The same admission row and predicate used by normal calendar access
+    // must describe the compiled candidate with a closed maintenance gate.
+    if (generation <= 1 ||
+        !_matches(await _readLocked(session, tx), 'maintenance')) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    try {
+      final rows = await session.db.unsafeQuery(
+        'SELECT public.serverpod_calendar_read_timezone_activation_receipt('
+        'CAST(@upgrade AS uuid), @oldGeneration, @revision, @oldRelease, '
+        '@oldDigest, @profile, @release, @digest, @profile)::text',
+        transaction: tx,
+        parameters: QueryParameters.named({
+          'upgrade': upgradeId.toString(),
+          'oldGeneration': generation - 1,
+          'revision': preparationRevision,
+          'oldRelease': oldRelease,
+          'oldDigest': oldDigest,
+          'profile': identity.profile,
+          'release': identity.iana,
+          'digest': identity.digest,
+        }),
+      );
+      return jsonDecode(rows.single.single as String) as Map<String, Object?>;
+    } on DatabaseException {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+  });
 }

@@ -128,6 +128,71 @@ void main() {
       );
     });
 
+    test('candidate reopen probe requires an exact committed closed gate', () async {
+      await installBaseline();
+      await session.db.unsafeExecute(
+        'ALTER TABLE $_table ADD COLUMN preparation_revision bigint DEFAULT 2, '
+        'ADD COLUMN preparation_aborting boolean DEFAULT false',
+      );
+      final sql = await File(
+        '../../../packages/serverpod_calendar/serverpod_calendar_server/'
+        'sql/timezone_final_activation_receipt_v1.sql',
+      ).readAsString();
+      final table = RegExp(r'CREATE TABLE [\s\S]*?;')
+          .firstMatch(sql)!
+          .group(0)!;
+      final reader = RegExp(r'CREATE FUNCTION [\s\S]*?\$receipt\$;')
+          .firstMatch(sql)!
+          .group(0)!;
+      await session.db.unsafeExecute(table);
+      await session.db.unsafeExecute(reader);
+      final upgrade = Uuid().v4obj();
+      final oldDigest = List.filled(64, 'b').join();
+      Future<Map<String, Object?>> probe({int revision = 1}) =>
+          CalendarModule.probeTimezoneReopen(
+            session,
+            upgradeId: upgrade,
+            preparationRevision: revision,
+            oldRelease: '2026d',
+            oldDigest: oldDigest,
+          );
+
+      await session.db.unsafeExecute(
+        "UPDATE $_table SET mode = 'maintenance', generation = 2",
+      );
+      admit(2);
+      await expectLater(probe(), failure(CalendarFailureCode.unavailable));
+      await session.db.unsafeExecute(
+        'INSERT INTO public.serverpod_calendar_timezone_activation_receipt '
+        '(id, upgrade_id, preparation_revision, old_generation, new_generation, '
+        'old_release, old_digest, candidate_release, candidate_digest, '
+        'calculation_profile, scope_count, scope_input_digest, write_rows, rewrite_bytes) '
+        "SELECT 1, CAST(@upgrade AS uuid), 1, 1, 2, '2026d', @oldDigest, "
+        '"activeIanaRelease", "activeArtifactDigest", "activeCalculationProfile", '
+        "0, repeat('a',64), 2, 0 FROM $_table",
+        parameters: QueryParameters.named({
+          'upgrade': upgrade.toString(),
+          'oldDigest': oldDigest,
+        }),
+      );
+      final receipt = await probe();
+      expect(receipt['upgradeId'], upgrade.toString());
+      expect(receipt['newGeneration'], 2);
+      expect(await probe(), receipt);
+      await expectClosed();
+      await expectLater(
+        probe(revision: 2),
+        failure(CalendarFailureCode.unavailable),
+      );
+      admit(1);
+      await expectLater(probe(), failure(CalendarFailureCode.unavailable));
+      await expectClosed();
+      admit(2);
+      await session.db.unsafeExecute("UPDATE $_table SET mode = 'active'");
+      await expectLater(probe(), failure(CalendarFailureCode.unavailable));
+      expect(await service.create(createInput()), isNotNull);
+    });
+
     test('direct alarm maintenance rejects a closed gate', () async {
       await installBaseline();
       await CalendarModule.runAlarmMaintenance(session);
