@@ -219,6 +219,18 @@ BEGIN
         removed := removed + source_removed;
         remaining := page_size - removed;
     END IF;
+    IF to_regclass('public.serverpod_calendar_timezone_freebusy_command_binding') IS NOT NULL THEN
+        WITH page AS (
+            SELECT scope_id, command_id FROM public.serverpod_calendar_timezone_freebusy_command_binding
+            WHERE upgrade_id = requested_upgrade ORDER BY scope_id, command_id LIMIT remaining
+        )
+        DELETE FROM public.serverpod_calendar_timezone_freebusy_command_binding AS row
+        USING page
+        WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id AND row.command_id = page.command_id;
+        GET DIAGNOSTICS source_removed = ROW_COUNT;
+        removed := removed + source_removed;
+        remaining := page_size - removed;
+    END IF;
     IF to_regclass('public.serverpod_calendar_timezone_freebusy_source_ref_evidence') IS NOT NULL THEN
         WITH page AS (
             SELECT scope_id, delivery_id FROM public.serverpod_calendar_timezone_freebusy_source_ref_evidence

@@ -28,10 +28,10 @@ same authorized snapshot for its saved window.
 
 ## Staging and activation
 
-The evidence reader is available under the closed gate. The worker's
-saved timezone binding requires the [proposed command binding amendment](timezone-freebusy-command-binding-proposal.md)
-to the zero-write activation assumption before the disposition can run
-across distinct artifacts.
+The evidence reader is available under the closed gate. The approved
+[command binding amendment](timezone-freebusy-command-binding-proposal.md)
+accounts for changing the saved command's timezone validation identity.
+The delivery row and packet carry forward unchanged.
 
 The owner stages one disposition per eligible delivery and binds it
 to the exact upgrade, scope, command, saved source and projection
@@ -44,7 +44,8 @@ delivery work during abort or post-commit cleanup.
 The final locked activation transaction rechecks the full binding and
 the host's current authority, using database time for expiration. It
 keeps the existing packet, delivery key, generation, and retry state.
-An exact retained delivery spends zero live rewrite rows and bytes.
+The command binding amendment counts the associated validation identity
+rewrite once per command.
 The candidate worker performs its ordinary authorization and fenced
 claim only after the separate reopen. Changed deliveries and unresolved
 transport attempts remain blocked pending approved dispositions.
