@@ -645,6 +645,42 @@ def verify(database):
     sql(database, f"BEGIN; {clean_setup} {good_retained} {stage_stmt} {stale_row} {stage_status} ROLLBACK;",
         expected_error="revision changed or could not be read")
 
+    baseline_preflight = f"""
+        SELECT * FROM public.serverpod_calendar_preflight_timezone_baseline_activation(
+            '{upgrade}', 1, 1, '{timezone["iana"]}', '{timezone["tzfSha256"]}', {timezone["profile"]},
+            '2026f', '{timezone["tzfSha256"]}', {timezone["profile"]}
+        );
+    """
+    sql(database, baseline_preflight, expected_error="requires complete staging for every scope")
+    sql(database, f"BEGIN; {clean_setup} {good_retained} {stage_stmt} {only_one_required} {baseline_preflight} ROLLBACK;",
+        expected_error="requires completed source inventories")
+    scan_empty_scope = f"""
+        SELECT * FROM {CALENDARS}('{upgrade}', 1, 20, $proof${report}$proof$);
+        SELECT * FROM {EVENTS}('{upgrade}', 1, 20);
+        SELECT * FROM {EVENTS}('{upgrade}', 1, 20);
+        SELECT * FROM {SCAN}('{upgrade}', 1, 20, 'task');
+        SELECT * FROM {SCAN}('{upgrade}', 1, 20, 'availability');
+        SELECT * FROM {SCAN}('{upgrade}', 1, 20, 'task');
+        SELECT * FROM {SCAN}('{upgrade}', 1, 20, 'availability');
+    """
+    rendered_bytes = f"""
+        SELECT octet_length(jsonb_set(data."importBaseline"::jsonb, '{{profile}}',
+            to_jsonb(stage.new_profile), false)::text)
+        FROM public.serverpod_calendar_availability_data AS data
+        JOIN {stage_table} AS stage ON stage.source_id = data."availabilityId"
+        WHERE stage.upgrade_id = '{upgrade}';
+    """
+    activation_totals = sql(database, f"""
+        BEGIN; {clean_setup} {good_retained} {stage_stmt} {only_one_required} {scan_empty_scope}
+        {baseline_preflight} {rendered_bytes} ROLLBACK;
+    """).splitlines()
+    assert activation_totals[-3] == f"1|1|{activation_totals[-2]}"
+    sql(database, f"""
+        BEGIN; {clean_setup} {good_retained} {stage_stmt} {only_one_required}
+        UPDATE {SCOPES} SET revision = revision + 1 WHERE id = 20;
+        {baseline_preflight} ROLLBACK;
+    """, expected_error="scope set or revision changed")
+
     current_retained = json.loads(sql(database, retained_read))
     blocked_source = proof_cli(current_retained, retained_source=True)
     assert blocked_source.returncode == 0, blocked_source.stderr
@@ -2019,6 +2055,8 @@ def main():
                 "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
                 "timezone_baseline_staging_v1.sql", "timezone_baseline_stage_status_v1.sql",
+                "timezone_final_activation_guards_v1.sql", "timezone_final_activation_receipt_v1.sql",
+                "timezone_final_baseline_preflight_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
                 "timezone_alarm_firing_evidence_v1.sql", "timezone_relative_alarm_inputs_v1.sql",
                 "timezone_relative_alarm_results_v1.sql",

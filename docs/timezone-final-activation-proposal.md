@@ -86,3 +86,10 @@ fixture exercises loss before and after a synthetic commit. The final
 activation writer, cleanup and reopen still need implementation. Each
 delivery, booking and alarm action requires its own typed reconciliation
 and evidence.
+
+The [baseline activation preflight](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_baseline_preflight_v1.sql)
+rechecks staged baseline coverage for each captured scope in the locked
+transaction. It reports the total verified stages and the subset that
+requires a profile rewrite, measuring each full proposed JSON value.
+The final writer must use the same value and verify actual totals
+before it commits.
