@@ -90,7 +90,10 @@ BEGIN
         END IF;
         items := items || jsonb_build_array(jsonb_build_object(
             'eventId', work.event_id, 'eventRevision', work.event_revision,
-            'zone', zone, 'timing', timing
+            'zone', zone, 'timing', timing,
+            'inputDigest', encode(sha256(convert_to(
+                jsonb_build_object('zone', zone, 'timing', timing)::text, 'UTF8'
+            )), 'hex')
         ));
         last_event := work.event_id;
     END LOOP;
@@ -104,7 +107,7 @@ BEGIN
         'candidate', jsonb_build_object('iana', activation."candidateIanaRelease",
                                       'sha256', activation."candidateArtifactDigest"),
         'profile', activation."activeCalculationProfile",
-        'items', items, 'nextAfter', next_after
+        'items', items, 'afterEvent', after_event, 'pageSize', page_size, 'nextAfter', next_after
     );
 END;
 $read$;
