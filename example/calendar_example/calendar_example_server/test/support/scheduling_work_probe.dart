@@ -18,12 +18,16 @@ import 'package:calendar_example_server/src/imip_mime_input.dart';
 import 'package:calendar_example_server/src/imip_ingress.dart';
 import 'package:calendar_example_server/src/synthetic_imip_input.dart';
 
+import 'timezone_work_probe.dart';
+
 final class _Host implements CalendarSchedulingHost {
+  _Host([this.rehearsal]);
+  final TimezoneWorkProbe? rehearsal;
   String scope = '', pause = '';
 
   @override
   CalendarAuthorizationGuarantee get guarantee =>
-      CalendarAuthorizationGuarantee.freshCheck;
+      TimezoneWorkProbe.guarantee(rehearsal);
   @override
   Future<CalendarSchedulingAuthority> resolve(
     Session s,
@@ -57,10 +61,33 @@ final class _Host implements CalendarSchedulingHost {
       stdout.writeln('SCHEDULING_SUBMITTED');
       await Completer<void>().future;
     }
-    return c.scopeKey.startsWith('scheduling-work-probe:') &&
-            c.authority.authorityRef == c.scopeKey
-        ? CalendarAuthorizationVerdict.allow
-        : CalendarAuthorizationVerdict.deny;
+    if (!c.scopeKey.startsWith('scheduling-work-probe:') ||
+        c.authority.authorityRef != c.scopeKey) {
+      return CalendarAuthorizationVerdict.deny;
+    }
+    final probe = rehearsal;
+    if (probe != null) {
+      final purpose =
+          c.intent.publicationKind ==
+              CalendarSchedulingPublicationKind.occurrenceAdd
+          ? 'organizerAdd'
+          : 'scheduling';
+      for (final route
+          in c.recipient == null ? c.authority.routes : [c.recipient!]) {
+        if (await probe.lockPolicy(
+              s,
+              t,
+              c.scopeKey,
+              purpose,
+              address: route.address,
+              route: route.routeRef,
+            ) ==
+            null) {
+          return CalendarAuthorizationVerdict.deny;
+        }
+      }
+    }
+    return CalendarAuthorizationVerdict.allow;
   }
 }
 
@@ -68,8 +95,7 @@ final class _Policy implements CalendarHostPolicy {
   _Policy(this.host);
   final _Host host;
   @override
-  CalendarAuthorizationGuarantee get guarantee =>
-      CalendarAuthorizationGuarantee.freshCheck;
+  CalendarAuthorizationGuarantee get guarantee => host.guarantee;
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw StateError('Unexpected synthetic policy operation');
@@ -87,24 +113,32 @@ final class _Policy implements CalendarHostPolicy {
     List<CalendarAuthorizationRequest> requests,
     Transaction tx,
     CalendarAuthorizationPhase phase,
-  ) async => [
-    for (final r in requests)
-      CalendarAuthorizationDecision(
-        key: r.key,
-        verdict:
-            c.scopeKey == host.scope &&
-                c.scopeKey.startsWith('scheduling-work-probe:')
-            ? CalendarAuthorizationVerdict.allow
-            : CalendarAuthorizationVerdict.deny,
-        discloseMutationReceipt: true,
-        disclosedGroups: CalendarFieldGroup.values,
-        eventDisclosedGroups: CalendarEventFieldGroup.values,
-      ),
-  ];
+  ) async {
+    final probe = host.rehearsal;
+    final allowed =
+        probe == null ||
+        await probe.lockPolicy(s, tx, c.scopeKey, 'scheduling') != null;
+    return [
+      for (final r in requests)
+        CalendarAuthorizationDecision(
+          key: r.key,
+          verdict:
+              allowed &&
+                  c.scopeKey == host.scope &&
+                  c.scopeKey.startsWith('scheduling-work-probe:')
+              ? CalendarAuthorizationVerdict.allow
+              : CalendarAuthorizationVerdict.deny,
+          discloseMutationReceipt: true,
+          disclosedGroups: CalendarFieldGroup.values,
+          eventDisclosedGroups: CalendarEventFieldGroup.values,
+        ),
+    ];
+  }
 }
 
 final class _Transport implements CalendarSchedulingTransport {
-  _Transport({this.counter = false, this.organizerAdd = false});
+  _Transport({this.counter = false, this.organizerAdd = false, this.rehearsal});
+  final TimezoneWorkProbe? rehearsal;
   final bool counter;
   final bool organizerAdd;
   String pause = '';
@@ -127,24 +161,29 @@ final class _Transport implements CalendarSchedulingTransport {
     if (sha256.convert(decoded).toString() != payloadDigest) {
       throw StateError('Synthetic MIME changed authorized calendar bytes');
     }
+    final marker = rehearsal == null
+        ? 'SCHEDULING_SUBMITTED'
+        : 'SCHEDULING_PAUSED ${jsonEncode({'key': v.deliveryKey.toString(), 'digest': payloadDigest})}';
     if (pause == 'before') {
-      stdout.writeln('SCHEDULING_SUBMITTED');
+      stdout.writeln(marker);
       await Completer<void>().future;
     }
-    final file = File(
-      '../../../.local/scheduling-worker-${organizerAdd
-          ? 'organizer-add-'
-          : counter
-          ? 'counter-'
-          : ''}acceptance.jsonl',
-    );
+    final file = rehearsal == null
+        ? File(
+            '../../../.local/scheduling-worker-${organizerAdd
+                ? 'organizer-add-'
+                : counter
+                ? 'counter-'
+                : ''}acceptance.jsonl',
+          )
+        : File('${rehearsal!.spool.path}/${v.deliveryKey}.jsonl');
     await file.writeAsString(
       '${jsonEncode({'key': v.deliveryKey.toString(), 'publication': v.publicationId.toString(), 'digest': payloadDigest, 'mimeDigest': sha256.convert(ascii.encode(mime)).toString(), 'decodedDigest': sha256.convert(decoded).toString()})}\n',
       mode: FileMode.append,
       flush: true,
     );
     if (pause == 'after') {
-      stdout.writeln('SCHEDULING_SUBMITTED');
+      stdout.writeln(marker);
       await Completer<void>().future;
     }
     return const CalendarSchedulingTransportResult(
@@ -154,10 +193,12 @@ final class _Transport implements CalendarSchedulingTransport {
 }
 
 final class _CounterProbeHost implements CalendarEventCounterHost {
+  _CounterProbeHost([this.rehearsal]);
+  final TimezoneWorkProbe? rehearsal;
   String pause = '';
   @override
   CalendarAuthorizationGuarantee get guarantee =>
-      CalendarAuthorizationGuarantee.freshCheck;
+      TimezoneWorkProbe.guarantee(rehearsal);
 
   @override
   Future<String> resolveAttendee(
@@ -189,11 +230,29 @@ final class _CounterProbeHost implements CalendarEventCounterHost {
       stdout.writeln('SCHEDULING_SUBMITTED');
       await Completer<void>().future;
     }
-    return context.scopeKey.startsWith('scheduling-work-probe:') &&
-            context.originReference == 'synthetic-verified-bob' &&
-            context.attendeeAddress == 'mailto:bob@example.invalid'
-        ? CalendarAuthorizationVerdict.allow
-        : CalendarAuthorizationVerdict.deny;
+    if (!context.scopeKey.startsWith('scheduling-work-probe:') ||
+        context.originReference != 'synthetic-verified-bob' ||
+        context.attendeeAddress != 'mailto:bob@example.invalid') {
+      return CalendarAuthorizationVerdict.deny;
+    }
+    final probe = rehearsal;
+    if (probe != null) {
+      final route = context.authority?.routes
+          .where((route) => route.address == context.attendeeAddress)
+          .singleOrNull;
+      if (await probe.lockPolicy(
+            s,
+            tx,
+            context.scopeKey,
+            route == null ? 'scheduling' : 'organizerCounterDecline',
+            address: route?.address ?? '',
+            route: route?.routeRef ?? '',
+          ) ==
+          null) {
+        return CalendarAuthorizationVerdict.deny;
+      }
+    }
+    return CalendarAuthorizationVerdict.allow;
   }
 }
 
@@ -239,18 +298,23 @@ final class _ReplyHost implements CalendarSchedulingReplyBatchHost {
 }
 
 final class _RefreshProbeHost implements CalendarRefreshHost {
+  _RefreshProbeHost([this.rehearsal]);
+  final TimezoneWorkProbe? rehearsal;
   String pause = '';
 
   @override
   CalendarAuthorizationGuarantee get guarantee =>
-      CalendarAuthorizationGuarantee.freshCheck;
+      TimezoneWorkProbe.guarantee(rehearsal);
 
   Future<CalendarAuthorizationVerdict> _authorize(
+    Session session,
+    Transaction tx,
     String scope,
     String origin,
     String attendee,
-    CalendarAuthorizationPhase phase,
-  ) async {
+    CalendarAuthorizationPhase phase, {
+    String? route,
+  }) async {
     if (!scope.startsWith('scheduling-work-probe:') ||
         origin != 'verified:$attendee' ||
         attendee != 'mailto:bob@example.invalid') {
@@ -259,6 +323,19 @@ final class _RefreshProbeHost implements CalendarRefreshHost {
     if (pause == 'before' && phase == CalendarAuthorizationPhase.finalWrite) {
       stdout.writeln('SCHEDULING_SUBMITTED');
       await Completer<void>().future;
+    }
+    final probe = rehearsal;
+    if (probe != null &&
+        await probe.lockPolicy(
+              session,
+              tx,
+              scope,
+              route == null ? 'scheduling' : 'organizerRefresh',
+              address: route == null ? '' : attendee,
+              route: route ?? '',
+            ) ==
+            null) {
+      return CalendarAuthorizationVerdict.deny;
     }
     return CalendarAuthorizationVerdict.allow;
   }
@@ -272,6 +349,8 @@ final class _RefreshProbeHost implements CalendarRefreshHost {
     Transaction transaction,
     CalendarAuthorizationPhase phase,
   ) => _authorize(
+    session,
+    transaction,
     delivery.scopeKey,
     delivery.originReference,
     attendeeAddress,
@@ -286,10 +365,13 @@ final class _RefreshProbeHost implements CalendarRefreshHost {
     Transaction transaction,
     CalendarAuthorizationPhase phase,
   ) => _authorize(
+    session,
+    transaction,
     context.scopeKey,
     originReference,
     context.recipient!.address,
     phase,
+    route: context.recipient!.routeRef,
   );
 }
 
@@ -304,32 +386,37 @@ Future<void> main(List<String> args) async {
   final database = (await s.db.unsafeQuery('SELECT current_database()'))
       .single
       .single;
-  if (database != 'calendar_example_test' &&
+  final rehearsal = TimezoneWorkProbe.forDatabase(database);
+  if (rehearsal == null &&
+      database != 'calendar_example_test' &&
       !(Platform.environment['CALENDAR_SCHEDULING_COUNTER_PROBE'] == 'true' &&
           database == Platform.environment['SERVERPOD_DATABASE_NAME'] &&
           RegExp(r'^calendar_example_test_[a-z0-9_]+$')
               .hasMatch(database.toString()))) {
     throw StateError('Synthetic test storage required');
   }
-  final transport = _Transport();
+  final transport = _Transport(rehearsal: rehearsal);
   final replies = _ReplyHost();
-  final refresh = _RefreshProbeHost();
-  final counters = _CounterProbeHost();
-  final declineTransport = _Transport(counter: true);
-  final addTransport = _Transport(organizerAdd: true);
-  final host = _Host();
+  final refresh = _RefreshProbeHost(rehearsal);
+  final counters = _CounterProbeHost(rehearsal);
+  final declineTransport = _Transport(counter: true, rehearsal: rehearsal);
+  final addTransport = _Transport(organizerAdd: true, rehearsal: rehearsal);
+  final host = _Host(rehearsal);
   CalendarModule.install(
     pod,
     policy: _Policy(host),
-    options: const CalendarModuleOptions(
-      requiredWriteGuarantee: CalendarAuthorizationGuarantee.freshCheck,
+    timezoneActivationGeneration: rehearsal?.generation,
+    options: CalendarModuleOptions(
+      requiredWriteGuarantee: host.guarantee,
       policyTimeout: Duration(seconds: 30),
     ),
     scheduling: CalendarSchedulingRuntime(
       host: host,
       transport: transport,
       addTransport: addTransport,
-      replies: CalendarSchedulingReplyRuntime(host: replies),
+      replies: rehearsal == null
+          ? CalendarSchedulingReplyRuntime(host: replies)
+          : null,
       refresh: refresh,
       counters: CalendarEventCounterRuntime(
         host: counters,
@@ -349,6 +436,21 @@ Future<void> main(List<String> args) async {
         in stdin.transform(utf8.decoder).transform(const LineSplitter())) {
       final input = jsonDecode(line) as Map<String, dynamic>;
       Object? result;
+      if (rehearsal != null &&
+          (input['command'] as String).startsWith('timezone-')) {
+        try {
+          result = await rehearsal.command(
+            s,
+            input,
+            (scope) => host.scope = scope,
+            (phase) => stdout.writeln('SCHEDULING_PAUSED ${jsonEncode(phase)}'),
+          );
+        } catch (error) {
+          result = {'error': error.toString()};
+        }
+        stdout.writeln('SCHEDULING_RESULT ${jsonEncode(result)}');
+        continue;
+      }
       switch (input['command']) {
         case 'organizer-add':
           final eventId = UuidValue.fromString(input['eventId'] as String);
@@ -941,8 +1043,13 @@ Future<void> main(List<String> args) async {
           transport.pause = counter || add ? '' : pause;
           declineTransport.pause = counter ? pause : '';
           addTransport.pause = add ? pause : '';
-          await CalendarModule.runSchedulingMaintenance(s);
-          result = true;
+          try {
+            await CalendarModule.runSchedulingMaintenance(s);
+            result = true;
+          } on CalendarException catch (error) {
+            if (rehearsal == null) rethrow;
+            result = {'error': error.code.name};
+          }
         case 'inspect':
           final publication = UuidValue.fromString(
             input['publicationId'] as String,

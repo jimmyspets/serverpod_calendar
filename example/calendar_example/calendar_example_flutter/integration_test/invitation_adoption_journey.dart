@@ -105,7 +105,20 @@ Future<void> runInvitationAdoptionJourney(
       await tap(find.byKey(const Key('invitation-more-calendars')));
     }
     await tap(find.byKey(const Key('invitation-calendar')));
-    await tap(find.text(label).last);
+    final menu = find.byType(Scrollable).last;
+    final option = find.descendant(of: menu, matching: find.text(label));
+    if (option.evaluate().isEmpty) {
+      final position = tester.state<ScrollableState>(menu).position;
+      position.jumpTo(position.minScrollExtent);
+      await tester.pump();
+      await tester.scrollUntilVisible(
+        option,
+        300,
+        scrollable: menu,
+        maxScrolls: 160,
+      );
+    }
+    await tap(option);
   }
 
   try {

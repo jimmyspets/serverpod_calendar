@@ -848,8 +848,12 @@ The [source proof preflight](../../packages/serverpod_calendar/serverpod_calenda
 recaptures event, task and availability inputs and checks that every
 required current result is present. The [separate reopen procedure](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_reopen_v1.sql)
 requires cleanup, the exact candidate probe, and the trusted host's
-reconciliation and rehearsal evidence. End-to-end delivery of nonempty
-candidate worker queues remains open.
+reconciliation and rehearsal evidence. The
+[coordinated two-host rehearsal](../timezone-coordinated-host-rehearsal-proposal.md)
+exercises nonempty organizer and attendee scheduling queues. It checks
+the activation receipt on the candidate build, resumes eligible
+deliveries with their original payload and key, and verifies a fresh
+reverse upgrade against the same submission history.
 
 ## Alternatives and rollback
 

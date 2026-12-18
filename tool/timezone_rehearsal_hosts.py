@@ -183,7 +183,7 @@ def verify_withdrawn_delivery(database, runtime, publication):
         raise RuntimeError("The withdrawn synthetic packet reached the transport.")
 
 
-def activate_and_reopen(dart, database, current_label, candidate_label, generation, check, runtime, fixture=None):
+def activate_and_reopen(dart, database, current_label, candidate_label, generation, check, runtime, fixture=None, followups=None, allow_calendars=False, reopen_probe=None):
     artifact_paths = [
         OUTPUT / label / file
         for label in (current_label, candidate_label)
@@ -206,7 +206,7 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
         JOIN public.serverpod_calendar_scope AS scope ON scope."scopeKey" = identity."scopeKey"
         WHERE identity."deletedAt" IS NULL;
     """))
-    if fixture is None and calendars:
+    if fixture is None and calendars and not allow_calendars:
         raise RuntimeError("Unexpected active calendar in the empty-scope rehearsal.")
     publication = None
     if fixture is not None:
@@ -238,7 +238,7 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
         )
         report["availabilityZoneImpact"] = zone_report["availabilityZoneImpact"]
         if not proof_kernel.is_file():
-            packages = [f"--packages={OUTPUT / current_label / 'package_config.json'}"] if publication else []
+            packages = [f"--packages={OUTPUT / current_label / 'package_config.json'}"] if publication or allow_calendars else []
             subprocess.run([dart, "compile", "kernel", *packages, str(PROOF_CLI), "-o", str(proof_kernel)],
                            cwd=ROOT, check=True, timeout=180)
 
@@ -261,7 +261,8 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
         for family in ("task", "availability"):
             complete(f"SELECT * FROM public.serverpod_calendar_capture_timezone_sources({setup}, '{family}');")
         expected_pending = publication is not None and generation == 1 and scope == calendars[0]["scopeId"]
-        expected_inventory = "t|1" if expected_pending else "t|0"
+        pending_followups = followups.pending_count(scope) if followups is not None else 0
+        expected_inventory = f"t|{int(expected_pending) + pending_followups}"
         assert sql(database, f"""
             SELECT bool_and(captured.scan_complete), sum(captured.review_required)
             FROM unnest(public.serverpod_calendar_timezone_delivery_families()) AS family(name)
@@ -282,6 +283,24 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
                 SELECT public.serverpod_calendar_record_timezone_geometry_results(
                     {setup}, 'zoned', NULL, 64, $geometry${json.dumps(geometry)}$geometry$);
             """) == "1"
+        if allow_calendars:
+            after = "NULL"
+            while True:
+                page = json.loads(sql(database, f"""
+                    SELECT public.serverpod_calendar_read_timezone_event_originals({setup}, {after}, true, true);
+                """))
+                if page["items"]:
+                    horizon = file_report(
+                        dart, [str(proof_kernel), "--event-horizon"], artifact_paths,
+                        runtime / "work-event-proof.json", page,
+                    )
+                    assert sql(database, f"""
+                        SELECT public.serverpod_calendar_record_timezone_recurring_event_horizon(
+                            {setup}, {after}, $horizon${json.dumps(horizon)}$horizon$);
+                    """) == "1"
+                if page["nextAfter"] is None:
+                    break
+                after = f"'{UUID(page['nextAfter'])}'"
         if expected_pending:
             approvals["organizer"] = withdrawal_evidence(
                 dart, database, runtime, artifact_paths, proof_kernel, setup, publication, expected.get("historical", False),
@@ -332,8 +351,13 @@ def activate_and_reopen(dart, database, current_label, candidate_label, generati
         next(iter(bad["terminalOrganizerHistory"].values()))["candidateCheckpoint"]["validatedArtifact"] = "current"
         sql(database, activate.replace(json.dumps(approvals), json.dumps(bad)),
             expected_error="Terminal organizer history requires matching old and candidate proof reports")
-    receipt = json.loads(sql(database, activate))
-    assert json.loads(sql(database, activate)) == receipt
+    if followups is None:
+        receipt = json.loads(sql(database, activate))
+        assert json.loads(sql(database, activate)) == receipt
+    else:
+        receipt = followups.activate(upgrade, generation, current, candidate)
+    if reopen_probe is not None:
+        reopen_probe(upgrade, generation, current, receipt)
     assert receipt["newGeneration"] == generation + 1 and receipt["scopeCount"] == len(scope_ids)
     if publication is not None:
         verify_withdrawn_delivery(database, runtime, publication)

@@ -14,6 +14,8 @@ import 'package:calendar_example_server/src/invitation_response_mime.dart';
 import 'package:calendar_example_server/src/synthetic_imip_input.dart';
 import 'package:crypto/crypto.dart';
 
+import 'timezone_work_probe.dart';
+
 File _responseFile(String scope, String suffix) => File(
   '../../../.local/invitation-response-probe-${scope.split(':').last}.$suffix',
 );
@@ -22,8 +24,7 @@ final class _ResponseHost implements CalendarInvitationResponseHost {
   _ResponseHost(this.host);
   final _Host host;
   @override
-  CalendarAuthorizationGuarantee get guarantee =>
-      CalendarAuthorizationGuarantee.freshCheck;
+  CalendarAuthorizationGuarantee get guarantee => host.guarantee;
   @override
   Future<CalendarInvitationResponseAuthority> resolve(
     Session s,
@@ -44,8 +45,9 @@ final class _ResponseHost implements CalendarInvitationResponseHost {
     Transaction tx,
     CalendarAuthorizationPhase phase,
   ) async {
-    if (!c.recipient.same(host.recipient) ||
-        await _responseFile(host.scope, 'revoked').exists()) {
+    if (!host.acceptsRecipient(c.recipient) ||
+        (host.rehearsal == null &&
+            await _responseFile(host.scope, 'revoked').exists())) {
       return CalendarAuthorizationVerdict.deny;
     }
     if ({
@@ -78,7 +80,19 @@ final class _ResponseHost implements CalendarInvitationResponseHost {
       );
       await Completer<void>().future;
     }
-    return CalendarAuthorizationVerdict.allow;
+    return host.authorizeRehearsal(
+      s,
+      tx,
+      c.recipient.scopeKey,
+      c.operation ==
+                  CalendarInvitationResponseOperation
+                      .dispatchOccurrenceSuffix ||
+              c.operation ==
+                  CalendarInvitationResponseOperation.sendOccurrenceSuffix
+          ? 'attendeeSuffixResponse'
+          : 'attendeeResponse',
+      c.authority?.organizer,
+    );
   }
 }
 
@@ -88,8 +102,7 @@ final class _RefreshHost implements CalendarAttendeeRefreshHost {
   final _Host host;
 
   @override
-  CalendarAuthorizationGuarantee get guarantee =>
-      CalendarAuthorizationGuarantee.freshCheck;
+  CalendarAuthorizationGuarantee get guarantee => host.guarantee;
 
   @override
   Future<CalendarInvitationResponseAuthority> resolve(
@@ -112,8 +125,9 @@ final class _RefreshHost implements CalendarAttendeeRefreshHost {
     Transaction tx,
     CalendarAuthorizationPhase phase,
   ) async {
-    if (!c.recipient.same(host.recipient) ||
-        await _responseFile(host.scope, 'revoked').exists()) {
+    if (!host.acceptsRecipient(c.recipient) ||
+        (host.rehearsal == null &&
+            await _responseFile(host.scope, 'revoked').exists())) {
       return CalendarAuthorizationVerdict.deny;
     }
     if (c.operation == CalendarAttendeeRefreshOperation.send &&
@@ -124,7 +138,13 @@ final class _RefreshHost implements CalendarAttendeeRefreshHost {
       );
       await Completer<void>().future;
     }
-    return CalendarAuthorizationVerdict.allow;
+    return host.authorizeRehearsal(
+      session,
+      tx,
+      c.recipient.scopeKey,
+      'attendeeRefresh',
+      c.authority?.organizer,
+    );
   }
 }
 
@@ -133,8 +153,7 @@ final class _AttendeeCounterHost implements CalendarAttendeeCounterHost {
   final _Host host;
 
   @override
-  CalendarAuthorizationGuarantee get guarantee =>
-      CalendarAuthorizationGuarantee.freshCheck;
+  CalendarAuthorizationGuarantee get guarantee => host.guarantee;
 
   @override
   Future<CalendarInvitationResponseAuthority> resolve(
@@ -171,7 +190,7 @@ final class _AttendeeCounterHost implements CalendarAttendeeCounterHost {
     Transaction tx,
     CalendarAuthorizationPhase phase,
   ) async {
-    if (!c.recipient.same(host.recipient)) {
+    if (!host.acceptsRecipient(c.recipient)) {
       return CalendarAuthorizationVerdict.deny;
     }
     if (phase == CalendarAuthorizationPhase.finalWrite &&
@@ -184,7 +203,13 @@ final class _AttendeeCounterHost implements CalendarAttendeeCounterHost {
       );
       await Completer<void>().future;
     }
-    return CalendarAuthorizationVerdict.allow;
+    return host.authorizeRehearsal(
+      session,
+      tx,
+      c.recipient.scopeKey,
+      'attendeeCounter',
+      c.authority?.organizer,
+    );
   }
 }
 
@@ -213,7 +238,11 @@ final class _ResponseTransport implements CalendarInvitationResponseTransport {
       stdout.writeln('INVITATION_PAUSED ${jsonEncode(evidence)}');
       await Completer<void>().future;
     }
-    await _responseFile(input.scopeKey, 'jsonl').writeAsString(
+    final spool = host.rehearsal?.spool;
+    final file = spool == null
+        ? _responseFile(input.scopeKey, 'jsonl')
+        : File('${spool.path}/${input.deliveryKey}.jsonl');
+    await file.writeAsString(
       '${jsonEncode(evidence)}\n',
       mode: FileMode.append,
       flush: true,
@@ -233,8 +262,7 @@ final class _AdditionHost implements CalendarInvitationAddHost {
   final _Host host;
 
   @override
-  CalendarAuthorizationGuarantee get guarantee =>
-      CalendarAuthorizationGuarantee.freshCheck;
+  CalendarAuthorizationGuarantee get guarantee => host.guarantee;
 
   @override
   Future<CalendarInvitationAddTarget> resolveDelivery(
@@ -261,7 +289,7 @@ final class _AdditionHost implements CalendarInvitationAddHost {
     Transaction tx,
     CalendarAuthorizationPhase phase,
   ) async {
-    if (!context.recipient.same(host.recipient) ||
+    if (!host.acceptsRecipient(context.recipient) ||
         context.originReference != 'verified-probe') {
       return CalendarAuthorizationVerdict.deny;
     }
@@ -273,20 +301,58 @@ final class _AdditionHost implements CalendarInvitationAddHost {
       stdout.writeln('INVITATION_PAUSED {}');
       await Completer<void>().future;
     }
-    return CalendarAuthorizationVerdict.allow;
+    return host.authorizeRehearsal(
+      session,
+      tx,
+      context.recipient.scopeKey,
+      'invitation',
+      null,
+    );
   }
 }
 
 final class _Host implements CalendarInvitationHost {
+  _Host(this.rehearsal);
+  final TimezoneWorkProbe? rehearsal;
   String scope = '', pause = '';
   @override
   CalendarAuthorizationGuarantee get guarantee =>
-      CalendarAuthorizationGuarantee.freshCheck;
-  CalendarInvitationRecipient get recipient => CalendarInvitationRecipient(
-    scopeKey: scope,
-    key: 'recipient',
-    calendarAddress: 'mailto:recipient@example.invalid',
-  );
+      TimezoneWorkProbe.guarantee(rehearsal);
+  CalendarInvitationRecipient get recipient => _recipient(scope);
+  CalendarInvitationRecipient _recipient(String scopeKey) =>
+      CalendarInvitationRecipient(
+        scopeKey: scopeKey,
+        key: 'recipient',
+        calendarAddress: 'mailto:recipient@example.invalid',
+      );
+  bool acceptsRecipient(CalendarInvitationRecipient candidate) =>
+      candidate.same(
+        rehearsal == null ? recipient : _recipient(candidate.scopeKey),
+      ) &&
+      candidate.scopeKey.startsWith('invitation-probe:');
+
+  Future<CalendarAuthorizationVerdict> authorizeRehearsal(
+    Session session,
+    Transaction tx,
+    String scopeKey,
+    String purpose,
+    CalendarSchedulingRoute? route,
+  ) async {
+    final probe = rehearsal;
+    if (probe == null) return CalendarAuthorizationVerdict.allow;
+    final decision = await probe.lockPolicy(
+      session,
+      tx,
+      scopeKey,
+      route == null ? 'invitation' : purpose,
+      address: route?.address ?? '',
+      route: route?.routeRef ?? '',
+    );
+    return decision == null
+        ? CalendarAuthorizationVerdict.deny
+        : CalendarAuthorizationVerdict.allow;
+  }
+
   @override
   Future<CalendarInvitationRecipient> resolveDelivery(
     Session s,
@@ -318,7 +384,9 @@ final class _Host implements CalendarInvitationHost {
     Transaction tx,
     CalendarAuthorizationPhase phase,
   ) async {
-    if (!c.recipient.same(recipient)) return CalendarAuthorizationVerdict.deny;
+    if (!acceptsRecipient(c.recipient)) {
+      return CalendarAuthorizationVerdict.deny;
+    }
     if (pause == 'before' &&
         c.operation == CalendarInvitationOperation.receive &&
         phase == CalendarAuthorizationPhase.finalWrite) {
@@ -373,7 +441,7 @@ final class _Host implements CalendarInvitationHost {
       );
       await Completer<void>().future;
     }
-    return CalendarAuthorizationVerdict.allow;
+    return authorizeRehearsal(s, tx, c.recipient.scopeKey, 'invitation', null);
   }
 }
 
@@ -381,8 +449,7 @@ final class _Policy implements CalendarHostPolicy {
   _Policy(this.host);
   final _Host host;
   @override
-  CalendarAuthorizationGuarantee get guarantee =>
-      CalendarAuthorizationGuarantee.freshCheck;
+  CalendarAuthorizationGuarantee get guarantee => host.guarantee;
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw StateError('Unexpected synthetic policy operation');
@@ -406,13 +473,14 @@ final class _Policy implements CalendarHostPolicy {
       stdout.writeln('INVITATION_PAUSED {}');
       await Completer<void>().future;
     }
+    final verdict = c.scopeKey == host.scope
+        ? await host.authorizeRehearsal(s, tx, c.scopeKey, 'invitation', null)
+        : CalendarAuthorizationVerdict.deny;
     return [
       for (final r in requests)
         CalendarAuthorizationDecision(
           key: r.key,
-          verdict: c.scopeKey == host.scope
-              ? CalendarAuthorizationVerdict.allow
-              : CalendarAuthorizationVerdict.deny,
+          verdict: verdict,
           discloseMutationReceipt: true,
           disclosedGroups: CalendarFieldGroup.values,
           eventDisclosedGroups: CalendarEventFieldGroup.values,
@@ -439,22 +507,25 @@ Future<void> main(List<String> args) async {
   final database = (await session.db.unsafeQuery('SELECT current_database()'))
       .single
       .single;
-  if (!{
-    'calendar_example_test',
-    'calendar_example_test_attendee_counter',
-    'calendar_example_test_recurring_refresh',
-    'calendar_example_test_single_refresh',
-    'calendar_example_test_single_counter',
-    'calendar_example_test_suffix_response',
-  }.contains(database)) {
+  final rehearsal = TimezoneWorkProbe.forDatabase(database);
+  if (rehearsal == null &&
+      !{
+        'calendar_example_test',
+        'calendar_example_test_attendee_counter',
+        'calendar_example_test_recurring_refresh',
+        'calendar_example_test_single_refresh',
+        'calendar_example_test_single_counter',
+        'calendar_example_test_suffix_response',
+      }.contains(database)) {
     throw StateError('Synthetic test storage required');
   }
-  final host = _Host();
+  final host = _Host(rehearsal);
   CalendarModule.install(
     pod,
     policy: _Policy(host),
-    options: const CalendarModuleOptions(
-      requiredWriteGuarantee: CalendarAuthorizationGuarantee.freshCheck,
+    timezoneActivationGeneration: rehearsal?.generation,
+    options: CalendarModuleOptions(
+      requiredWriteGuarantee: host.guarantee,
       policyTimeout: Duration(seconds: 30),
     ),
     invitations: CalendarInvitationRuntime(
@@ -493,6 +564,23 @@ Future<void> main(List<String> args) async {
       host.pause = input['pause'] as String? ?? '';
       Object? result;
       try {
+        if (rehearsal != null &&
+            (input['command'] as String).startsWith('timezone-')) {
+          try {
+            result = await rehearsal.command(
+              session,
+              input,
+              (scope) => host.scope = scope,
+              (phase) => stdout.writeln(
+                'INVITATION_PAUSED ${jsonEncode(phase)}',
+              ),
+            );
+          } catch (error) {
+            result = {'error': error.toString()};
+          }
+          stdout.writeln('INVITATION_RESULT ${jsonEncode(result)}');
+          continue;
+        }
         switch (input['command']) {
           case 'native-seed':
             session.updateAuthenticated(
@@ -830,11 +918,29 @@ Future<void> main(List<String> args) async {
             ).writeAsString('Synthetic test revocation');
             result = true;
           case 'receive':
+            const zoneId = 'Test/Activation';
+            final named = rehearsal != null && input['named'] == true;
+            final recurring = rehearsal != null
+                ? input['recurring'] == true
+                : Platform.environment['CALENDAR_INVITATION_PROBE_RECURRING'] ==
+                      'true';
+            final zone = named
+                ? utf8
+                      .decode(
+                        serializeIcalendarSyntax(
+                          IcalendarSyntaxDocument([
+                            createIcalendarTimeZone(zoneId),
+                          ]),
+                        ),
+                      )
+                      .trimRight()
+                : null;
             final body = [
               'BEGIN:VCALENDAR',
               'VERSION:2.0',
               'PRODID:-//Synthetic probe//EN',
               input['cancel'] == true ? 'METHOD:CANCEL' : 'METHOD:REQUEST',
+              ?zone,
               'BEGIN:VEVENT',
               'UID:invitation:$caseId',
               'DTSTAMP:20260101T000000Z',
@@ -843,12 +949,14 @@ Future<void> main(List<String> args) async {
                 'RECURRENCE-ID${input['range'] == true ? ';RANGE=THISANDFUTURE' : ''}:${input['original'] ?? '20300103T090000Z'}',
               if (input['cancel'] == true) 'STATUS:CANCELLED',
               if (input['cancel'] != true)
-                'DTSTART:${input['restore'] == true ? '20300103T090000Z' : '20300101T090000Z'}',
+                if (named)
+                  'DTSTART;TZID=$zoneId:20300103T090000'
+                else
+                  'DTSTART:${input['restore'] == true ? '20300103T090000Z' : '20300101T090000Z'}',
               if (input['restore'] == true) 'DTEND:20300103T100000Z',
               if (input['cancel'] != true &&
                   input['instance'] != true &&
-                  Platform.environment['CALENDAR_INVITATION_PROBE_RECURRING'] ==
-                      'true') ...[
+                  recurring) ...[
                 'DTEND:20300101T100000Z',
                 'RRULE:FREQ=DAILY;COUNT=3',
                 'EXDATE:20300102T090000Z',

@@ -55,7 +55,7 @@ Future<void> main() async {
   final root = Directory.current.absolute.path;
   final probes = <_Probe>[], cases = <String>[];
   var serial = 0;
-  Future<_Probe> start(int port) async {
+  Future<_Probe> start() async {
     final name = '${serial++}';
     final process = await Process.start(
       Platform.resolvedExecutable,
@@ -63,9 +63,9 @@ Future<void> main() async {
       workingDirectory:
           '$root/example/calendar_example/calendar_example_server',
       environment: {
-        'SERVERPOD_API_SERVER_PORT': '$port',
-        'SERVERPOD_INSIGHTS_SERVER_PORT': '${port + 1}',
-        'SERVERPOD_WEB_SERVER_PORT': '${port + 2}',
+        'SERVERPOD_API_SERVER_PORT': '0',
+        'SERVERPOD_INSIGHTS_SERVER_PORT': '0',
+        'SERVERPOD_WEB_SERVER_PORT': '0',
       },
     );
     final log = File('$root/.local/freebusy-worker-$name.log').openWrite();
@@ -116,8 +116,8 @@ Future<void> main() async {
 
   _Probe? cleanup;
   try {
-    var a = await start(19180);
-    final b = await start(19280);
+    var a = await start();
+    final b = await start();
     cleanup = b;
     var id = nextCase();
     var fixture = (await a.command(id, 'create')) as Map;
@@ -168,7 +168,7 @@ Future<void> main() async {
     );
     await b.command(id, 'queue', {'request': frozen});
     await b.command(id, 'work');
-    a = await start(19180);
+    a = await start();
     stdout.writeln('PASS queue rollback after actual process loss');
 
     id = nextCase();
@@ -185,7 +185,7 @@ Future<void> main() async {
       'Committed retry allocated new identity',
     );
     await b.command(id, 'work');
-    a = await start(19180);
+    a = await start();
     stdout.writeln('PASS committed command retry after actual process loss');
 
     for (final phase in ['beforeSubmit', 'afterLease', 'afterAcceptance']) {
@@ -222,7 +222,7 @@ Future<void> main() async {
         'Retry attempt accounting changed',
       );
       require(await b.command(id, 'work') == 0, 'Accepted report was replayed');
-      a = await start(19180);
+      a = await start();
       stdout.writeln(
         'PASS $phase process loss, database lease expiry, stable UUID/calendar/MIME bytes',
       );

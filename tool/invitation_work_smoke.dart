@@ -151,19 +151,24 @@ Future<void> main(List<String> args) async {
   final root = Directory.current.absolute.path,
       probes = <_Probe>[],
       cases = <String>[];
-  Future<_Probe> start(String name, int port) async {
+  final probeKernel =
+      Platform.environment['CALENDAR_TEST_INVITATION_PROBE_KERNEL'];
+  Future<_Probe> start(String name) async {
     final process = await Process.start(
       Platform.resolvedExecutable,
-      ['run', 'test/support/invitation_work_probe.dart', name],
+      probeKernel == null
+          ? ['run', 'test/support/invitation_work_probe.dart', name]
+          : [probeKernel, name],
       workingDirectory:
           '$root/example/calendar_example/calendar_example_server',
       environment: {
         'CALENDAR_INVITATION_PROBE_RECURRING': '$recurring',
         'CALENDAR_INVITATION_PROBE_RECURRING_RESPONSES':
             '${recurringResponses || suffixResponses}',
-        'SERVERPOD_API_SERVER_PORT': '$port',
-        'SERVERPOD_INSIGHTS_SERVER_PORT': '${port + 1}',
-        'SERVERPOD_WEB_SERVER_PORT': '${port + 2}',
+        // Probe commands use stdin and stdout. Let the OS assign listener ports.
+        'SERVERPOD_API_SERVER_PORT': '0',
+        'SERVERPOD_INSIGHTS_SERVER_PORT': '0',
+        'SERVERPOD_WEB_SERVER_PORT': '0',
       },
     );
     final log = File('$root/.local/invitation-worker-$name.log').openWrite();
@@ -226,8 +231,8 @@ Future<void> main(List<String> args) async {
   }
 
   try {
-    var a = await start('a', 18780);
-    final b = await start('b', 18880);
+    var a = await start('a');
+    final b = await start('b');
     if (suffixResponses) {
       final raceId = nextCase();
       final source = await b.command({
@@ -369,7 +374,7 @@ Future<void> main(List<String> args) async {
           );
         }
         if (pause != 'response-after') {
-          a = await start('suffix-recovered-$pause', 18780);
+          a = await start('suffix-recovered-$pause');
         }
       }
       stdout.writeln(
@@ -443,7 +448,7 @@ Future<void> main(List<String> args) async {
               'ADD Apply incorrectly reexecuted a committed command',
             );
           }
-          a = await start('a-recovered-$pause', 18780);
+          a = await start('a-recovered-$pause');
           return recovered;
         }
 
@@ -634,7 +639,7 @@ Future<void> main(List<String> args) async {
             'Retry changed the attendee proposal identity or immutable content',
           );
         }
-        a = await start('a-attendee-counter-recovered-$pause', 18780);
+        a = await start('a-attendee-counter-recovered-$pause');
       }
       stdout.writeln(
         'PASS: two hosts recovered attendee COUNTER and correlated decline commits and synthetic COUNTER submission without changing invitation participation.',
@@ -757,7 +762,7 @@ Future<void> main(List<String> args) async {
             'Attendee REFRESH recovery changed transport identity or bytes',
           );
         }
-        a = await start('a-refresh-recovered-$pause', 18780);
+        a = await start('a-refresh-recovered-$pause');
       }
       stdout.writeln(
         'PASS: two independent attendee REFRESH hosts, durable command retries, competing leases and actual process loss before and after commit and synthetic submission with stable payload and MIME.',
@@ -808,7 +813,7 @@ Future<void> main(List<String> args) async {
             (source['id'] == submitted['id']) == (pause == 'after'),
             'Bundle receipt recovery changed identity',
           );
-          a = await start('a-bundle-intake-$pause', 18780);
+          a = await start('a-bundle-intake-$pause');
         } else {
           source = await b.command(packet) as Map;
         }
@@ -847,7 +852,7 @@ Future<void> main(List<String> args) async {
             (result['id'] == submitted['id']) == (pause == 'adopt-after'),
             'Bundle adoption receipt changed',
           );
-          a = await start('a-bundle-$pause', 18780);
+          a = await start('a-bundle-$pause');
         } else {
           final raced = await Future.wait(
             [a, b].map(
@@ -925,7 +930,7 @@ Future<void> main(List<String> args) async {
             (recovered['id'] == submitted['id']) == (pause == 'after'),
             'Update ingress receipt identity changed',
           );
-          a = await start('a-bundle-update-intake-$pause', 18780);
+          a = await start('a-bundle-update-intake-$pause');
         } else {
           final raced = await Future.wait([a, b].map((p) => p.command(update)));
           require(
@@ -983,7 +988,7 @@ Future<void> main(List<String> args) async {
             (result['id'] == submitted['id']) == (pause == 'bundle-after'),
             'Update recovery changed result identity',
           );
-          a = await start('a-bundle-update-$pause', 18780);
+          a = await start('a-bundle-update-$pause');
         } else {
           final raced = await Future.wait(
             [a, b].map(
@@ -1110,7 +1115,7 @@ Future<void> main(List<String> args) async {
               (recovered['id'] == submitted['id']) == (pause == 'after'),
               'Update ingress receipt identity changed',
             );
-            a = await start('a-bundle-update-intake-$pause', 18780);
+            a = await start('a-bundle-update-intake-$pause');
           } else {
             final raced = await Future.wait(
               [a, b].map((p) => p.command(update)),
@@ -1181,7 +1186,7 @@ Future<void> main(List<String> args) async {
               (result['id'] == submitted['id']) == (pause == 'bundle-after'),
               'Update recovery changed result identity',
             );
-            a = await start('a-bundle-update-$pause', 18780);
+            a = await start('a-bundle-update-$pause');
           } else {
             final raced = await Future.wait(
               [a, b].map(
@@ -1315,7 +1320,6 @@ Future<void> main(List<String> args) async {
           );
           a = await start(
             'native-recovered-${restore ? 'restore' : 'cancel'}-$pause',
-            18780,
           );
         }
       }
@@ -1369,7 +1373,7 @@ Future<void> main(List<String> args) async {
                 complete['selectionPins'] == 1,
             'Source-proof capture recovery duplicated head/evidence/pins',
           );
-          a = await start('a-recurring-proof-$pause', 18780);
+          a = await start('a-recurring-proof-$pause');
         }
       }
       if (recurringResponses) {
@@ -1534,7 +1538,7 @@ Future<void> main(List<String> args) async {
           retried['id'] == (raced.first as Map)['id'],
           'Recovered bundle-master command lost historical receipt',
         );
-        a = await start('a-bundle-master-response-recovered-$pause', 18780);
+        a = await start('a-bundle-master-response-recovered-$pause');
       }
       for (final pause in ['bundle-response-before', 'bundle-response-after']) {
         final id = nextCase();
@@ -1584,7 +1588,7 @@ Future<void> main(List<String> args) async {
               (pause.endsWith('before') || retried['id'] == proposed['id']),
           'Bundle response retry lost committed identity',
         );
-        a = await start('a-$pause-recovered', 18780);
+        a = await start('a-$pause-recovered');
       }
       for (final changedSource in [false, true]) {
         final id = nextCase();
@@ -1885,7 +1889,7 @@ Future<void> main(List<String> args) async {
           retried['id'] == (raced.first as Map)['id'],
           'Recovered instance command lost historical receipt',
         );
-        a = await start('a-instance-response-recovered-$pause', 18780);
+        a = await start('a-instance-response-recovered-$pause');
       }
       final raceId = nextCase();
       await b.command({
@@ -2284,7 +2288,7 @@ Future<void> main(List<String> args) async {
                     'Cycle recovery lost exact receipt identity: $recovered',
                   );
                   await state(id, cancel, cancel ? 4 : 5);
-                  a = await start('a-cycle-$cancel-$stage', 18780);
+                  a = await start('a-cycle-$cancel-$stage');
                 }
               }
               for (final other in ['cancel', 'master', 'single']) {
@@ -2527,7 +2531,7 @@ Future<void> main(List<String> args) async {
                     'Range recovery lost receipt identity',
                   );
                   await checked(id, saved);
-                  a = await start('a-restored-range-$continued-$stage', 18780);
+                  a = await start('a-restored-range-$continued-$stage');
                 }
               }
               stdout.writeln(
@@ -2715,7 +2719,7 @@ Future<void> main(List<String> args) async {
                     'Single recovery lost retry identity',
                   );
                   await superseded(id, saved);
-                  a = await start('a-restored-single-$cancel-$stage', 18780);
+                  a = await start('a-restored-single-$cancel-$stage');
                 }
               }
               stdout.writeln(
@@ -2835,7 +2839,7 @@ Future<void> main(List<String> args) async {
                   'Restored master process loss broke retry identity',
                 );
                 await preserved(id, saved, cancelled: cancel);
-                a = await start('a-restored-compose-$pause', 18780);
+                a = await start('a-restored-compose-$pause');
               }
             }
             stdout.writeln(
@@ -2913,7 +2917,7 @@ Future<void> main(List<String> args) async {
                       (recovered['id'] == submitted['id'])),
               'Restoration recovery broke retry identity',
             );
-            a = await start('a-restoration-recovered-$pause', 18780);
+            a = await start('a-restoration-recovered-$pause');
           }
           stdout.writeln(
             'PASS: range restoration same/competing-command hosts, atomic v7 visibility, actual process loss before/after commit and stable retries.',
@@ -3050,7 +3054,6 @@ Future<void> main(List<String> args) async {
             await retained(id, cancelled);
             a = await start(
               'a-range-${cancelling ? 'cancel' : 'request'}-recovered-$pause',
-              18780,
             );
           }
         }
@@ -3133,7 +3136,7 @@ Future<void> main(List<String> args) async {
               complete['applications'] == 0,
           'Occurrence recovery duplicated state or overwrote master acceptance',
         );
-        a = await start('a-occurrence-recovered-$pause', 18780);
+        a = await start('a-occurrence-recovered-$pause');
       }
       if (rangeCancel) {
         final id = nextCase(), first = await prepare(id);
@@ -3312,7 +3315,7 @@ Future<void> main(List<String> args) async {
           retry['id'] == original['id'],
           'Composition lost historical occurrence receipt',
         );
-        a = await start('a-composition-recovered-$pause', 18780);
+        a = await start('a-composition-recovered-$pause');
       }
       // Different valid master/instance commands from one snapshot have one winner.
       final id = nextCase(), initial = await prepare(id);
@@ -3468,7 +3471,7 @@ Future<void> main(List<String> args) async {
               complete['applications'] == 0,
           'Instance recovery duplicated intent or mutated native state',
         );
-        a = await start('a-instance-recovered-$pause', 18780);
+        a = await start('a-instance-recovered-$pause');
       }
       stdout.writeln(
         'PASS: independent ${ranges ? 'range/single' : 'instance'} invitation hosts, shared-key and distinct-original races, master/native isolation, actual loss before/after commit and exact retained receipt recovery through synthetic MIME.',
@@ -3548,7 +3551,7 @@ Future<void> main(List<String> args) async {
           'Response recovery changed stable delivery identity or bytes',
         );
       }
-      a = await start('a-response-recovered-$pause', 18780);
+      a = await start('a-response-recovered-$pause');
     }
     for (final revoke in [false, true]) {
       final id = nextCase();
@@ -3786,10 +3789,7 @@ Future<void> main(List<String> args) async {
             state['dismissed'] == true,
         'Adoption recovery duplicated or lost state',
       );
-      a = await start(
-        'a-adoption-recovered-${committed ? 'after' : 'before'}',
-        18780,
-      );
+      a = await start('a-adoption-recovered-${committed ? 'after' : 'before'}');
     }
     Future<Map<String, Object?>> updateRequest(
       String id, {
@@ -3891,10 +3891,7 @@ Future<void> main(List<String> args) async {
             state['dismissed'] == true,
         'Update recovery duplicated writes',
       );
-      a = await start(
-        'a-apply-recovered-${committed ? 'after' : 'before'}',
-        18780,
-      );
+      a = await start('a-apply-recovered-${committed ? 'after' : 'before'}');
     }
 
     final cancelApplyCase = nextCase(),
@@ -3972,7 +3969,6 @@ Future<void> main(List<String> args) async {
       );
       a = await start(
         'a-cancel-apply-recovered-${committed ? 'after' : 'before'}',
-        18780,
       );
     }
     final cancellationRace = nextCase();
@@ -4054,7 +4050,7 @@ Future<void> main(List<String> args) async {
             state['applications'] == 0,
         'Cancellation loss duplicated source or mutated native state',
       );
-      a = await start('a-cancel-recovered-$pause', 18780);
+      a = await start('a-cancel-recovered-$pause');
     }
     for (final pause in ['before', 'after']) {
       final id = nextCase();
@@ -4095,7 +4091,7 @@ Future<void> main(List<String> args) async {
             committed['receipts'] == 1,
         'Process loss duplicated or lost committed ingress',
       );
-      if (pause == 'before') a = await start('a-recovered', 18780);
+      if (pause == 'before') a = await start('a-recovered');
     }
     stdout.writeln(
       'PASS: ${recurring ? 'recurring-master' : 'non-recurring'} independent invitation hosts, response command/CAS races, competing response leases, actual loss before/after response acceptance with stable key/bytes, cross-host source/access withdrawal, duplicate ingress/dismissal, adoption/update/cancellation races and commit-loss recovery.',

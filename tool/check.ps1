@@ -1,6 +1,8 @@
 param([switch]$SkipBrowser)
 . "$PSScriptRoot/common.ps1"
 Assert-Toolchain
+$previousInvitationKernel = $env:CALENDAR_TEST_INVITATION_PROBE_KERNEL
+$invitationProbeKernel = Join-Path $WorkspaceRoot ".local/invitation-work-check-$PID.dill"
 Push-Location $WorkspaceRoot
 try {
   Invoke-Checked flutter @('pub', 'get', '--enforce-lockfile')
@@ -111,6 +113,12 @@ try {
   Push-Location $ExampleServer
   try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/invitation_bundles_test.dart', 'test/integration/bundled_invitation_updates_test.dart', 'test/integration/bundled_invitation_lifecycle_test.dart', 'test/integration/bundled_invitation_responses_test.dart', 'test/integration/bundled_occurrence_responses_test.dart', 'test/integration/recurring_response_selection_test.dart', 'test/integration/free_busy_exchanges_test.dart', 'test/integration/subject_free_busy_export_test.dart', 'test/integration/information_publication_test.dart', 'test/integration/information_occurrence_publication_test.dart') }
   finally { Pop-Location }
+  # The worker scenarios launch independent processes, including each replacement.
+  # Reuse the freshly compiled probe across those launches.
+  Push-Location $ExampleServer
+  try { Invoke-Checked dart @('compile', 'kernel', 'test/support/invitation_work_probe.dart', '-o', $invitationProbeKernel) }
+  finally { Pop-Location }
+  $env:CALENDAR_TEST_INVITATION_PROBE_KERNEL = $invitationProbeKernel
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--bundles')
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--bundle-responses')
   Invoke-Checked dart @('run', 'tool/invitation_work_smoke.dart', '--bundle-occurrence-responses')
@@ -170,4 +178,8 @@ try {
   try { Invoke-Checked flutter @('build', 'web', '--no-pub') }
   finally { Pop-Location }
   Write-Host 'All requested local checks passed.'
-} finally { Pop-Location }
+} finally {
+  $env:CALENDAR_TEST_INVITATION_PROBE_KERNEL = $previousInvitationKernel
+  if (Test-Path -LiteralPath $invitationProbeKernel) { Remove-Item -LiteralPath $invitationProbeKernel }
+  Pop-Location
+}
