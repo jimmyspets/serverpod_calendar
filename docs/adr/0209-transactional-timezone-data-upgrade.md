@@ -193,6 +193,15 @@ its outcome. It accepts exact retries and abort removes the evidence
 before deleting the delivery checkpoint. Current host authorization
 and delivery disposition remain open.
 
+The [organizer delivery evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_delivery_evidence_v1.sql)
+rechecks captured organizer invitation and information deliveries
+against the completed checkpoint. It binds the current publication,
+saved projection and route identity to one digest, and summarizes
+bounded attempt history with a separate digest. A missing, superseded
+or corrupt publication blocks source proof. Any recorded attempt
+requires transport review. Candidate projection, host authorization
+and delivery disposition remain open.
+
 ## Database activation model under review
 
 | Private record | Proposed fields and keys |

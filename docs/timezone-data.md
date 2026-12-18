@@ -239,6 +239,14 @@ the private capture and stores the binding digest and a bounded result.
 Retrying the same report is idempotent. Abort removes the evidence.
 Current source and route authorization still need review.
 
+For organizer invitation and information deliveries, use
+`serverpod_calendar_read_timezone_organizer_delivery_evidence` after
+the organizer scheduling checkpoint is complete. It validates the saved
+payload digest, binds the current publication and route, and summarizes
+attempt history. The result contains digests, counts and review
+requirements. Candidate projection and host authorization are still
+required before a delivery decision.
+
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
 It applies the runtime recurrence rule to each artifact with a shared
