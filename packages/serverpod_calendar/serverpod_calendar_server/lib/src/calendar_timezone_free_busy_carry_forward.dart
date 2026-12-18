@@ -24,6 +24,7 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
     required UuidValue deliveryId,
     required String reviewedDigest,
     String? dataFreeArtifact,
+    String? retryAuditDigest,
   }) async {
     final gate = _runtime.timezoneActivation;
     if (gate == null ||
@@ -40,15 +41,21 @@ extension _TimezoneFreeBusyCarryForward on CalendarService {
     final reader = dataFreeArtifact == null
         ? 'serverpod_calendar_read_timezone_freebusy_carry_forward'
         : 'serverpod_calendar_read_timezone_freebusy_data_free';
+    final retryArguments = retryAuditDigest == null
+        ? ''
+        : ', @retryLimit, @retryAudit';
     final rows = await _session.db.unsafeQuery(
       'SELECT public.$reader('
-      'CAST(@upgrade AS uuid), @generation, @scope, CAST(@delivery AS uuid))::text',
+      'CAST(@upgrade AS uuid), @generation, @scope, CAST(@delivery AS uuid)$retryArguments)::text',
       transaction: tx,
       parameters: QueryParameters.named({
         'upgrade': upgradeId.toString(),
         'generation': gate.generation,
         'scope': scopeId,
         'delivery': deliveryId.toString(),
+        if (retryAuditDigest != null)
+          'retryLimit': _fbRuntime.options.maxAttempts,
+        'retryAudit': ?retryAuditDigest,
       }),
     );
     final captured =

@@ -1,7 +1,7 @@
 -- Apply as schema owner after timezone_freebusy_delivery_evidence_v1.sql.
 BEGIN;
 
-CREATE TABLE public.serverpod_calendar_timezone_freebusy_data_free (
+CREATE TABLE IF NOT EXISTS public.serverpod_calendar_timezone_freebusy_data_free (
     upgrade_id uuid NOT NULL,
     scope_id bigint NOT NULL,
     delivery_id uuid NOT NULL,
@@ -14,8 +14,14 @@ CREATE TABLE public.serverpod_calendar_timezone_freebusy_data_free (
 );
 REVOKE ALL ON TABLE public.serverpod_calendar_timezone_freebusy_data_free FROM PUBLIC;
 
-CREATE FUNCTION public.serverpod_calendar_read_timezone_freebusy_data_free(
-    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid
+-- Replace the earlier signatures on an existing maintenance installation.
+DROP FUNCTION IF EXISTS public.serverpod_calendar_check_timezone_freebusy_data_free(uuid, bigint, bigint, uuid, text);
+DROP FUNCTION IF EXISTS public.serverpod_calendar_stage_timezone_freebusy_data_free(uuid, bigint, bigint, uuid, jsonb, jsonb, text);
+DROP FUNCTION IF EXISTS public.serverpod_calendar_read_timezone_freebusy_data_free(uuid, bigint, bigint, uuid);
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_freebusy_data_free(
+    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid,
+    retry_limit integer DEFAULT NULL, retry_audit_digest text DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $read$
@@ -26,11 +32,20 @@ DECLARE
     source public.serverpod_calendar_fb_source%ROWTYPE;
     head public.serverpod_calendar_fb_request_head%ROWTYPE;
     binding jsonb;
+    reviewed_retry jsonb;
 BEGIN
+    IF (retry_limit IS NULL) <> (retry_audit_digest IS NULL) THEN
+        RAISE EXCEPTION 'Data-free retry requires a complete transport audit reference';
+    END IF;
+    IF retry_limit IS NOT NULL THEN
+        reviewed_retry := public.serverpod_calendar_check_timezone_freebusy_nonacceptance(
+            requested_upgrade, admitted_generation, requested_scope, requested_delivery, retry_limit, retry_audit_digest
+        );
+    END IF;
     observed := public.serverpod_calendar_read_timezone_freebusy_delivery_evidence(
         requested_upgrade, admitted_generation, requested_scope, requested_delivery
     );
-    IF observed->>'transportRequirement' IS DISTINCT FROM 'unattempted' THEN
+    IF reviewed_retry IS NULL AND observed->>'transportRequirement' IS DISTINCT FROM 'unattempted' THEN
         RAISE EXCEPTION 'Data-free carry-forward requires an unattempted delivery';
     END IF;
     IF observed->>'sourceRequirement' IS DISTINCT FROM 'sourceAndRouteProofRequired' THEN
@@ -38,8 +53,10 @@ BEGIN
     END IF;
     SELECT * INTO STRICT delivery FROM public.serverpod_calendar_fb_delivery WHERE id = requested_delivery;
     SELECT * INTO STRICT command FROM public.serverpod_calendar_fb_command WHERE id = delivery."commandId";
-    IF delivery.state <> 'queued' OR delivery."attemptCount" <> 0 OR delivery."leaseFence" <> 0
-        OR delivery."leaseOwner" IS NOT NULL OR delivery."leaseToken" IS NOT NULL OR delivery."leaseUntil" IS NOT NULL
+    IF (reviewed_retry IS NULL AND (
+            delivery.state <> 'queued' OR delivery."attemptCount" <> 0 OR delivery."leaseFence" <> 0
+            OR delivery."leaseOwner" IS NOT NULL OR delivery."leaseToken" IS NOT NULL OR delivery."leaseUntil" IS NOT NULL
+        ))
         OR delivery."terminalAt" IS NOT NULL OR delivery."providerReceipt" IS NOT NULL
         OR delivery."recipientAddress" IS NULL OR delivery."routeRef" IS NULL OR delivery."authorityRef" IS NULL
         OR command.arguments IS NULL OR octet_length(command.arguments) > 16384
@@ -85,13 +102,17 @@ BEGIN
             to_jsonb(source) - ARRAY['payload', 'header'], to_jsonb(head)
         )::text, 'UTF8')), 'hex')
     );
+    IF reviewed_retry IS NOT NULL THEN
+        binding := binding || jsonb_build_object('retryInputDigest', reviewed_retry->'inputDigest');
+    END IF;
     RETURN binding || jsonb_build_object('inputDigest', encode(sha256(convert_to(binding::text, 'UTF8')), 'hex'));
 END;
 $read$;
 
-CREATE FUNCTION public.serverpod_calendar_stage_timezone_freebusy_data_free(
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_stage_timezone_freebusy_data_free(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid,
-    current_report jsonb, candidate_report jsonb, host_authority_digest text
+    current_report jsonb, candidate_report jsonb, host_authority_digest text,
+    retry_limit integer DEFAULT NULL, retry_audit_digest text DEFAULT NULL
 ) RETURNS text
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $stage$
@@ -105,7 +126,7 @@ BEGIN
     END IF;
     PERFORM id FROM public.serverpod_calendar_timezone_activation WHERE id = 1 FOR UPDATE;
     captured := public.serverpod_calendar_read_timezone_freebusy_data_free(
-        requested_upgrade, admitted_generation, requested_scope, requested_delivery
+        requested_upgrade, admitted_generation, requested_scope, requested_delivery, retry_limit, retry_audit_digest
     );
     review_digest := captured->>'inputDigest';
     IF current_report IS DISTINCT FROM jsonb_build_object(
@@ -134,9 +155,10 @@ BEGIN
 END;
 $stage$;
 
-CREATE FUNCTION public.serverpod_calendar_check_timezone_freebusy_data_free(
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_check_timezone_freebusy_data_free(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid,
-    host_authority_digest text
+    host_authority_digest text,
+    retry_limit integer DEFAULT NULL, retry_audit_digest text DEFAULT NULL
 ) RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $check$
@@ -148,7 +170,7 @@ BEGIN
     END IF;
     PERFORM id FROM public.serverpod_calendar_timezone_activation WHERE id = 1 FOR UPDATE;
     captured := public.serverpod_calendar_read_timezone_freebusy_data_free(
-        requested_upgrade, admitted_generation, requested_scope, requested_delivery
+        requested_upgrade, admitted_generation, requested_scope, requested_delivery, retry_limit, retry_audit_digest
     );
     IF NOT EXISTS (
         SELECT FROM public.serverpod_calendar_timezone_freebusy_data_free AS saved
@@ -161,11 +183,11 @@ BEGIN
 END;
 $check$;
 
-REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_freebusy_data_free(uuid, bigint, bigint, uuid)
+REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_freebusy_data_free(uuid, bigint, bigint, uuid, integer, text)
     FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.serverpod_calendar_stage_timezone_freebusy_data_free(uuid, bigint, bigint, uuid, jsonb, jsonb, text)
+REVOKE ALL ON FUNCTION public.serverpod_calendar_stage_timezone_freebusy_data_free(uuid, bigint, bigint, uuid, jsonb, jsonb, text, integer, text)
     FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.serverpod_calendar_check_timezone_freebusy_data_free(uuid, bigint, bigint, uuid, text)
+REVOKE ALL ON FUNCTION public.serverpod_calendar_check_timezone_freebusy_data_free(uuid, bigint, bigint, uuid, text, integer, text)
     FROM PUBLIC;
 
 COMMIT;
