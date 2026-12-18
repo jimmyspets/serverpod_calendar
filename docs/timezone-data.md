@@ -206,6 +206,15 @@ revision. For the last committed page, repeating the previous revision
 and page size returns the saved result. The returned review count
 remains independent of whether the scan is complete.
 
+After the free/busy delivery checkpoint is complete,
+`serverpod_calendar_read_timezone_freebusy_delivery_evidence` rechecks an
+unresolved delivery and summarizes its bounded attempt history. Its
+source and transport requirements are independent. Treat a prior or
+uncertain attempt as review work. A snapshot-based command still needs
+candidate projection proof, while a request or refusal needs its current
+source and route checked. The result contains digests and counts and
+performs no delivery or database writes.
+
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
 It applies the runtime recurrence rule to each artifact with a shared

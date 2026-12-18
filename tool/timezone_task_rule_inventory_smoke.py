@@ -221,8 +221,9 @@ def verify(database):
         INSERT INTO public.{commands} (id, "scopeKey", "ownerKey", "commandId", "criteriaDigest",
             method, action, stamp, payload, "payloadDigest", "byteCount", generation, receipt, "createdAt", "expiresAt")
         SELECT ('61000000-0000-4000-8000-00000000000' || n)::uuid, scope,
-            'Synthetic private owner', gen_random_uuid(), repeat('a',64), 'request', 'share',
-            now(), 'Synthetic private wire', repeat('b',64), 1, 1, 'Synthetic private receipt', now(), now()
+            'Synthetic private owner', gen_random_uuid(), repeat('a',64), 'request', 'request',
+            now(), 'Synthetic private wire', encode(sha256(convert_to('Synthetic private wire', 'UTF8')), 'hex'),
+            22, 1, 'Synthetic private receipt', now(), now()
         FROM (VALUES (1, 'synthetic-source-inventory'), (2, 'synthetic-other')) AS inputs(n, scope);
         INSERT INTO public.{deliveries} (id, "scopeKey", "ownerKey", "commandId",
             "recipientAddress", "routeRef", generation, state, "attemptCount", "nextAttemptAt",
@@ -238,7 +239,7 @@ def verify(database):
             (3, 'synthetic-source-inventory', 1, 'accepted', 1),
             (4, 'synthetic-source-inventory', 1, 'unknown-private-state', 0),
             (5, 'synthetic-source-inventory', 1, 'uncertain', 1),
-            (6, 'synthetic-source-inventory', 1, 'queued', 1),
+            (6, 'synthetic-source-inventory', 1, 'unavailable', 1),
             (7, 'synthetic-other', 2, 'queued', 0)
         ) AS inputs(n, scope, command, state, attempts);
     ''')
@@ -259,6 +260,7 @@ def verify(database):
         "terminal", "unknownState", "claimRequiresReview", "claimRequiresReview",
     ]
     assert rest["items"][0]["hasReceipt"] is True and rest["items"][1]["state"] is None
+    assert rest["items"][-1]["state"] == "unavailable" and rest["items"][-1]["terminalAt"] is None
     sql(database, delivery_page("alarmFiring", f"'{first['nextAfter']}'"),
         expected_error="does not belong to this family and scope")
     sql(database, delivery_page("freeBusy", f"'{delivery_prefix}7'"),
@@ -558,6 +560,42 @@ def verify(database):
     assert sql(database, f"SELECT encode(input_digest, 'hex') FROM {delivery_work} ORDER BY delivery_id LIMIT 1;") == (
         first["items"][0]["inputDigest"]
     )
+
+    def freebusy_evidence(suffix):
+        return f"SELECT public.serverpod_calendar_read_timezone_freebusy_delivery_evidence('{upgrade}', 1, 10, '{delivery_prefix}{suffix}');"
+
+    unattempted = json.loads(sql(database, freebusy_evidence(1)))
+    assert unattempted["sourceRequirement"] == "sourceAndRouteProofRequired"
+    assert unattempted["transportRequirement"] == "unattempted" and unattempted["observedAttempts"] == 0
+    assert unattempted["deliveryInputDigest"] == first["items"][0]["inputDigest"]
+    snapshot_action = f"UPDATE public.{commands} SET action = 'share' WHERE id = '61000000-0000-4000-8000-000000000001';"
+    snapshot_result = sql(database, f"BEGIN; {snapshot_action} {freebusy_evidence(1)} ROLLBACK;").splitlines()[-2]
+    assert json.loads(snapshot_result)["sourceRequirement"] == "snapshotProofRequired"
+    sql(database, freebusy_evidence(3), expected_error="requires captured unresolved work")
+    attempt_rows = f'''
+        INSERT INTO public.serverpod_calendar_fb_attempt
+            ("scopeKey", "ownerKey", "deliveryId", generation, ordinal, "leaseOwner",
+             "startedAt", "finishedAt", outcome, "payloadDigest", "mimeDigest")
+        SELECT d."scopeKey", d."ownerKey", d.id, d.generation, ordinal, gen_random_uuid(), now(), now(),
+            'uncertain', c."payloadDigest", 'Synthetic private MIME marker'
+        FROM public.{deliveries} AS d
+        JOIN public.{commands} AS c ON c.id = d."commandId"
+        CROSS JOIN generate_series(1,63) AS sizes(ordinal)
+        WHERE d.id = '{delivery_prefix}2';
+    '''
+    add_first = attempt_rows.replace("generate_series(1,63)", "generate_series(1,1)")
+    result = sql(database, f"BEGIN; {add_first} {freebusy_evidence(2)} ROLLBACK;").splitlines()[-2]
+    uncertain = json.loads(result)
+    assert uncertain["transportRequirement"] == "requiresReview"
+    assert uncertain["observedAttempts"] == uncertain["matchingAttempts"] == 1
+    assert "private" not in result.lower()
+    over_budget = attempt_rows.replace("generate_series(1,63)", "generate_series(1,65)")
+    result = sql(database, f"BEGIN; {over_budget} {freebusy_evidence(2)} ROLLBACK;").splitlines()[-2]
+    limited = json.loads(result)
+    assert limited["transportRequirement"] == "attemptLimit" and limited["attemptDigest"] is None
+    drift = f'''UPDATE public.{deliveries} SET "attemptCount" = 2 WHERE id = '{delivery_prefix}1';'''
+    sql(database, f"BEGIN; {drift} {freebusy_evidence(1)} ROLLBACK;",
+        expected_error="Captured free/busy delivery observation changed")
 
     tampered_page = deepcopy(calendar_page)
     tampered_page["inputDigest"] = "0" * 64
@@ -1006,6 +1044,7 @@ def main():
                 "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
+                "timezone_freebusy_delivery_evidence_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
