@@ -134,6 +134,14 @@ final class NamedZoneResolver {
     if (rules == null) {
       throw ArgumentError.value(zoneId, 'zoneId', 'Unknown exact IANA name.');
     }
+    return _resolveCivilTime(local, zoneId, rules);
+  }
+
+  static ZoneResolution _resolveCivilTime(
+    CivilDateTime local,
+    String zoneId,
+    _Rules rules,
+  ) {
     // This is only a numeric encoding of wall fields for offset arithmetic.
     // It is not an implicit conversion of the civil value into a UTC instant.
     final wall = DateTime.utc(
@@ -456,6 +464,14 @@ final class NamedZoneResolver {
       location.name: _Rules.fromLocation(location),
   });
 }
+
+/// Resolves a DATE boundary using an already validated offline TZF location.
+DateTime resolveDateBoundaryForArtifact(CalendarDate date, tz.Location zone) =>
+    NamedZoneResolver._resolveCivilTime(
+      CivilDateTime(date: date, hour: 0, minute: 0),
+      zone.name,
+      _Rules.fromLocation(zone),
+    ).instant;
 
 final class _Offset {
   _Offset(tz.TimeZone value)

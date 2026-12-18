@@ -3,11 +3,17 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:serverpod_calendar_core/serverpod_calendar_core.dart';
 import 'package:timezone/timezone.dart' as tz;
 // This tool compares generated TZF artifacts using the same pinned decoder
 // as the runtime and encoder. It does not initialize the host registry.
 // ignore: implementation_imports
 import 'package:timezone/src/tzdb.dart' show tzdbDeserialize;
+
+import 'package:serverpod_calendar_core/src/date_event_span.dart'
+    show projectDateEventSpan;
+import 'package:serverpod_calendar_core/src/named_zone_resolver.dart'
+    show resolveDateBoundaryForArtifact;
 
 const _startMs = -172800000;
 const _endMs = 4102617600000;
@@ -17,11 +23,12 @@ const _maxKeys = 1024;
 const _maxTransitionsPerKey = 2048;
 
 void main(List<String> args) {
-  if (args.length != 4 && args.length != 5) {
+  if (args.length < 4 || args.length > 6) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar_core/tool/'
       'compare_timezone_artifacts.dart OLD.tzf OLD_TOOLCHAIN.json '
-      'CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json [AVAILABILITY_ZONES.json]',
+      'CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json '
+      '[AVAILABILITY_ZONES.json [DATE_BOOKINGS.json]]',
     );
     exitCode = 64;
     return;
@@ -36,9 +43,14 @@ void main(List<String> args) {
       candidateToolchain: jsonDecode(
         utf8.decode(_read(args[3], _maxManifestBytes)),
       ),
-      availabilityZones: args.length == 5
+      availabilityZones: args.length >= 5
           ? _availabilityZoneKeys(
               jsonDecode(utf8.decode(_read(args[4], _maxManifestBytes))),
+            )
+          : null,
+      dateBookings: args.length == 6
+          ? _dateBookingInputs(
+              jsonDecode(utf8.decode(_read(args[5], _maxManifestBytes))),
             )
           : null,
     );
@@ -77,6 +89,7 @@ Map<String, Object> compareTimezoneArtifacts({
   required Uint8List candidateBytes,
   required Object? candidateToolchain,
   List<String>? availabilityZones,
+  List<Object?>? dateBookings,
 }) {
   final current = _artifact(currentBytes, currentToolchain, 'Current');
   final candidate = _artifact(candidateBytes, candidateToolchain, 'Candidate');
@@ -111,8 +124,102 @@ Map<String, Object> compareTimezoneArtifacts({
             daylightChanged: daylightChanges.contains(key),
           ),
       },
+    if (dateBookings != null)
+      'dateBookingProjections': [
+        for (final input in _dateBookingInputs(dateBookings))
+          _dateBookingProof(input, current.locations, candidate.locations),
+      ],
   };
 }
+
+List<Object?> _dateBookingInputs(Object? input) {
+  if (input is! List || input.length > 64) {
+    throw const FormatException('Invalid DATE booking proof list.');
+  }
+  return input;
+}
+
+CalendarDate _bookingDate(Object? value, {required bool exclusiveEnd}) {
+  if (value is! String ||
+      !RegExp(r'^[0-9]{8}$').hasMatch(value) ||
+      value.length != 8) {
+    throw const FormatException('Invalid DATE booking bounds.');
+  }
+  if (exclusiveEnd && value == '21000101') {
+    return const CalendarDate.exclusiveEnd();
+  }
+  try {
+    return CalendarDate(
+      year: int.parse(value.substring(0, 4)),
+      month: int.parse(value.substring(4, 6)),
+      day: int.parse(value.substring(6, 8)),
+    );
+  } on ArgumentError {
+    throw const FormatException('Invalid DATE booking bounds.');
+  }
+}
+
+Map<String, Object> _dateBookingProof(
+  Object? input,
+  Map<String, tz.Location> current,
+  Map<String, tz.Location> candidate,
+) {
+  if (input is! Map ||
+      input.length != 3 ||
+      !input.containsKey('start') ||
+      !input.containsKey('endExclusive')) {
+    throw const FormatException('Invalid DATE booking proof fields.');
+  }
+  final key = _availabilityZoneKeys([input['zone']]).single;
+  final start = _bookingDate(input['start'], exclusiveEnd: false);
+  final end = _bookingDate(input['endExclusive'], exclusiveEnd: true);
+  if (start.compareTo(end) >= 0) {
+    throw const FormatException('Invalid DATE booking bounds.');
+  }
+  final span = DateEventSpan(start: start, end: end);
+  final previous = _projectDateBooking(span, current[key]);
+  final next = _projectDateBooking(span, candidate[key]);
+  final blocked =
+      previous.status == 'missing' ||
+      previous.status == 'unknown' ||
+      next.status == 'missing' ||
+      next.status == 'unknown';
+  return {
+    'current': _projectionJson(previous),
+    'candidate': _projectionJson(next),
+    'outcome': blocked
+        ? 'blocked'
+        : previous.window?.start == next.window?.start &&
+              previous.window?.end == next.window?.end
+        ? 'unchanged'
+        : 'changed',
+  };
+}
+
+typedef _DateProjection = ({String status, UtcWindow? window});
+
+_DateProjection _projectDateBooking(DateEventSpan span, tz.Location? zone) {
+  if (zone == null) return (status: 'missing', window: null);
+  try {
+    final window = projectDateEventSpan(
+      span,
+      (date) => resolveDateBoundaryForArtifact(date, zone),
+    );
+    return (status: window == null ? 'empty' : 'projected', window: window);
+  } on ZoneCoverageException {
+    return (status: 'unknown', window: null);
+  } on ArgumentError {
+    return (status: 'unknown', window: null);
+  }
+}
+
+Map<String, Object> _projectionJson(_DateProjection projection) => {
+  'status': projection.status,
+  if (projection.window case final window?) ...{
+    'start': window.start.toIso8601String(),
+    'endExclusive': window.end.toIso8601String(),
+  },
+};
 
 List<String> _availabilityZoneKeys(Object? input) {
   final syntax = RegExp(r'^[A-Za-z0-9_+./-]+$');
@@ -169,11 +276,13 @@ List<String> _unknownKeys(Map<String, _ZoneProfile> zones) => [
     if (entry.value.offsets.any((step) => step.value == null)) entry.key,
 ]..sort();
 
-({String iana, String digest, Map<String, _ZoneProfile> zones}) _artifact(
-  Uint8List bytes,
-  Object? toolchain,
-  String label,
-) {
+({
+  String iana,
+  String digest,
+  Map<String, _ZoneProfile> zones,
+  Map<String, tz.Location> locations,
+})
+_artifact(Uint8List bytes, Object? toolchain, String label) {
   final timezone = toolchain is Map ? toolchain['timezone'] : null;
   if (timezone is! Map ||
       timezone['package'] != '0.11.2' ||
@@ -232,7 +341,12 @@ List<String> _unknownKeys(Map<String, _ZoneProfile> zones) => [
     }
     zones[zone.name] = _zoneProfile(zone, label);
   }
-  return (iana: iana, digest: digest, zones: zones);
+  return (
+    iana: iana,
+    digest: digest,
+    zones: zones,
+    locations: {for (final zone in locations) zone.name: zone},
+  );
 }
 
 bool _matchesList(Object? input, List<Object> expected) =>
