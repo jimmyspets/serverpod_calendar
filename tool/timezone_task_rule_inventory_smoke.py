@@ -136,6 +136,69 @@ def verify(database):
             '{timezone["tzfSha256"]}', {timezone["profile"]}, '2026f',
             '{timezone["tzfSha256"]}', 2);
     """)
+    source_preflight = f"""
+        SELECT * FROM public.serverpod_calendar_preflight_timezone_source_proofs(
+            '{upgrade}', 1, 1, '{timezone["iana"]}', '{timezone["tzfSha256"]}', {timezone["profile"]},
+            '2026f', '{timezone["tzfSha256"]}', {timezone["profile"]});
+    """
+    sql(database, source_preflight, expected_error="requires complete event, task and availability inventories")
+    completed_source_pages = f"""
+        UPDATE {INVENTORY} SET event_scan_complete = true WHERE upgrade_id = '{upgrade}';
+        INSERT INTO {CURSORS} (upgrade_id, scope_id, family, inventory_complete)
+        SELECT '{upgrade}', scope.id, family.name, true
+        FROM {SCOPES} AS scope CROSS JOIN (VALUES ('task'), ('availability')) AS family(name);
+    """
+    empty_preflight = sql(database, f"BEGIN; {completed_source_pages} {source_preflight} ROLLBACK;").splitlines()
+    assert empty_preflight[-2] == "0|{}"
+
+    preflight_event = "50000000-0000-4000-8000-000000000001"
+    preflight_work = "public.serverpod_calendar_timezone_event_work"
+    recapture_event = f"""
+        {completed_source_pages}
+        UPDATE public.serverpod_calendar_event_data SET content = jsonb_set(content::jsonb, '{{timing}}',
+            '{{"kind":"zoned","zoneId":"Europe/Stockholm",
+                "start":{{"year":2030,"month":1,"day":4,"hour":9}},"duration":{{"hours":1}}}}')::json
+        WHERE "eventId" = '{preflight_event}';
+        INSERT INTO {preflight_work} (upgrade_id, scope_id, event_id, event_revision, required_proofs)
+        VALUES ('{upgrade}', 10, '{preflight_event}', 1, ARRAY['zonedGeometry']);
+    """
+    event_proof_page = f"""
+        SELECT public.serverpod_calendar_read_timezone_geometry_inputs('{upgrade}', 1, 10, 'zoned');
+    """
+    event_page = json.loads(sql(database,
+        f"BEGIN; {recapture_event} {event_proof_page} ROLLBACK;").splitlines()[-2])
+    event_projection = proof_cli(event_page)
+    assert event_projection.returncode == 0, event_projection.stderr
+    staged_event_geometry = f"""
+        SELECT public.serverpod_calendar_record_timezone_geometry_results('{upgrade}', 1, 10, 'zoned', NULL, 64,
+            $proof${event_projection.stdout}$proof$);
+    """
+    sql(database, f"BEGIN; {recapture_event} {source_preflight} ROLLBACK;",
+        expected_error="requires a current supported source proof")
+    carried_event_geometry = sql(database, f"""
+        BEGIN; {recapture_event} {staged_event_geometry} {source_preflight} ROLLBACK;
+    """).splitlines()
+    assert carried_event_geometry[-2] == "1|{}"
+    sql(database, f"""
+        BEGIN; {recapture_event} {staged_event_geometry}
+        UPDATE public.serverpod_calendar_event_data SET content =
+            jsonb_set(content::jsonb, '{{timing,start,hour}}', '10')::json WHERE "eventId" = '{preflight_event}';
+        {source_preflight} ROLLBACK;
+    """, expected_error="requires a current supported source proof")
+    changed_geometry = sql(database, f"""
+        BEGIN; {recapture_event} {staged_event_geometry}
+        UPDATE public.serverpod_calendar_timezone_event_geometry SET outcome = 'changed'
+        WHERE upgrade_id = '{upgrade}' AND event_id = '{preflight_event}';
+        {source_preflight} ROLLBACK;
+    """).splitlines()
+    assert changed_geometry[-2] == "1|{10}"
+    sql(database, f"""
+        BEGIN; {recapture_event}
+        UPDATE {preflight_work} SET required_proofs = ARRAY['invalidTiming']
+        WHERE upgrade_id = '{upgrade}' AND event_id = '{preflight_event}';
+        {source_preflight} ROLLBACK;
+    """, expected_error="has unresolved source inventory blockers")
+
     history_task = "20000000-0000-4000-8000-000000000008"
 
     def identity(day):
@@ -3353,6 +3416,48 @@ def verify(database):
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_availability;") == "4"
 
 
+def verify_activation_switch(database):
+    timezone = json.loads((ROOT / "toolchain.json").read_text(encoding="utf-8"))["timezone"]
+    upgrade = str(uuid4())
+    current = {"iana": timezone["iana"], "sha256": timezone["tzfSha256"], "profile": timezone["profile"]}
+    candidate = dict(current, iana="2026f", sha256="f" * 64)
+    activate = "public.serverpod_calendar_activate_timezone_upgrade"
+    receipt_table = "public.serverpod_calendar_timezone_activation_receipt"
+    gate_query = f"""SELECT mode, generation, preparation_revision, "activeIanaRelease",
+        "pendingUpgradeId" IS NULL FROM {ACTIVATION};"""
+
+    def switch(approvals=None):
+        return f"""
+            SELECT * FROM {activate}('{upgrade}', 1, 1, $old${json.dumps(current)}$old$,
+                $new${json.dumps(candidate)}$new$, $approvals${json.dumps(approvals or {})}$approvals$);
+        """
+
+    sql(database, f"""
+        UPDATE {ACTIVATION} SET mode = 'maintenance' WHERE id = 1;
+        SELECT * FROM {CAPTURE}('{upgrade}', 1, '{current["iana"]}', '{current["sha256"]}', {current["profile"]},
+            '{candidate["iana"]}', '{candidate["sha256"]}', {candidate["profile"]});
+    """)
+    lose_session(database, switch(), committed=False, function_name=activate)
+    assert sql(database, gate_query) == f"maintenance|1|1|{current['iana']}|f"
+    assert sql(database, f"SELECT count(*) FROM {receipt_table};") == "0"
+    lose_session(database, switch(), committed=True, function_name=activate)
+    assert sql(database, gate_query) == f"maintenance|2|2|{candidate['iana']}|t"
+    committed = json.loads(sql(database, switch()))
+    assert committed["scopeCount"] == 0 and committed["writeRows"] == 2 and committed["rewriteBytes"] > 0
+    assert committed["newGeneration"] == 2 and committed["candidateArtifact"]["sha256"] == candidate["sha256"]
+    assert json.loads(sql(database, switch())) == committed
+    sql(database, switch({"booking": {}}), expected_error="retry does not match the committed request")
+
+    # Restore the baseline in this disposable database before the independent
+    # inventory cases. A production rollback always uses a new upgrade.
+    sql(database, f"""
+        DELETE FROM {receipt_table};
+        UPDATE {ACTIVATION} SET mode = 'active', generation = 1, preparation_revision = 1,
+            "activeIanaRelease" = '{current["iana"]}', "activeArtifactDigest" = '{current["sha256"]}'
+        WHERE id = 1;
+    """)
+
+
 def main():
     database = f"calendar_tz_sources_{uuid4().hex}"
     sql("postgres", f'CREATE DATABASE "{database}";')
@@ -3375,6 +3480,7 @@ def main():
                 "timezone_baseline_staging_v1.sql", "timezone_baseline_stage_status_v1.sql",
                 "timezone_final_activation_guards_v1.sql", "timezone_final_activation_receipt_v1.sql",
                 "timezone_final_baseline_preflight_v1.sql", "timezone_final_baseline_write_v1.sql",
+                "timezone_source_proof_activation_preflight_v1.sql",
                 "timezone_booking_review_preflight_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
                 "timezone_alarm_firing_evidence_v1.sql", "timezone_relative_alarm_inputs_v1.sql",
@@ -3399,9 +3505,11 @@ def main():
                 "timezone_organizer_carry_forward_inputs_v1.sql",
                 "timezone_organizer_carry_forward_stage_v1.sql",
                 "timezone_organizer_activation_preflight_v1.sql",
+                "timezone_final_activation_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
+        verify_activation_switch(database)
         verify(database)
     finally:
         sql("postgres", f'DROP DATABASE "{database}";')

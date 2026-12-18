@@ -78,13 +78,19 @@ new upgrade has changed the gate rejects as stale.
 The [activation guards](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_activation_guards_v1.sql)
 lock the exact gate and all captured scopes, then verify both directions
 of the scope set and each revision. They also validate the overall write
-totals supplied by the future typed accounting step. These checks are
+totals supplied by the typed activation checks. These checks are
 available under the closed gate. The [completion receipt reader](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_activation_receipt_v1.sql)
 checks the exact request against the currently committed gate and
 returns the same receipt before and after reopen. The disposable scope
-fixture exercises loss before and after a synthetic commit. The final
-activation writer and reopen transition remain open. Each delivery,
-booking and alarm action requires its own typed reconciliation and evidence.
+fixture exercises loss before and after a synthetic commit. The
+[owner activation procedure](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_activation_v1.sql)
+now rechecks the approved source, booking, retained baseline, organizer,
+free/busy and alarm actions together. It applies the checked writes,
+advances each affected scope once, replaces the artifact identity and
+records the completion receipt in the same transaction. An exact replay
+returns the receipt. An uncovered delivery family needs a complete
+inventory with zero unresolved work. The separate reopen transition and
+end-to-end candidate-worker validation remain open.
 
 The [cleanup command](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_activation_cleanup_v1.sql)
 uses the committed receipt to authorize each page of at most 64 private
@@ -141,6 +147,6 @@ The two hosts exercise ordinary generated-client writes across synthetic
 old, maintenance and candidate gate states. Returning to the old artifact
 fences both running hosts until the old build starts with a fresh
 generation. The test stops its owned processes and removes its test
-database. The gate changes are fixture SQL. The atomic activation,
-worker reconciliation and rollback rehearsal still require the final
-activation transaction.
+database. The gate changes in that two-host test are fixture SQL. The
+two-host rehearsal still needs to exercise the owner activation
+procedure, worker reconciliation and a second switch for rollback.

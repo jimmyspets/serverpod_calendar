@@ -829,8 +829,15 @@ proofs prevent completion. A complete baseline scope satisfies only the
 baseline staging prerequisite for the final activation transaction. The
 [owner baseline write step](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_baseline_write_v1.sql)
 uses the preflight totals and preserves all fields outside the baseline
-profile. The outer activation procedure still has to call it alongside
-the other writes.
+profile. The
+[owner activation procedure](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_activation_v1.sql)
+calls these writes under the final gate locks and in the same transaction
+as the scope and artifact updates and the completion receipt. It requires
+an exact replay and blocks unresolved work in families without an action.
+The [source proof preflight](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_source_proof_activation_preflight_v1.sql)
+recaptures event, task and availability inputs and checks that every
+required current result is present. The separate reopen step and
+end-to-end candidate worker rehearsal remain open.
 
 ## Alternatives and rollback
 
