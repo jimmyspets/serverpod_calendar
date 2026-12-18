@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from timezone_activation_smoke import BASELINE, ROOT, SERVER, sql
-from timezone_scope_capture_smoke import ACTIVATION, CAPTURE, INVENTORY, PREPARATION, SCOPES
+from timezone_scope_capture_smoke import ACTIVATION, CAPTURE, INVENTORY, PREPARATION, SCOPES, lose_session
 
 
 WORK = "public.serverpod_calendar_timezone_event_work"
@@ -22,6 +22,8 @@ READ_DATE = "public.serverpod_calendar_read_timezone_date_inputs"
 RECORD_DATE = "public.serverpod_calendar_record_timezone_date_results"
 GEOMETRY = "public.serverpod_calendar_timezone_event_geometry"
 READ_GEOMETRY = "public.serverpod_calendar_read_timezone_geometry_inputs"
+RECURRING_SPANS = "public.serverpod_calendar_timezone_recurring_event_spans"
+RECORD_SPANS = "public.serverpod_calendar_record_timezone_recurring_event_spans"
 MEMBERSHIP = "public.serverpod_calendar_timezone_event_membership"
 RECORD_ORIGINALS = "public.serverpod_calendar_record_timezone_event_original_results"
 READ_ORIGINALS = "public.serverpod_calendar_read_timezone_event_originals"
@@ -223,6 +225,30 @@ def verify(database):
         ("2030-01-03T09:00:00", "2030-01-03T08:00:00.000Z", "2030-01-04T08:00:00.000Z"),
         ("2030-01-02T09:00:00", "2030-01-02T08:00:00.000Z", "2030-01-02T09:00:00.000Z"),
     ]
+    def record_spans(report=spans_report):
+        return f"SELECT * FROM {RECORD_SPANS}('{upgrade}', 1, 10, NULL, $report${json.dumps(report)}$report$);"
+
+    sql(database, record_spans(original_report), expected_error="does not match the current page")
+    missing = deepcopy(spans_report)
+    missing["entries"][0]["effectiveGeometry"]["candidate"]["originals"].pop()
+    sql(database, record_spans(missing), expected_error="Invalid recurring event span proof")
+    invalid = deepcopy(spans_report)
+    span = invalid["entries"][0]["effectiveGeometry"]["candidate"]["originals"][4]
+    span["endExclusive"] = span["start"]
+    sql(database, record_spans(invalid), expected_error="Invalid recurring event span proof")
+    stale_span = deepcopy(spans_report)
+    stale_span["entries"][0]["inputDigest"] = event_input["inputDigest"]
+    sql(database, record_spans(stale_span), expected_error="Recurring event span input changed")
+    lose_session(database, record_spans(), committed=False, function_name=RECORD_SPANS)
+    assert sql(database, f"SELECT count(*) FROM {RECURRING_SPANS};") == "0"
+    lose_session(database, record_spans(), committed=True, function_name=RECORD_SPANS)
+    assert sql(database, record_spans()) == "0"
+    conflicting = deepcopy(spans_report)
+    conflicting["entries"][0]["effectiveGeometry"]["candidate"]["originals"][0]["start"] = "2030-01-05T08:01:00.000Z"
+    conflicting["entries"][0]["effectiveGeometry"]["outcome"] = "changed"
+    conflicting["entries"][0]["outcome"] = "changed"
+    sql(database, record_spans(conflicting), expected_error="conflicts with its recorded result")
+
     def record_originals(report=original_report):
         return f"SELECT {RECORD_ORIGINALS}('{upgrade}', 1, 10, NULL, $report${json.dumps(report)}$report$);"
 
@@ -314,10 +340,12 @@ def verify(database):
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "2|t|2"
+    assert sql(database, abort) == "2|f|1"
+    assert sql(database, abort) == "1|t|2"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
     assert sql(database, f"SELECT count(*) FROM {MEMBERSHIP};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {RECURRING_SPANS};") == "0"
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_event;") == "8"
 
 
@@ -333,6 +361,7 @@ def main():
                 "timezone_event_date_inputs_v1.sql",
                 "timezone_event_date_results_v1.sql",
                 "timezone_event_originals_v1.sql", "timezone_event_original_results_v1.sql",
+                "timezone_recurring_event_spans_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
