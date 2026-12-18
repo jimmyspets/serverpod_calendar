@@ -1,6 +1,7 @@
 """Exercise real distinct Serverpod builds against synthetic activation gate states."""
 
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ from uuid import uuid4
 
 from timezone_activation_smoke import BASELINE, sql
 from timezone_rehearsal_builds import OUTPUT, ROOT
+from timezone_task_rule_inventory_smoke import install_activation_sql
 
 
 SERVER = ROOT / "example" / "calendar_example" / "calendar_example_server"
@@ -86,7 +88,83 @@ def stop(host):
         host.wait(timeout=20)
 
 
-def verify_admission(dart, runtime, database):
+def activate_and_reopen(dart, database, current_label, candidate_label, generation, check):
+    upgrade = str(uuid4())
+    current = json.loads(subprocess.check_output(
+        [dart, str(OUTPUT / current_label / "compiled_timezone_identity.dill")], cwd=ROOT, text=True, timeout=30
+    ))
+    candidate = json.loads(subprocess.check_output(
+        [dart, str(OUTPUT / candidate_label / "compiled_timezone_identity.dill")], cwd=ROOT, text=True, timeout=30
+    ))
+    manifest = json.loads((OUTPUT / current_label / "toolchain.json").read_text(encoding="utf-8"))["timezone"]
+    if sql(database, 'SELECT count(*) FROM public.serverpod_calendar_identity WHERE "deletedAt" IS NULL;') != "0":
+        raise RuntimeError("The admission rehearsal needs calendar scopes without active calendar sources.")
+    sql(database, """
+        UPDATE public.serverpod_calendar_timezone_activation SET mode = 'maintenance' WHERE id = 1;
+    """)
+    check("closed")
+    args = (f"'{upgrade}', {generation}, {generation}, '{current['iana']}', '{current['sha256']}', "
+            f"{current['profile']}, '{candidate['iana']}', '{candidate['sha256']}', {candidate['profile']}")
+    capture = f"""
+        SELECT * FROM public.serverpod_calendar_capture_timezone_scopes(
+            '{upgrade}', {generation}, '{current['iana']}', '{current['sha256']}', {current['profile']},
+            '{candidate['iana']}', '{candidate['sha256']}', {candidate['profile']}, 64, {generation});
+    """
+    assert sql(database, capture).endswith("|t")
+    report = {"current": {key: current[key] for key in ("iana", "sha256")},
+              "candidate": {key: candidate[key] for key in ("iana", "sha256")},
+              "profile": current["profile"], "utcPadding": manifest["utcPadding"], "availabilityZoneImpact": {}}
+    scope_ids = sql(database, """
+        SELECT id FROM public.serverpod_calendar_scope ORDER BY id;
+    """).splitlines()
+    for scope in map(int, scope_ids):
+        setup = f"'{upgrade}', {generation}, {scope}"
+        assert sql(database, f"""
+            SELECT * FROM public.serverpod_calendar_scan_timezone_calendars({setup}, $report${json.dumps(report)}$report$);
+        """).endswith("|t")
+        assert sql(database, f"""
+            SELECT * FROM public.serverpod_calendar_capture_timezone_events({setup});
+        """).endswith("|t")
+        for family in ("task", "availability"):
+            assert sql(database, f"""
+                SELECT * FROM public.serverpod_calendar_capture_timezone_sources({setup}, '{family}');
+            """).endswith("|t")
+        assert sql(database, f"""
+            SELECT bool_and(captured.scan_complete AND captured.review_required = 0)
+            FROM unnest(public.serverpod_calendar_timezone_delivery_families()) AS family(name)
+            CROSS JOIN LATERAL public.serverpod_calendar_capture_timezone_delivery_inventory(
+                {setup}, family.name, 0
+            ) AS captured;
+        """) == "t"
+
+    activate = f"""
+        SELECT public.serverpod_calendar_activate_timezone_upgrade('{upgrade}', {generation}, {generation},
+            $current${json.dumps(current)}$current$, $candidate${json.dumps(candidate)}$candidate$, '{{}}');
+    """
+    receipt = json.loads(sql(database, activate))
+    assert json.loads(sql(database, activate)) == receipt
+    assert receipt["newGeneration"] == generation + 1 and receipt["scopeCount"] == len(scope_ids)
+    check("closed")
+    cleanup = f"SELECT * FROM public.serverpod_calendar_cleanup_timezone_activation({args}, 64);"
+    for _ in range(128):
+        if sql(database, cleanup).endswith("|t"):
+            break
+    else:
+        raise RuntimeError("The disposable timezone scope cleanup did not finish.")
+    # These are synthetic owner attestations. The probe combines the exact
+    # compiled candidate identity, the receipt, and both live hosts denying
+    # ordinary access while admission is closed.
+    plan_digest = sha256(json.dumps(receipt, sort_keys=True).encode()).hexdigest()
+    rehearsal_digest = sha256(f"closed:{candidate['sha256']}:{plan_digest}".encode()).hexdigest()
+    reopen = f"""
+        SELECT public.serverpod_calendar_reopen_timezone_upgrade({args},
+            $receipt${json.dumps(receipt)}$receipt$, '{plan_digest}', '{rehearsal_digest}');
+    """
+    assert json.loads(sql(database, reopen)) == receipt
+    assert json.loads(sql(database, reopen)) == receipt
+
+
+def verify_admission(dart, runtime, database, atomic=False):
     hosts = []
 
     def start(label, generation, port, apply_migrations=False):
@@ -109,21 +187,30 @@ def verify_admission(dart, runtime, database):
         raise RuntimeError(f"Synthetic host {label} did not start. See {log}.")
 
     def check(phase):
-        subprocess.run([dart, "run", str(CLIENT), phase], cwd=ROOT, check=True, timeout=90)
+        options = ["--leave-empty"] if atomic else []
+        subprocess.run([dart, "run", str(CLIENT), phase, *options], cwd=ROOT, check=True, timeout=90)
 
     try:
         sql(database, BASELINE.read_text(encoding="utf-8"))
         set_gate(database, "old", 1, "active")
         old = start("old", 1, OLD_PORT, apply_migrations=True)
         start("candidate", 2, CANDIDATE_PORT)
+        if atomic:
+            install_activation_sql(database, include_baseline=False)
         check("old")
-        set_gate(database, "candidate", 2, "maintenance")
-        check("closed")
-        set_gate(database, "candidate", 2, "active")
+        if atomic:
+            activate_and_reopen(dart, database, "old", "candidate", 1, check)
+        else:
+            set_gate(database, "candidate", 2, "maintenance")
+            check("closed")
+            set_gate(database, "candidate", 2, "active")
         check("candidate")
-        set_gate(database, "old", 3, "maintenance")
-        check("closed")
-        set_gate(database, "old", 3, "active")
+        if atomic:
+            activate_and_reopen(dart, database, "candidate", "old", 2, check)
+        else:
+            set_gate(database, "old", 3, "maintenance")
+            check("closed")
+            set_gate(database, "old", 3, "active")
         check("closed")
         stop(old)
         start("old", 3, OLD_PORT)
@@ -136,6 +223,7 @@ def verify_admission(dart, runtime, database):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reuse-bundles", action="store_true", help="Run using previously built rehearsal bundles.")
+    parser.add_argument("--atomic", action="store_true", help="Run the real owner switch and reopen procedures.")
     args = parser.parse_args()
     dart = shutil.which("dart")
     if dart is None:
@@ -150,7 +238,7 @@ def main():
     runtime = configure_runtime(database)
     sql("postgres", f'CREATE DATABASE "{database}";')
     try:
-        verify_admission(dart, runtime, database)
+        verify_admission(dart, runtime, database, atomic=args.atomic)
     finally:
         sql("postgres", f'DROP DATABASE "{database}";')
 

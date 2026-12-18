@@ -3448,6 +3448,54 @@ def verify_activation_switch(database):
     assert json.loads(sql(database, switch())) == committed
     sql(database, switch({"booking": {}}), expected_error="retry does not match the committed request")
 
+    reopen = "public.serverpod_calendar_reopen_timezone_upgrade"
+
+    def reopen_call(probe=committed, audit="a", rehearsal="b"):
+        return f"""
+            SELECT * FROM {reopen}('{upgrade}', 1, 1, '{current["iana"]}', '{current["sha256"]}', {current["profile"]},
+                '{candidate["iana"]}', '{candidate["sha256"]}', {candidate["profile"]},
+                $probe${json.dumps(probe)}$probe$, repeat('{audit}', 64), repeat('{rehearsal}', 64));
+        """
+
+    sql(database, reopen_call(dict(committed, newGeneration=3)),
+        expected_error="requires the current candidate host probe")
+    sql(database, reopen_call(rehearsal="?"), expected_error="Invalid timezone reopen evidence")
+    sql(database, f"""
+        BEGIN; INSERT INTO {INVENTORY} (upgrade_id, scope_id, captured_revision) VALUES ('{upgrade}', 10, 1);
+        {reopen_call()} ROLLBACK;
+    """, expected_error="requires completed cleanup under the closed gate")
+    lose_session(database, reopen_call(), committed=False, function_name=reopen)
+    assert sql(database, gate_query) == f"maintenance|2|2|{candidate['iana']}|t"
+    lose_session(database, reopen_call(), committed=True, function_name=reopen)
+    assert sql(database, gate_query) == f"active|2|2|{candidate['iana']}|t"
+    assert json.loads(sql(database, reopen_call())) == committed
+    sql(database, reopen_call(audit="c"), expected_error="retry does not match the recorded evidence")
+
+    # Rollback requires a fresh upgrade and a fresh generation.
+    reverse_upgrade = str(uuid4())
+    sql(database, f"UPDATE {ACTIVATION} SET mode = 'maintenance' WHERE id = 1;")
+    reverse_capture = f"""
+        SELECT * FROM {CAPTURE}('{reverse_upgrade}', 2, '{candidate["iana"]}', '{candidate["sha256"]}',
+            {candidate["profile"]}, '{current["iana"]}', '{current["sha256"]}', {current["profile"]}, 64, 2);
+    """
+    sql(database, reverse_capture.replace(reverse_upgrade, upgrade), expected_error="requires a new upgrade identity")
+    sql(database, reverse_capture)
+    reverse_switch = f"""
+        SELECT * FROM {activate}('{reverse_upgrade}', 2, 2, $old${json.dumps(candidate)}$old$,
+            $new${json.dumps(current)}$new$, '{{}}');
+    """
+    returned = json.loads(sql(database, reverse_switch))
+    assert returned["newGeneration"] == 3 and returned["candidateArtifact"]["sha256"] == current["sha256"]
+    assert sql(database, gate_query) == f"maintenance|3|3|{current['iana']}|t"
+    sql(database, reopen_call(), expected_error="receipt does not match")
+    reverse_reopen = f"""
+        SELECT * FROM {reopen}('{reverse_upgrade}', 2, 2, '{candidate["iana"]}', '{candidate["sha256"]}',
+            {candidate["profile"]}, '{current["iana"]}', '{current["sha256"]}', {current["profile"]},
+            $probe${json.dumps(returned)}$probe$, repeat('c', 64), repeat('d', 64));
+    """
+    assert json.loads(sql(database, reverse_reopen)) == returned
+    assert sql(database, gate_query) == f"active|3|3|{current['iana']}|t"
+
     # Restore the baseline in this disposable database before the independent
     # inventory cases. A production rollback always uses a new upgrade.
     sql(database, f"""
@@ -3458,57 +3506,64 @@ def verify_activation_switch(database):
     """)
 
 
+def install_activation_sql(database, *, definition=None, include_baseline=True):
+    schema = [] if definition is None else [definition]
+    baseline = [BASELINE] if include_baseline else []
+    for path in (*schema, *baseline, PREPARATION, *(
+        BASELINE.with_name(name) for name in (
+            "timezone_calendar_zone_scan_v1.sql", "timezone_preparation_abort_v1.sql",
+            "timezone_event_inventory_v1.sql", "timezone_task_rule_inventory_v1.sql",
+            "timezone_task_inputs_v1.sql", "timezone_task_results_v1.sql",
+            "timezone_availability_inputs_v1.sql", "timezone_availability_results_v1.sql",
+            "timezone_task_originals_v1.sql", "timezone_event_date_inputs_v1.sql",
+            "timezone_event_date_results_v1.sql", "timezone_event_originals_v1.sql",
+            "timezone_event_original_results_v1.sql", "timezone_task_original_results_v1.sql",
+            "timezone_recurring_event_horizon_v1.sql", "timezone_recurring_task_horizon_v1.sql",
+            "timezone_availability_horizon_v1.sql", "timezone_calendar_availability_v1.sql",
+            "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
+            "timezone_booking_overlap_evidence_v1.sql", "timezone_booking_host_review_v1.sql",
+            "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
+            "timezone_baseline_staging_v1.sql", "timezone_baseline_stage_status_v1.sql",
+            "timezone_final_activation_guards_v1.sql", "timezone_final_activation_receipt_v1.sql",
+            "timezone_final_baseline_preflight_v1.sql", "timezone_final_baseline_write_v1.sql",
+            "timezone_source_proof_activation_preflight_v1.sql",
+            "timezone_booking_review_preflight_v1.sql",
+            "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
+            "timezone_alarm_firing_evidence_v1.sql", "timezone_relative_alarm_inputs_v1.sql",
+            "timezone_relative_alarm_results_v1.sql",
+            "timezone_fixed_alarm_inputs_v1.sql", "timezone_fixed_alarm_results_v1.sql",
+            "timezone_alarm_plan_evidence_v1.sql", "timezone_alarm_plan_inputs_v1.sql",
+            "timezone_alarm_plan_results_v1.sql", "timezone_alarm_carry_forward_v1.sql",
+            "timezone_alarm_rebuild_write_v1.sql",
+            "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
+            "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
+            "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
+            "timezone_organizer_wire_inputs_v1.sql", "timezone_organizer_wire_results_v1.sql",
+            "timezone_freebusy_carry_forward_inputs_v1.sql",
+            "timezone_freebusy_data_free_v1.sql",
+            "timezone_freebusy_acceptance_stage_v1.sql",
+            "timezone_freebusy_acceptance_preflight_v1.sql",
+            "timezone_freebusy_nonacceptance_v1.sql",
+            "timezone_freebusy_command_binding_stage_v1.sql",
+            "timezone_freebusy_command_activation_preflight_v1.sql",
+            "timezone_freebusy_activation_write_v1.sql",
+            "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
+            "timezone_organizer_carry_forward_inputs_v1.sql",
+            "timezone_organizer_carry_forward_stage_v1.sql",
+            "timezone_organizer_activation_preflight_v1.sql",
+            "timezone_final_activation_v1.sql", "timezone_final_reopen_v1.sql",
+            "timezone_committed_upgrade_identity_v1.sql", "timezone_final_activation_cleanup_v1.sql",
+        )
+    )):
+        sql(database, path.read_text(encoding="utf-8"))
+
+
 def main():
     database = f"calendar_tz_sources_{uuid4().hex}"
     sql("postgres", f'CREATE DATABASE "{database}";')
     try:
         definition = sorted((SERVER / "migrations").glob("*/definition.sql"))[-1]
-        for path in (definition, BASELINE, PREPARATION, *(
-            BASELINE.with_name(name) for name in (
-                "timezone_calendar_zone_scan_v1.sql", "timezone_preparation_abort_v1.sql",
-                "timezone_event_inventory_v1.sql", "timezone_task_rule_inventory_v1.sql",
-                "timezone_task_inputs_v1.sql", "timezone_task_results_v1.sql",
-                "timezone_availability_inputs_v1.sql", "timezone_availability_results_v1.sql",
-                "timezone_task_originals_v1.sql", "timezone_event_date_inputs_v1.sql",
-                "timezone_event_date_results_v1.sql", "timezone_event_originals_v1.sql",
-                "timezone_event_original_results_v1.sql", "timezone_task_original_results_v1.sql",
-                "timezone_recurring_event_horizon_v1.sql", "timezone_recurring_task_horizon_v1.sql",
-                "timezone_availability_horizon_v1.sql", "timezone_calendar_availability_v1.sql",
-                "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
-                "timezone_booking_overlap_evidence_v1.sql", "timezone_booking_host_review_v1.sql",
-                "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
-                "timezone_baseline_staging_v1.sql", "timezone_baseline_stage_status_v1.sql",
-                "timezone_final_activation_guards_v1.sql", "timezone_final_activation_receipt_v1.sql",
-                "timezone_final_baseline_preflight_v1.sql", "timezone_final_baseline_write_v1.sql",
-                "timezone_source_proof_activation_preflight_v1.sql",
-                "timezone_booking_review_preflight_v1.sql",
-                "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
-                "timezone_alarm_firing_evidence_v1.sql", "timezone_relative_alarm_inputs_v1.sql",
-                "timezone_relative_alarm_results_v1.sql",
-                "timezone_fixed_alarm_inputs_v1.sql", "timezone_fixed_alarm_results_v1.sql",
-                "timezone_alarm_plan_evidence_v1.sql", "timezone_alarm_plan_inputs_v1.sql",
-                "timezone_alarm_plan_results_v1.sql", "timezone_alarm_carry_forward_v1.sql",
-                "timezone_alarm_rebuild_write_v1.sql",
-                "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
-                "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
-                "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
-                "timezone_organizer_wire_inputs_v1.sql", "timezone_organizer_wire_results_v1.sql",
-                "timezone_freebusy_carry_forward_inputs_v1.sql",
-                "timezone_freebusy_data_free_v1.sql",
-                "timezone_freebusy_acceptance_stage_v1.sql",
-                "timezone_freebusy_acceptance_preflight_v1.sql",
-                "timezone_freebusy_nonacceptance_v1.sql",
-                "timezone_freebusy_command_binding_stage_v1.sql",
-                "timezone_freebusy_command_activation_preflight_v1.sql",
-                "timezone_freebusy_activation_write_v1.sql",
-                "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
-                "timezone_organizer_carry_forward_inputs_v1.sql",
-                "timezone_organizer_carry_forward_stage_v1.sql",
-                "timezone_organizer_activation_preflight_v1.sql",
-                "timezone_final_activation_v1.sql",
-            )
-        )):
-            sql(database, path.read_text(encoding="utf-8"))
+        install_activation_sql(database, definition=definition)
         verify_activation_switch(database)
         verify(database)
     finally:

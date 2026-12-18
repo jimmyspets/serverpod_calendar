@@ -70,7 +70,7 @@ method-specific context and coordinated authorization without claiming
 delivery. The SQL staging command is owner-only.
 
 Use `CalendarModule.checkTimezoneOrganizerCarryForward` in the same
-transaction as the future final activation writer, after it locks the
+transaction as the owner activation procedure, after it locks the
 complete scope set. The call obtains a fresh coordinated host check and
 recaptures the exact staged disposition. The writer must require this
 check for the whole unresolved organizer inventory. The

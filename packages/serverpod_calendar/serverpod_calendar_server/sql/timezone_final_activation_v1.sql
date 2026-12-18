@@ -2,7 +2,8 @@
 BEGIN;
 
 ALTER TABLE public.serverpod_calendar_timezone_activation_receipt
-    ADD COLUMN IF NOT EXISTS request_digest bytea CHECK (octet_length(request_digest) = 32);
+    ADD COLUMN IF NOT EXISTS request_digest bytea CHECK (octet_length(request_digest) = 32),
+    ADD COLUMN IF NOT EXISTS reopen_digest bytea CHECK (octet_length(reopen_digest) = 32);
 
 CREATE OR REPLACE FUNCTION public.serverpod_calendar_activate_timezone_upgrade(
     requested_upgrade uuid, admitted_generation bigint, expected_preparation_revision bigint,
@@ -198,7 +199,7 @@ BEGIN
         calculation_profile = EXCLUDED.calculation_profile, scope_count = EXCLUDED.scope_count,
         scope_input_digest = EXCLUDED.scope_input_digest, write_rows = EXCLUDED.write_rows,
         rewrite_bytes = EXCLUDED.rewrite_bytes, committed_at = EXCLUDED.committed_at,
-        request_digest = EXCLUDED.request_digest;
+        request_digest = EXCLUDED.request_digest, reopen_digest = NULL;
     GET DIAGNOSTICS written = ROW_COUNT;
     IF written <> 1 THEN
         RAISE EXCEPTION 'Timezone activation receipt write differed from preflight';

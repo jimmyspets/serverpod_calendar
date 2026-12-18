@@ -287,8 +287,8 @@ rechecked against the current coordinated audit. Its
 [activation preflight](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_acceptance_preflight_v1.sql)
 locks the captured scopes, accounts for each accepted delivery, and
 adds one terminal command write only when no pending sibling remains.
-The final writer still needs to apply these actions and combine them
-with the other delivery dispositions.
+The owner activation procedure applies these actions with the other
+checked free/busy dispositions.
 [Verified non-acceptance](../timezone-freebusy-nonacceptance-proposal.md)
 binds the whole interrupted ledger. Retry preflight requires exact
 packet and source evidence and the current coordinated audit. Data-free
@@ -360,7 +360,8 @@ host-coordinated transaction. The
 requires complete inventory and fresh coordinated authority for every
 unresolved organizer invitation or information delivery. It accounts for
 approved carry-forward without queue writes and blocks attempted work.
-The final activation procedure still has to call this preflight.
+The owner activation procedure calls this preflight under the final
+activation locks.
 
 ## Database activation model under review
 
@@ -836,8 +837,10 @@ as the scope and artifact updates and the completion receipt. It requires
 an exact replay and blocks unresolved work in families without an action.
 The [source proof preflight](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_source_proof_activation_preflight_v1.sql)
 recaptures event, task and availability inputs and checks that every
-required current result is present. The separate reopen step and
-end-to-end candidate worker rehearsal remain open.
+required current result is present. The [separate reopen procedure](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_reopen_v1.sql)
+requires cleanup, the exact candidate probe, and the trusted host's
+reconciliation and rehearsal evidence. End-to-end delivery of nonempty
+candidate worker queues remains open.
 
 ## Alternatives and rollback
 
