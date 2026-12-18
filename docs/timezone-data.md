@@ -175,6 +175,18 @@ artifact. A shared 50,000-comparison cap and 512-change limit apply.
 Host resource mapping, recording review decisions, and authorized
 free/busy require separate evidence.
 
+The owner-only `serverpod_calendar_read_timezone_retained_source`
+function returns one private captured source. Supply the returned JSON
+to standard input of `timezone_retained_import_source_proof.dart` and
+pass the paired reviewed TZF files and manifests in the same order as
+the timing CLI. Use a private local pipe and keep the raw capture out of
+logs and version control. The build must exactly match the current TZF.
+The tool reuses the old baseline validators, requires canonical equality,
+and checks the complete offset and daylight functions for referenced
+zones. Tasks with detached state or history block this proof. The tool
+returns a digest-bound report without source content. It performs no
+database writes.
+
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
 It applies the runtime recurrence rule to each artifact with a shared

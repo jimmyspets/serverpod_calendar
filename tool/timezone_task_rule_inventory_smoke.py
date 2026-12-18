@@ -365,6 +365,41 @@ def verify(database):
     lose_session(database, blocked_stmt, committed=True, function_name=RECORD_COMBINED)
     assert sql(database, blocked_stmt) == "0"
 
+    retained_read = f"SELECT public.serverpod_calendar_read_timezone_retained_source('{upgrade}', 1, 10, 'availability', '{rule_id}');"
+    synthetic_baseline = {"profile": "obsolete", "canonicalValue": "Synthetic private baseline"}
+    retained_page = json.loads(sql(database, f'''
+        BEGIN;
+        {two_rules}
+        UPDATE public.serverpod_calendar_availability_data
+        SET "importBaseline" = $baseline${json.dumps(synthetic_baseline)}$baseline$::json
+        WHERE "availabilityId" = '{rule_id}';
+        {retained_read}
+        ROLLBACK;
+    ''').splitlines()[-2])
+    result = proof_cli(retained_page, retained_source=True)
+    assert result.returncode == 0, result.stderr
+    retained = json.loads(result.stdout)
+    assert retained["outcome"] == "blocked" and retained["reason"] == "baselineProfileMismatch"
+    assert retained["inputDigest"] == retained_page["inputDigest"]
+    assert retained["sourceId"] == rule_id and retained["sourceRevision"] == 1
+    assert "Synthetic private baseline" not in result.stdout and "Private rule text" not in result.stdout
+    malformed_page = json.loads(sql(database,
+        f"BEGIN; {two_rules} {retained_read} ROLLBACK;").splitlines()[-2])
+    result = proof_cli(malformed_page, retained_source=True)
+    assert result.returncode == 0, result.stderr
+    malformed = json.loads(result.stdout)
+    assert malformed["reason"] == "invalidRetainedSource"
+    assert malformed["inputDigest"] == malformed_page["inputDigest"]
+    stale_capture = deepcopy(retained_page)
+    stale_capture["snapshotJson"] += " "
+    result = proof_cli(stale_capture, retained_source=True)
+    assert result.returncode != 0 and not result.stdout
+    sql(database, retained_read.replace(rule_id, many_rule["ruleId"]),
+        expected_error="does not belong to the retained source inventory")
+    stale_row = f"UPDATE public.serverpod_calendar_availability SET revision = 99 WHERE id = '{rule_id}';"
+    sql(database, f"BEGIN; {stale_row} {retained_read} ROLLBACK;",
+        expected_error="revision changed or could not be read")
+
     tampered_page = deepcopy(calendar_page)
     tampered_page["inputDigest"] = "0" * 64
     tampered_report = proof_cli(tampered_page, mode="--calendar-availability")
@@ -804,6 +839,7 @@ def main():
                 "timezone_recurring_event_horizon_v1.sql", "timezone_recurring_task_horizon_v1.sql",
                 "timezone_availability_horizon_v1.sql", "timezone_calendar_availability_v1.sql",
                 "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
+                "timezone_retained_source_inputs_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))

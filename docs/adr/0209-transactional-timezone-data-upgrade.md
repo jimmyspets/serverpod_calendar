@@ -99,6 +99,22 @@ requiring unavailable original source, a new fixture or a host decision
 blocks the initial upgrade until resolved through an explicitly reviewed
 workflow. This batch does not invent historical source proof.
 
+The [owner-only retained source reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_retained_source_inputs_v1.sql)
+captures one inventoried event, task or availability definition under
+the closed gate and recorded scope and source revisions. It binds the
+private input to both artifacts and never adds source text to a
+preparation table. The
+[offline retained baseline proof](../../packages/serverpod_calendar/serverpod_calendar_server/tool/timezone_retained_import_source_proof.dart)
+validates the input with the exact old build and compares the stored
+baseline profile and canonical source against the current row. It
+compares full-horizon offsets and daylight flags for every referenced
+exact zone key under both artifacts. Changed, missing or unknown source
+zones return a blocker. Task occurrence and history dependencies and
+event future content rules require further evidence. The report binds the
+capture and canonical digests and contains no source text, protocol UIDs or
+timezone keys. Evidence recording, baseline staging and application
+remain open.
+
 Relative reminders tied to affected originals are reconciled on the
 candidate timing. Preserve personal actions, already accepted firings
 and fixed UTC alarm and snooze instants. Fence superseded pending plans
