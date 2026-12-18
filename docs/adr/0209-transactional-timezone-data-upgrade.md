@@ -226,8 +226,14 @@ the exact candidate build. Each report identifies which artifact it
 validated and binds the captured input digest. Different capture
 digests cannot establish a paired result. The candidate runs the
 same checkpoint validation against its own timezone data. Current
-canonical state, paired result recording, current authority and
-delivery disposition remain open.
+canonical state, current authority and delivery disposition remain open.
+The [paired checkpoint recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_checkpoint_results_v1.sql)
+rechecks the same captured publication and attempt history under the
+closed gate. It accepts a pair only when both reports use the same
+input and identify the correct artifact sides. It records both
+outcomes and requires matching publication kinds for a valid pair.
+Exact retries replay the result. Bounded abort removes paired
+evidence before deleting delivery work.
 
 ## Database activation model under review
 
