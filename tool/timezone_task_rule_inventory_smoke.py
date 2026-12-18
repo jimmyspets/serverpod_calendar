@@ -2112,6 +2112,50 @@ def verify(database):
         {carry_forward} ROLLBACK;
     """, expected_error="requires an unclaimed delivery and current source")
 
+
+    stage_recorder = "public.serverpod_calendar_stage_timezone_organizer_carry_forward"
+    stage_check = "public.serverpod_calendar_check_timezone_organizer_carry_forward"
+    stage_table = "public.serverpod_calendar_timezone_organizer_carry_forward"
+    carry_args = f"'{upgrade}', 1, 10, '{organizer_delivery}'"
+
+    def stage_carry(reviewed=carry["carryForwardDigest"], authority="a"):
+        return f"SELECT * FROM {stage_recorder}({carry_args}, '{reviewed}', repeat('{authority}', 64));"
+
+    def check_carry(authority="a"):
+        return f"SELECT {stage_check}({carry_args}, repeat('{authority}', 64));"
+
+    sql(database, f"BEGIN; {valid_pair} {check_carry()} ROLLBACK;",
+        expected_error="requires a current disposition and authority binding")
+    sql(database, f"BEGIN; {valid_pair} {stage_carry(reviewed='b' * 64)} ROLLBACK;",
+        expected_error="reviewed evidence changed")
+    staged_result = sql(database, f"BEGIN; {valid_pair} {stage_carry()} {stage_carry()} ROLLBACK;")
+    assert staged_result.splitlines()[-3:-1] == ["1", "0"]
+    sql(database, f"BEGIN; {valid_pair} {stage_carry()} {stage_carry(authority='b')} ROLLBACK;",
+        expected_error="conflicts with the recorded disposition")
+    sql(database, f"BEGIN; {valid_pair} {stage_carry()} {check_carry(authority='b')} ROLLBACK;",
+        expected_error="requires a current disposition and authority binding")
+    sql(database, f"""
+        BEGIN; {valid_pair} {stage_carry()}
+        UPDATE public.serverpod_calendar_event SET revision = revision + 1 WHERE id = '{carry["eventId"]}';
+        {check_carry()} ROLLBACK;
+    """, expected_error="requires a current disposition and authority binding")
+    delivery_row = f"""
+        SELECT to_jsonb(delivery) FROM public.serverpod_calendar_scheduling_delivery AS delivery
+        WHERE id = '{organizer_delivery}';
+    """
+    before = sql(database, delivery_row)
+    checked = sql(database, f"BEGIN; {valid_pair} {stage_carry()} {check_carry()} {delivery_row} ROLLBACK;")
+    assert json.loads(checked.splitlines()[-2]) == json.loads(before)
+
+    lose_session(database, valid_pair + stage_carry(), committed=False, function_name=stage_recorder)
+    assert sql(database, f"SELECT count(*) FROM {stage_table};") == "0"
+    cleaned = sql(database, f"""
+        BEGIN; {valid_pair} {stage_carry()}
+        SELECT * FROM {ABORT}('{upgrade}', 1, 1, 64);
+        SELECT count(*) FROM {stage_table}; ROLLBACK;
+    """)
+    assert cleaned.splitlines()[-2] == "0"
+
     lose_session(database, paired_stmt, committed=False, function_name=checkpoint_recorder)
     assert sql(database, f"SELECT count(*) FROM {checkpoint_evidence_table};") == "0"
     lose_session(database, paired_stmt, committed=True, function_name=checkpoint_recorder)
@@ -2191,6 +2235,7 @@ def main():
                 "timezone_organizer_wire_inputs_v1.sql", "timezone_organizer_wire_results_v1.sql",
                 "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
                 "timezone_organizer_carry_forward_inputs_v1.sql",
+                "timezone_organizer_carry_forward_stage_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))

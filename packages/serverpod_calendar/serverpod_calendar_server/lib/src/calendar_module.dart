@@ -54,6 +54,7 @@ import 'availability_wire_output.dart';
 import 'availability_import_baseline.dart';
 
 part 'calendar_timezone_activation.dart';
+part 'calendar_timezone_organizer_carry_forward.dart';
 part 'calendar_timezone_organizer_checkpoint.dart';
 part 'calendar_publication.dart';
 part 'calendar_invitations.dart';
@@ -392,6 +393,67 @@ abstract final class CalendarModule {
       await _InvitationResponseWorker(service).run();
       await _InvitationSuffixWorker(service).run();
     }
+  }
+
+  /// Stage an exact organizer delivery from the host's coordinated
+  /// maintenance transaction after reviewing the captured digest.
+  static Future<void> stageTimezoneOrganizerCarryForward(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required String reviewedDigest,
+    required String hostAuthorityDigest,
+  }) => _timezoneOrganizerCarryForward(
+    session,
+    transaction,
+    upgradeId: upgradeId,
+    scopeId: scopeId,
+    deliveryId: deliveryId,
+    reviewedDigest: reviewedDigest,
+    hostAuthorityDigest: hostAuthorityDigest,
+  );
+
+  /// Reauthorize an exact organizer delivery inside the host's final
+  /// coordinated activation transaction. This does not claim delivery.
+  static Future<void> checkTimezoneOrganizerCarryForward(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required String hostAuthorityDigest,
+  }) => _timezoneOrganizerCarryForward(
+    session,
+    transaction,
+    upgradeId: upgradeId,
+    scopeId: scopeId,
+    deliveryId: deliveryId,
+    hostAuthorityDigest: hostAuthorityDigest,
+  );
+
+  static Future<void> _timezoneOrganizerCarryForward(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required String hostAuthorityDigest,
+    String? reviewedDigest,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.scheduling == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(session, runtime!)._timezoneOrganizerCarryForward(
+      transaction,
+      upgradeId: upgradeId,
+      scopeId: scopeId,
+      deliveryId: deliveryId,
+      reviewedDigest: reviewedDigest,
+      hostAuthorityDigest: hostAuthorityDigest,
+    );
   }
 
   /// Trusted bounded scheduling worker; no client or fabricated login.

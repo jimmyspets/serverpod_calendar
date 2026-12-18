@@ -58,3 +58,20 @@ policy revocation, and cleanup. Use only a synthetic transport. Verify
 that the queue and attempt history stay byte-for-byte unchanged through
 activation and that the candidate worker performs the normal fenced
 claim only after reopen.
+
+## Trusted maintenance calls
+
+Use `CalendarModule.stageTimezoneOrganizerCarryForward` with the reviewed
+proof digest in an owner transaction admitted for the exact old build and
+generation. The trusted host supplies a digest of its current coordinated
+authority and retains the corresponding audit evidence. The call checks
+the current publication, source and route through the scheduling worker's
+method-specific context and coordinated authorization without claiming
+delivery. The SQL staging command is owner-only.
+
+Use `CalendarModule.checkTimezoneOrganizerCarryForward` in the same
+transaction as the future final activation writer, after it locks the
+complete scope set. The call obtains a fresh coordinated host check and
+recaptures the exact staged disposition. The writer must require this
+check for the whole unresolved organizer inventory. Abort and
+post-commit cleanup discard staged dispositions before delivery work.
