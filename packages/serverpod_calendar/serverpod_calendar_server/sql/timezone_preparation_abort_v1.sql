@@ -119,6 +119,19 @@ BEGIN
         removed := removed + event_removed;
     END IF;
     remaining := page_size - removed;
+    IF to_regclass('public.serverpod_calendar_timezone_event_membership') IS NOT NULL THEN
+        WITH page AS (
+            SELECT scope_id, event_id FROM public.serverpod_calendar_timezone_event_membership
+            WHERE upgrade_id = requested_upgrade ORDER BY scope_id, event_id LIMIT remaining
+        )
+        DELETE FROM public.serverpod_calendar_timezone_event_membership AS row
+        USING page
+        WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id
+            AND row.event_id = page.event_id;
+        GET DIAGNOSTICS event_removed = ROW_COUNT;
+        removed := removed + event_removed;
+        remaining := page_size - removed;
+    END IF;
     IF to_regclass('public.serverpod_calendar_timezone_event_work') IS NOT NULL THEN
         WITH page AS (
             SELECT scope_id, event_id FROM public.serverpod_calendar_timezone_event_work

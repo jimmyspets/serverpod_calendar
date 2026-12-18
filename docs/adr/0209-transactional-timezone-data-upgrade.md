@@ -284,7 +284,11 @@ reads revision-bound original timing identities from singles, future
 overrides, cancellation cutoffs, and future content rules. The offline
 command with `--event-originals` verifies the digest and artifact pair,
 then compares the original identities, including explicit PERIOD starts.
-Recording results, task history, and full recurring geometry remain open.
+The [owner-only recurrence recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_event_original_results_v1.sql)
+rereads the page under the gate, verifies the complete ordered original
+set and outcome, and accepts exact retries without another write.
+Bounded abort removes its results. Task history and full recurring
+geometry remain open.
 
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each
