@@ -1,7 +1,7 @@
-# Final timezone activation proposal
+# Final timezone activation design
 
-This proposal defines the switch and reopen mechanics for
-[ADR 0209](adr/0209-transactional-timezone-data-upgrade.md). Each family
+The maintainer approved these switch and reopen mechanics for
+[ADR 0209](adr/0209-transactional-timezone-data-upgrade.md) in PR #337. Each family
 still needs its own approved staging action and validation before it
 can participate.
 
@@ -16,7 +16,7 @@ can participate.
    participate in the final scope-set check.
 2. Stage only typed actions. The final transaction rechecks each
    family's action keys, expected revisions, immutable identities and
-   bounded write estimates before applying anything. Proposed initial
+   bounded write estimates before applying anything. Approved initial
    activation caps are 1,024 updated or inserted rows and 64 MiB of
    logical row or column rewrites. Count the activation row, scope
    revisions and completion receipt in the same row cap. Measure the
@@ -75,7 +75,10 @@ under the same exclusive activation lock. Reopen binds the successful
 candidate identity and generation to its receipt. A late retry after a
 new upgrade has changed the gate rejects as stale.
 
-Before implementation, review the owner command inputs, the receipt
-lifetime and cleanup ordering, both overall write caps, and the scope
-revision rules. Each delivery, booking and alarm action still needs
-its own typed reconciliation and evidence.
+The [activation guards](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_activation_guards_v1.sql)
+lock the exact gate and all captured scopes, then verify both directions
+of the scope set and each revision. They also validate the overall write
+totals supplied by the future typed accounting step. These checks are
+available under the closed gate. The activation transaction, receipt,
+cleanup and reopen still need implementation. Each delivery, booking
+and alarm action requires its own typed reconciliation and evidence.
