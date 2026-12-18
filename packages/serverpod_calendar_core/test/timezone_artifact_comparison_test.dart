@@ -617,6 +617,64 @@ void main() {
     },
   );
 
+  test('projects inherited recurring spans with each artifact', () {
+    final old = _artifact([
+      _zone('Test/Changed', [_offset(1), _offset(1)]),
+    ]);
+    final next = _artifact([
+      _zone('Test/Changed', [
+        _offset(1),
+        _offset(2),
+      ], change: DateTime.utc(2030, 1, 3, 2).millisecondsSinceEpoch),
+    ]);
+    CivilDateTime local(int day, {int hour = 9}) => CivilDateTime(
+      date: CalendarDate(year: 2030, month: 1, day: day),
+      hour: hour,
+      minute: 0,
+    );
+    Map geometry(ZonedRecurringMasterGeometry template) =>
+        compareZonedRecurrenceMembership(
+              currentBytes: old,
+              currentToolchain: _manifest(old),
+              candidateBytes: next,
+              candidateToolchain: _manifest(next, release: '2026f'),
+              zoneId: 'Test/Changed',
+              start: local(2),
+              originals: [local(4)],
+              rule: TimedRecurrenceRule(
+                frequency: TimedRecurrenceFrequency.daily,
+                count: 3,
+              ),
+              masterGeometry: template,
+            )['masterGeometry']!
+            as Map;
+    final nominal = geometry((
+      endExclusive: null,
+      duration: CalendarDuration(days: 1),
+    ));
+    final explicit = geometry((endExclusive: local(3), duration: null));
+    expect(nominal['outcome'], 'changed');
+    expect(explicit['outcome'], 'changed');
+    expect(nominal['current'], explicit['current']);
+    expect(
+      nominal['candidate']['originals'][0]['endExclusive'],
+      '2030-01-05T07:00:00.000Z',
+    );
+    expect(
+      explicit['candidate']['originals'][0]['endExclusive'],
+      '2030-01-05T06:00:00.000Z',
+    );
+
+    final point = geometry((endExclusive: null, duration: null));
+    expect(point['candidate']['originals'][0], {
+      'original': '2030-01-04T09:00:00',
+      'start': '2030-01-04T07:00:00.000Z',
+    });
+    final invalid = geometry((endExclusive: local(2, hour: 8), duration: null));
+    expect(invalid['outcome'], 'blocked');
+    expect(invalid['candidate'], {'status': 'invalidBounds'});
+  });
+
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
       _zone('Test/A', [_offset(1), _offset(1)]),

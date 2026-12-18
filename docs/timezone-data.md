@@ -129,6 +129,14 @@ instant is reported separately. The comparison covers the requested
 originals only. Binding them to stored overrides or history and proving
 their full geometry require further work.
 
+The same typed entry point accepts `masterGeometry` for selected
+occurrences that inherit the master's timing. Its geometry result
+compares both start and exclusive end, or just the start for a point.
+An explicit end determines an elapsed length under each artifact.
+DURATION retains nominal units and uses each occurrence's wall time.
+Only pass originals that inherit the master span. PERIOD replacements
+and single or future timing overrides require their own geometry proof.
+
 ## Imported definition comparison
 
 The first [VEVENT/VTIMEZONE adapter](icalendar-event-adapter.md) under [ADR 0065](adr/0065-first-vevent-wire-adapter.md) compares entire normalized offset functions through NamedZoneResolver.calendarProfileSnapshot over fixed UTC [1969-12-31, 2100-01-02). This is calculation-only edge padding; ordinary event dates stay [1970-01-01, 2100-01-01), with the existing explicit endpoint exception. Validation-only earlier seeds do not widen storage. Unknown rules still fail, and a correct modern/event-date-limited definition may reject because full-history agreement is required. Metadata labels do not determine offsets; imported rules never update the database automatically.

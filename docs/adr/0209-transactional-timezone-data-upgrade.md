@@ -300,6 +300,13 @@ ordered membership result, and accepts exact retries without another
 write. Bounded abort removes the result before its source work. Full
 recurring geometry and other task timing profiles remain open.
 
+The [offline recurring event span comparison](../timezone-data.md)
+projects selected zoned occurrences that inherit the master span. It
+preserves the elapsed length derived from an explicit end under each
+artifact, and applies nominal duration using each original wall time.
+Binding geometry to stored effective timing, including PERIOD and
+override spans, remains open.
+
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each
 page carries the closed gate identity, exact artifact pair, task IDs and
