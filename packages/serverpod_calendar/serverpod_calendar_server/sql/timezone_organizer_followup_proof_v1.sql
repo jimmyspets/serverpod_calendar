@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS public.serverpod_calendar_timezone_followup_proof (
     upgrade_id uuid NOT NULL,
     scope_id bigint NOT NULL,
     delivery_id uuid NOT NULL,
-    family text NOT NULL CHECK (family IN ('organizerAdd', 'organizerCounterDecline', 'attendeeResponse')),
+    family text NOT NULL CHECK (family IN ('organizerAdd', 'organizerCounterDecline', 'attendeeResponse', 'attendeeSuffixResponse')),
     side text NOT NULL CHECK (side IN ('current', 'candidate')),
     input_digest text NOT NULL CHECK (input_digest ~ '^[0-9a-f]{64}$'),
     projection_digest text NOT NULL CHECK (projection_digest ~ '^[0-9a-f]{64}$'),
@@ -34,9 +34,10 @@ BEGIN
         RAISE EXCEPTION 'Invalid organizer follow-up worker proof';
     END IF;
     PERFORM id FROM public.serverpod_calendar_timezone_activation WHERE id = 1 FOR UPDATE;
-    IF requested_family = 'attendeeResponse' THEN
+    IF requested_family IN ('attendeeResponse', 'attendeeSuffixResponse') THEN
         captured := public.serverpod_calendar_read_timezone_attendee_response(
-            requested_upgrade, admitted_generation, requested_scope, requested_delivery
+            requested_upgrade, admitted_generation, requested_scope, requested_delivery,
+            requested_family = 'attendeeSuffixResponse'
         );
     ELSE
         captured := public.serverpod_calendar_read_timezone_organizer_followup(
@@ -83,7 +84,7 @@ DECLARE
 BEGIN
     IF jsonb_typeof(reviewed_authorities) IS DISTINCT FROM 'object'
         OR reviewed_authorities - requested_families <> '{}'::jsonb
-        OR (requested_families <@ ARRAY['organizerAdd', 'organizerCounterDecline', 'attendeeResponse']) IS NOT TRUE
+        OR (requested_families <@ ARRAY['organizerAdd', 'organizerCounterDecline', 'attendeeResponse', 'attendeeSuffixResponse']) IS NOT TRUE
         OR octet_length(reviewed_authorities::text) > 8388608 THEN
         RAISE EXCEPTION 'Invalid organizer follow-up activation authority';
     END IF;
@@ -130,9 +131,10 @@ BEGIN
                     AND (authority->>'candidateAuthorityDigest') ~ '^[0-9a-f]{64}$') IS NOT TRUE THEN
                 RAISE EXCEPTION 'Scheduling follow-ups require a disposition for each unattempted delivery';
             END IF;
-            IF family_name = 'attendeeResponse' THEN
+            IF family_name IN ('attendeeResponse', 'attendeeSuffixResponse') THEN
                 captured := public.serverpod_calendar_read_timezone_attendee_response(
-                    requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id
+                    requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id,
+                    family_name = 'attendeeSuffixResponse'
                 );
             ELSE
                 captured := public.serverpod_calendar_read_timezone_organizer_followup(

@@ -117,66 +117,8 @@ final class _InvitationSuffixWorker {
       );
       return false;
     }
-    final recipient = CalendarInvitationRecipient(
-      scopeKey: row.scopeKey,
-      key: row.recipientKey,
-      calendarAddress: row.recipientAddress,
-    );
     try {
-      final work = RecurrenceWorkBudget(maxWork: eventMaxCandidateWork);
-      final entry = await s._invEntry(row.entryId, recipient, tx);
-      await s._invAddGuard(entry, recipient, tx);
-      final basis = await s._suffixSource(recipient, entry, tx, work);
-      if (basis.source.id != row.sourceId ||
-          basis.selection?.row.id != row.evidenceId) {
-        throw _failure(CalendarFailureCode.staleRevision);
-      }
-      final request = row.request;
-      final packet = s._suffixPacket(
-        basis,
-        recipient,
-        request.firstOriginal,
-        request.lastOriginal,
-        request.choice,
-        row.receipt.stamp,
-        work,
-        retained: true,
-      );
-      final preview = await s._suffixPreview(basis, recipient, packet, tx);
-      s._suffixRetained(row, basis, preview, packet);
-      for (var i = 0; i < preview.targets.length; i++) {
-        final current = preview.targets[i].current,
-            saved = row.receipt.targets[i];
-        if (current.revision != saved.revision ||
-            current.responseId != row.id ||
-            !current.appliesToCurrentSource ||
-            current.stamp != saved.stamp ||
-            current.choice != saved.choice ||
-            current.deliveryState != row.state) {
-          throw _failure(CalendarFailureCode.staleRevision);
-        }
-      }
-      final authority = s._suffixAuthority(row, recipient, basis);
-      final invitation = await s._invView(entry, tx, sharedWorkBudget: work);
-      await s._suffixAuthorize(
-        (op, target) => s._suffixContext(
-          op,
-          recipient,
-          invitation,
-          basis,
-          preview,
-          target: target,
-          request: request,
-          receipt: row.receipt,
-          packet: packet,
-          authority: authority,
-        ),
-        CalendarInvitationResponseOperation.dispatchOccurrenceSuffix,
-        preview,
-        tx,
-        phase,
-        ordinary: basis.selection != null,
-      );
+      await _authorizeExact(row, tx, phase);
       return true;
     } on CalendarException catch (e) {
       if (e.code == CalendarFailureCode.unavailable ||
@@ -193,6 +135,74 @@ final class _InvitationSuffixWorker {
       }
       return false;
     }
+  }
+
+  /// Validate the complete saved suffix without claiming it or changing any
+  /// member's response state.
+  Future<void> _authorizeExact(
+    CalendarInvitationSuffixResponseRecord row,
+    Transaction tx,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    final recipient = CalendarInvitationRecipient(
+      scopeKey: row.scopeKey,
+      key: row.recipientKey,
+      calendarAddress: row.recipientAddress,
+    );
+    final work = RecurrenceWorkBudget(maxWork: eventMaxCandidateWork);
+    final entry = await s._invEntry(row.entryId, recipient, tx);
+    await s._invAddGuard(entry, recipient, tx);
+    final basis = await s._suffixSource(recipient, entry, tx, work);
+    if (basis.source.id != row.sourceId ||
+        basis.selection?.row.id != row.evidenceId) {
+      throw _failure(CalendarFailureCode.staleRevision);
+    }
+    final request = row.request;
+    final packet = s._suffixPacket(
+      basis,
+      recipient,
+      request.firstOriginal,
+      request.lastOriginal,
+      request.choice,
+      row.receipt.stamp,
+      work,
+      retained: true,
+    );
+    final preview = await s._suffixPreview(basis, recipient, packet, tx);
+    s._suffixRetained(row, basis, preview, packet);
+    for (var i = 0; i < preview.targets.length; i++) {
+      final current = preview.targets[i].current,
+          saved = row.receipt.targets[i];
+      if (current.revision != saved.revision ||
+          current.responseId != row.id ||
+          !current.appliesToCurrentSource ||
+          current.stamp != saved.stamp ||
+          current.choice != saved.choice ||
+          current.deliveryState != row.state) {
+        throw _failure(CalendarFailureCode.staleRevision);
+      }
+    }
+    final authority = s._suffixAuthority(row, recipient, basis);
+    final invitation = await s._invView(entry, tx, sharedWorkBudget: work);
+    await s._suffixAuthorize(
+      (op, target) => s._suffixContext(
+        op,
+        recipient,
+        invitation,
+        basis,
+        preview,
+        target: target,
+        request: request,
+        receipt: row.receipt,
+        packet: packet,
+        authority: authority,
+      ),
+      CalendarInvitationResponseOperation.dispatchOccurrenceSuffix,
+      preview,
+      tx,
+      phase,
+      ordinary: basis.selection != null,
+    );
   }
 
   Future<CalendarInvitationSuffixResponseRecord?> _claim(
