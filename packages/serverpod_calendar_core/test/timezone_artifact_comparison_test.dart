@@ -55,13 +55,17 @@ Map<String, Object> _manifest(
   },
 };
 
-Map<String, Object> _compare(Uint8List current, Uint8List candidate) =>
-    compareTimezoneArtifacts(
-      currentBytes: current,
-      currentToolchain: _manifest(current),
-      candidateBytes: candidate,
-      candidateToolchain: _manifest(candidate, release: '2026f'),
-    );
+Map<String, Object> _compare(
+  Uint8List current,
+  Uint8List candidate, {
+  List<String>? availabilityZones,
+}) => compareTimezoneArtifacts(
+  currentBytes: current,
+  currentToolchain: _manifest(current),
+  candidateBytes: candidate,
+  candidateToolchain: _manifest(candidate, release: '2026f'),
+  availabilityZones: availabilityZones,
+);
 
 void main() {
   test(
@@ -140,6 +144,60 @@ void main() {
     expect(() => compareWith(_manifest(old)), throwsFormatException);
     expect(
       () => compareWith(_manifest(candidate, profile: 3)),
+      throwsFormatException,
+    );
+  });
+
+  test('classifies requested availability zones by exact stored key', () {
+    final old = _artifact([
+      _zone('Test/Primary', [_offset(1), _offset(2)]),
+      _zone('Test/Alias', [_offset(1), _offset(2)]),
+      _zone('Test/Unknown', [_offset(1), _offset(2)]),
+      _zone('Test/Removed', [_offset(1), _offset(2)]),
+      _zone('Test/OldUnknown', [_offset(0, label: '-00'), _offset(2)]),
+    ]);
+    final candidate = _artifact([
+      _zone('Test/Primary', [_offset(1), _offset(2)]),
+      _zone('Test/Alias', [_offset(1), _offset(3, daylight: true)]),
+      _zone('Test/Unknown', [_offset(1), _offset(0, label: '-00')]),
+      _zone('Test/OldUnknown', [_offset(1), _offset(2)]),
+    ]);
+    expect(_compare(old, candidate), isNot(contains('availabilityZoneImpact')));
+    final report = _compare(
+      old,
+      candidate,
+      availabilityZones: [
+        'Test/Unknown',
+        'Test/Alias',
+        'Test/Primary',
+        'Test/Alias',
+        'Test/Removed',
+        'Test/alias',
+        'Test/OldUnknown',
+      ],
+    );
+    expect(report['availabilityZoneImpact'], {
+      'Test/Alias': ['offsetChanged', 'daylightChanged'],
+      'Test/OldUnknown': ['currentUnknown'],
+      'Test/Primary': ['unchanged'],
+      'Test/Removed': ['candidateMissing'],
+      'Test/Unknown': ['candidateUnknown'],
+      'Test/alias': ['currentMissing', 'candidateMissing'],
+    });
+    expect(
+      () => _compare(old, candidate, availabilityZones: [' Test/Alias']),
+      throwsFormatException,
+    );
+    expect(
+      () => _compare(old, candidate, availabilityZones: ['Test/Alias\n']),
+      throwsFormatException,
+    );
+    expect(
+      () => _compare(
+        old,
+        candidate,
+        availabilityZones: List.filled(1025, 'Test/Alias'),
+      ),
       throwsFormatException,
     );
   });
