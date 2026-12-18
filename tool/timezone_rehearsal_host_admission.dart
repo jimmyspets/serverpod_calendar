@@ -197,6 +197,17 @@ Future<void> _checkActiveEvent(
         event.timing?.duration?.hours != 1) {
       throw StateError('The retained event or its access changed unexpectedly');
     }
+    if (expectAllowed && expected['terminalHistorical'] == true) {
+      final status = await module.calendarEvent.schedulingStatus(id);
+      if (status.publicationId.toString() !=
+              expected['replacementPublicationId'] ||
+          status.deliveries.single.state !=
+              cal.CalendarSchedulingDeliveryState.accepted) {
+        throw StateError(
+          'The rollback host lost the terminal replacement status',
+        );
+      }
+    }
     if (expectAllowed &&
         expected['withdrawn'] == true &&
         expected['controlDeliveryKey'] == null) {
