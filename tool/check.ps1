@@ -102,6 +102,7 @@ try {
   Invoke-Checked python @('tool/metadata_upgrade_smoke.py')
   Invoke-Checked python @('tool/timezone_activation_smoke.py')
   Invoke-Checked python @('tool/timezone_scope_capture_smoke.py')
+  Invoke-Checked python @('tool/timezone_calendar_scan_smoke.py')
   Push-Location $ExampleServer
   try { Invoke-Checked dart @('test', '--concurrency=1', 'test/integration/timezone_activation_test.dart') }
   finally { Pop-Location }

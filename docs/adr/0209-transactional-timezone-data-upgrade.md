@@ -232,7 +232,15 @@ generation, upgrade UUID and the artifact identities verified with the
 the number of saved scopes and whether the inventory matches the current
 scope IDs and revisions. It leaves the active artifact, generation and
 calendar rows intact. Its completion flag covers scope capture only.
-Family scans, findings, abort and candidate activation remain separate.
+The [owner-only calendar scan migration](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_calendar_zone_scan_v1.sql)
+uses the `availabilityZoneImpact` report from the offline comparator.
+After scope capture, pass the report for the scope's exact availability
+zones. Each commit pins the report digest and advances the calendar
+cursor together with private reason codes. Missing data or proof is
+recorded as a blocker. An offset or daylight change is a finding for
+later recalculation. Finishing the calendar scan leaves the gate closed.
+Event, task, availability, retained-source and worker scans, abort and
+candidate activation remain open.
 The [local PostgreSQL probe](../../tool/timezone_scope_capture_smoke.py)
 verified session termination before and after a checkpoint commit,
 competing capture commands, scope revision changes, a lower-key scope
