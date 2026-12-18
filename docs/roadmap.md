@@ -43,7 +43,7 @@ with the maintainer-approved feed-test exception. The run records PR head
 repository check at merge commit `f6c2994` passed inspection and runtime
 with the approved feed-test exception. See the [upgrade validation
 record](serverpod-4.1-upgrade.md#serverpod-412).
-The [feed 304 wire defect](feed-304-compatibility.md) is fixed upstream and verified on a two-host probe. The normal dependency graph awaits the fixed package release.
+The normal dependency graph now uses published Relic IO 2.1.1 and passes the strict two-host conditional GET and HEAD checks. See the [feed 304 validation](feed-304-compatibility.md#published-release-validation).
 
 ADR 0187's approved exceptional-anchor durable implementation is merged through
 [PR #205](https://github.com/jimmyspets/serverpod_calendar/pull/205).
@@ -304,7 +304,7 @@ The optional module now has a scoped event-subscription implementation under [AD
 
 - [x] Implement bounded authorized feed/calendar selection, server-only identity/active/selection/credential rows, multiple independently revocable 256-bit URLs, digest-only storage, one-time disclosure and revision checks. Add model-approved retention and private management views.
 - [x] Implement the server-only calendar publication/policy/transaction port and dependency/change observer, stable native-event-derived publication UIDs across feeds/URLs, whole-series rejection and alarm exclusion. Native labels and credentials do not change publication bytes; selected event changes/deletion update publication time transactionally.
-- [ ] Adopt the released Relic HTTP 304 fix, remove the test exception and verify the strict GET/HEAD profile on the normal package graph. The exact upstream fix already passed the strict two-host probe using an isolated override. [Upstream fix](https://github.com/serverpod/relic/pull/456) · [HTTP profile](adr/0016-subscription-http-profile.md) · [Compatibility evidence](feed-304-compatibility.md)
+- [x] Adopt the released Relic HTTP 304 fix, remove the test exception and verify the strict GET/HEAD profile on the normal package graph. [Upstream fix](https://github.com/serverpod/relic/pull/456) · [HTTP profile](adr/0016-subscription-http-profile.md) · [Compatibility evidence](feed-304-compatibility.md)
 - [x] Add privacy-safe no-store errors and invalid/revoked-token 404s; require whole-startup console redaction in addition to a token-free route session. Focused two-host tests verify equal bytes/ETags, independent revocation before 304, publisher withdrawal, actual post-handler error redaction and unchanged authenticated exports.
 - [x] Add example settings, explicit presentation, one-time URL and revocation screens, stale-edit recovery and a focused Flutter journey. The focused browser journey passed locally; final batch evidence is tracked below.
 - [x] Complete full-batch validation, including concurrent cap/settings/selection-delete checks, populated upgrades, independent worker recovery and the combined browser journey. Keep the implementation PR draft while detailed mechanics remain under review.

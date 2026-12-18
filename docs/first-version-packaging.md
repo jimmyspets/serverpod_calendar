@@ -45,4 +45,4 @@ migrations before an upload decision.
 
 The [roadmap release evidence](roadmap.md#release-evidence) also tracks runtime
 and external-client checks. The [HTTP 304 record](feed-304-compatibility.md)
-documents the successful upstream-commit test and the pending released dependency.
+documents the strict two-host checks with the released Relic IO 2.1.1 dependency.
