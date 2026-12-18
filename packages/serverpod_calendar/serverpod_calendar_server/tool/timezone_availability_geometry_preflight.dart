@@ -2,8 +2,9 @@ part of 'timezone_event_geometry_preflight.dart';
 
 Map<String, Object?> _proveAvailabilityPage(
   Object? page,
-  Map<String, Object> Function(List<Object?>) compare,
-) {
+  Map<String, Object> Function(List<Object?>) compare, {
+  List<String>? horizonPaths,
+}) {
   const identity = [
     'upgradeId',
     'generation',
@@ -30,6 +31,7 @@ Map<String, Object?> _proveAvailabilityPage(
   final inputs = <Map<String, Object>>[];
   final keys = <String>[];
   String? blocker;
+  Object? decoded;
   if (items.isNotEmpty) {
     if (rule is! Map ||
         !_isUuid(rule['ruleId']) ||
@@ -54,9 +56,32 @@ Map<String, Object?> _proveAvailabilityPage(
         'Availability geometry input digest does not match.',
       );
     }
-    blocker = _availabilityInputs(jsonDecode(encoded), inputs, keys);
+    decoded = jsonDecode(encoded);
+    if (horizonPaths == null) {
+      blocker = _availabilityInputs(decoded, inputs, keys);
+    }
   } else if (page['nextAfter'] != null) {
     throw const FormatException('Invalid availability proof continuation.');
+  }
+  if (horizonPaths != null) {
+    final result = _proveAvailabilityHorizon(
+      page,
+      decoded,
+      horizonPaths,
+      hasRule: rule != null,
+    );
+    return {
+      for (final key in identity) key: page[key],
+      'entries': [
+        if (rule is Map)
+          {
+            'ruleId': rule['ruleId'],
+            'ruleRevision': rule['ruleRevision'],
+            'inputDigest': rule['inputDigest'],
+            ...result,
+          },
+      ],
+    };
   }
   final projections = <Map>[];
   // A stored definition can contain 128 openings plus its validity envelope.
@@ -116,6 +141,7 @@ String? _availabilityInputs(
   List<String> keys,
 ) {
   if (decoded is! Map ||
+      decoded.containsKey('proofKind') ||
       decoded['hasOverrides'] is! bool ||
       decoded['openings'] is! List ||
       (decoded['openings'] as List).length > 128) {
@@ -127,24 +153,7 @@ String? _availabilityInputs(
     return 'openingRecurrence';
   }
   try {
-    Map<String, Object>? bound(Object? raw, {bool exclusive = false}) {
-      if (raw == null) return null;
-      final timing = CalendarEventTiming.fromJson(raw as Map<String, dynamic>);
-      if (timing.end != null || timing.duration != null) {
-        throw ArgumentError(
-          'Availability envelope requires an individual bound.',
-        );
-      }
-      return _availabilityBound(timing, timing.start, exclusive: exclusive);
-    }
-
-    final from = bound(decoded['validFrom']);
-    final until = bound(decoded['validUntil'], exclusive: true);
-    final rawDuration = decoded['validDuration'] as Map<String, dynamic>?;
-    final duration = rawDuration == null
-        ? null
-        : CalendarEventDuration.fromJson(rawDuration);
-    inputs.add(_availabilitySpan('envelope', from, until, duration));
+    inputs.add({'kind': 'envelope', ..._availabilityEnvelope(decoded)});
     final seen = <String>{};
     for (final opening in openings) {
       if (opening is! Map ||
@@ -175,6 +184,27 @@ String? _availabilityInputs(
   } on TypeError {
     return 'invalidAvailabilityGeometry';
   }
+}
+
+Map<String, Object> _availabilityEnvelope(Map decoded) {
+  Map<String, Object>? bound(Object? raw, {bool exclusive = false}) {
+    if (raw == null) return null;
+    final timing = CalendarEventTiming.fromJson(raw as Map<String, dynamic>);
+    if (timing.end != null || timing.duration != null) {
+      throw ArgumentError(
+        'Availability envelope requires an individual bound.',
+      );
+    }
+    return _availabilityBound(timing, timing.start, exclusive: exclusive);
+  }
+
+  final from = bound(decoded['validFrom']);
+  final until = bound(decoded['validUntil'], exclusive: true);
+  final rawDuration = decoded['validDuration'] as Map<String, dynamic>?;
+  final duration = rawDuration == null
+      ? null
+      : CalendarEventDuration.fromJson(rawDuration);
+  return _availabilitySpan('envelope', from, until, duration)..remove('kind');
 }
 
 Map<String, Object> _availabilitySpan(

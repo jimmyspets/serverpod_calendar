@@ -62,28 +62,8 @@ _StoredEventGeometry? _storedEventGeometry(
     CalendarEventTiming timing(Object? raw) =>
         CalendarEventTiming.fromJson(raw as Map<String, dynamic>);
 
-    CivilDateTime identity(CalendarEventTiming value) =>
-        _storedOriginal(value.copyWith(end: null, duration: null), series.zone);
-
-    ZonedRecurringSpan span(CalendarEventTiming value) {
-      final nativeEnd = value.end;
-      final raw = value.duration;
-      final end = nativeEnd == null ? null : _zonedSpanEnd(nativeEnd);
-      final duration = raw == null
-          ? null
-          : CalendarDuration(
-              weeks: raw.weeks,
-              days: raw.days,
-              hours: raw.hours,
-              minutes: raw.minutes,
-              seconds: raw.seconds,
-              microsecond: raw.microsecond,
-            );
-      if (end != null && duration != null) {
-        throw ArgumentError('End and duration are exclusive.');
-      }
-      return (start: identity(value), endExclusive: end, duration: duration);
-    }
+    ZonedRecurringSpan span(CalendarEventTiming value) =>
+        _storedTimedSpan(value, series.zone);
 
     Map<CivilDateTime, ZonedRecurringSpan> replacements(String key) {
       final replacements = <CivilDateTime, ZonedRecurringSpan>{};
@@ -134,6 +114,30 @@ _StoredEventGeometry? _storedEventGeometry(
   } on TypeError {
     return null;
   }
+}
+
+ZonedRecurringSpan _storedTimedSpan(CalendarEventTiming value, String? zone) {
+  final nativeEnd = value.end;
+  final raw = value.duration;
+  final end = nativeEnd == null ? null : _zonedSpanEnd(nativeEnd);
+  final duration = raw == null
+      ? null
+      : CalendarDuration(
+          weeks: raw.weeks,
+          days: raw.days,
+          hours: raw.hours,
+          minutes: raw.minutes,
+          seconds: raw.seconds,
+          microsecond: raw.microsecond,
+        );
+  if (end != null && duration != null) {
+    throw ArgumentError('End and duration are exclusive.');
+  }
+  return (
+    start: _storedOriginal(value.copyWith(end: null, duration: null), zone),
+    endExclusive: end,
+    duration: duration,
+  );
 }
 
 CivilDateTime _zonedSpanEnd(CalendarEventCivil value) => CivilDateTime(

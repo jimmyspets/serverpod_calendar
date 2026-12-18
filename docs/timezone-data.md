@@ -116,6 +116,21 @@ blocks when coverage or valid geometry is unavailable. These inputs
 describe geometry outside the availability query. They do not prove
 recurrence, overrides, rule precedence, or authorized free time.
 
+For a stored rule, pass `true` as the fifth argument to the owner-only
+availability input reader and pass its page to the timing preflight CLI
+with `--availability-horizon`. The typed `compareAvailabilityHorizon`
+entry point compares the envelope separately from raw UTC and zoned
+opening spans, including RRULE, RDATE, EXDATE and PERIOD geometry.
+Each digest binds opening UIDs to original civil identities and projected
+spans. All openings and both artifacts share a 200,000-unit work cap and
+each artifact has a 10,000-span aggregate bound. Missing coverage or
+exhausted work yields a blocker without partial span counts or digests.
+Pages with retained opening overrides are blocked. The separate
+`serverpod_calendar_record_timezone_availability_horizon` function records
+the horizon report after rebinding it to the current page under the gate.
+Horizon evidence describes geometry before envelope clipping and rule
+precedence.
+
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
 It applies the runtime recurrence rule to each artifact with a shared

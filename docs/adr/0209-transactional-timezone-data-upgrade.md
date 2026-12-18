@@ -274,6 +274,20 @@ and complete geometry report, and stores the result or blocker. Exact
 retries do not write again. Bounded abort discards the proof evidence
 before removing its source work references.
 
+The availability reader also provides an opt-in horizon page with rule,
+RDATE, EXDATE and PERIOD inputs. The offline `--availability-horizon`
+command binds the result to the captured rule revision, input digest and
+artifact pair. It compares the validity envelope and raw UTC or zoned
+opening spans across the supported horizon. One budget covers all openings
+and both artifacts, and an incomplete opening blocks the rule. The
+[owner-only horizon recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_availability_horizon_v1.sql)
+rereads the input under the gate, verifies the envelope and span summary,
+and stores the result or blocker. Updates to the proof input invalidate
+the old report, exact retries are idempotent and bounded abort removes
+horizon evidence before its source work. Retained opening overrides and
+availability contribution after envelope clipping and rule precedence
+remain open.
+
 The [paired-artifact recurring membership comparison](../timezone-data.md)
 checks explicit original wall identities against one zoned rule and its
 additions and exclusions under both artifacts. It shares the runtime

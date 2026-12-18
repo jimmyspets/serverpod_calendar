@@ -76,6 +76,19 @@ BEGIN
         removed := removed + source_removed;
         remaining := page_size - removed;
     END IF;
+    IF to_regclass('public.serverpod_calendar_timezone_availability_horizon') IS NOT NULL THEN
+        WITH page AS (
+            SELECT scope_id, rule_id FROM public.serverpod_calendar_timezone_availability_horizon
+            WHERE upgrade_id = requested_upgrade ORDER BY scope_id, rule_id LIMIT remaining
+        )
+        DELETE FROM public.serverpod_calendar_timezone_availability_horizon AS row
+        USING page
+        WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id
+            AND row.rule_id = page.rule_id;
+        GET DIAGNOSTICS source_removed = ROW_COUNT;
+        removed := removed + source_removed;
+        remaining := page_size - removed;
+    END IF;
     IF to_regclass('public.serverpod_calendar_timezone_task_membership') IS NOT NULL THEN
         WITH page AS (
             SELECT scope_id, task_id FROM public.serverpod_calendar_timezone_task_membership

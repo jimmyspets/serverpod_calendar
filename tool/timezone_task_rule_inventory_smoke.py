@@ -19,6 +19,8 @@ CALENDARS = "public.serverpod_calendar_scan_timezone_calendars"
 EVENTS = "public.serverpod_calendar_capture_timezone_events"
 READ = "public.serverpod_calendar_read_timezone_task_inputs"
 RECORD_RULE = "public.serverpod_calendar_record_timezone_availability_results"
+AVAILABILITY_HORIZON = "public.serverpod_calendar_timezone_availability_horizon"
+RECORD_AVAILABILITY_HORIZON = "public.serverpod_calendar_record_timezone_availability_horizon"
 GEOMETRY = "public.serverpod_calendar_timezone_availability_geometry"
 TASK_HORIZON = "public.serverpod_calendar_timezone_recurring_task_horizon"
 RECORD_TASK_HORIZON = "public.serverpod_calendar_record_timezone_recurring_task_horizon"
@@ -50,9 +52,10 @@ def verify(database):
     def task_inputs(kind, cursor="NULL"):
         return f"SELECT {READ}('{upgrade}', 1, 10, '{kind}', {cursor}, 1);"
 
-    def rule_inputs(cursor=None):
+    def rule_inputs(cursor=None, horizon=False):
         after = "NULL" if cursor is None else f"'{cursor}'"
-        return f"SELECT {READ_RULE}('{upgrade}', 1, 10, {after});"
+        mode = ", true" if horizon else ""
+        return f"SELECT {READ_RULE}('{upgrade}', 1, 10, {after}{mode});"
 
     sql(database, f"""
         UPDATE {ACTIVATION} SET mode = 'maintenance';
@@ -241,6 +244,75 @@ def verify(database):
         cursor = "NULL" if report["afterRule"] is None else f"'{report['afterRule']}'"
         return f"""SELECT * FROM {RECORD_RULE}('{upgrade}', 1, 10,
             {cursor}, $geometry${json.dumps(report)}$geometry$);"""
+
+    def submit_availability_horizon(report):
+        cursor = "NULL" if report["afterRule"] is None else f"'{report['afterRule']}'"
+        return f"""SELECT * FROM {RECORD_AVAILABILITY_HORIZON}('{upgrade}', 1, 10,
+            {cursor}, $horizon${json.dumps(report)}$horizon$);"""
+
+    horizon_query = rule_inputs(rule_id, horizon=True)
+    horizon_overrides_query = rule_inputs(horizon=True)
+    overrides_page = json.loads(sql(database, horizon_overrides_query))
+    result = proof_cli(overrides_page, mode="--availability-horizon")
+    assert result.returncode == 0, result.stderr
+    override_report = json.loads(result.stdout)
+    [entry] = override_report["entries"]
+    assert entry["outcome"] == "blocked" and entry["reason"] == "openingOverrides"
+    assert sql(database, submit_availability_horizon(override_report)) == "1"
+    assert sql(database, submit_availability_horizon(override_report)) == "0"
+
+    # Use the same captured revision to exercise the stored timing boundary.
+    # Restore the synthetic payload before testing the ordinary geometry recorder.
+    availability_id = many_rule["ruleId"]
+    rule_data = "public.serverpod_calendar_availability_data"
+    original_geometry = sql(database, f'''
+        SELECT content FROM {rule_data} WHERE "availabilityId" = '{availability_id}';
+    ''')
+    try:
+        sql(database, f'''
+            UPDATE {rule_data}
+            SET content = jsonb_set(content::jsonb, '{{openings,0,recurrence}}',
+                $recurrence${json.dumps(recurrence)}$recurrence$::jsonb)::json
+            WHERE "availabilityId" = '{availability_id}';
+        ''')
+        horizon_page = json.loads(sql(database, horizon_query))
+        [horizon_rule] = horizon_page["items"]
+        assert horizon_rule["inputDigest"] != many_rule["inputDigest"]
+        horizon_input = json.loads(horizon_rule["geometryJson"])
+        assert horizon_input["proofKind"] == "availabilityHorizon"
+        assert horizon_input["openings"][0]["recurrence"] == recurrence
+        assert "Private" not in horizon_rule["geometryJson"]
+        result = proof_cli(horizon_page, mode="--availability-horizon")
+        assert result.returncode == 0, result.stderr
+        horizon_report = json.loads(result.stdout)
+        [entry] = horizon_report["entries"]
+        assert entry["outcome"] == "unchanged"
+        assert entry["envelope"]["outcome"] == "unchanged"
+        assert entry["horizon"]["current"]["occurrences"] == 133
+        assert entry["horizon"]["current"] == entry["horizon"]["candidate"]
+        assert entry["inputDigest"] == horizon_rule["inputDigest"]
+        bad_count = deepcopy(horizon_report)
+        bad_count["entries"][0]["horizon"]["addedOriginals"] = 1
+        sql(database, submit_availability_horizon(bad_count), expected_error="Inconsistent availability horizon change counts")
+        bad_envelope = deepcopy(horizon_report)
+        bad_envelope["entries"][0]["envelope"]["outcome"] = "changed"
+        sql(database, submit_availability_horizon(bad_envelope), expected_error="Invalid availability horizon envelope")
+        horizon_stmt = submit_availability_horizon(horizon_report)
+        lose_session(database, horizon_stmt, committed=False, function_name=RECORD_AVAILABILITY_HORIZON)
+        assert sql(database, f"SELECT count(*) FROM {AVAILABILITY_HORIZON};") == "1"
+        lose_session(database, horizon_stmt, committed=True, function_name=RECORD_AVAILABILITY_HORIZON)
+        assert sql(database, horizon_stmt) == "0"
+        assert sql(database, f"SELECT count(*) FROM {AVAILABILITY_HORIZON};") == "2"
+        wrong_artifact = deepcopy(horizon_page)
+        wrong_artifact["candidate"]["iana"] = "2026g"
+        result = proof_cli(wrong_artifact, mode="--availability-horizon")
+        assert result.returncode != 0 and "artifacts do not match" in result.stderr
+    finally:
+        sql(database, f'''
+            UPDATE {rule_data} SET content = $original${original_geometry}$original$::json
+            WHERE "availabilityId" = '{availability_id}';
+        ''')
+    sql(database, horizon_stmt, expected_error="Availability horizon input changed")
 
     availability_reports = []
     for input_page, expected in ((rules, "blocked"), (next_rules, "unchanged")):
@@ -497,13 +569,14 @@ def verify(database):
     assert sql(database, abort) == "2|f|1"
     sql(database, page("availability"), expected_error="matching closed activation gate")
     sql(database, task_inputs("zoned"), expected_error="matching closed activation gate")
-    for _ in range(9):
+    for _ in range(10):
         assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|t|2"
     assert sql(database, f"SELECT count(*) FROM {TIMING};") == "0"
     assert sql(database, f"SELECT count(*) FROM {TASK_MEMBERSHIP};") == "0"
     assert sql(database, f"SELECT count(*) FROM {TASK_HORIZON};") == "0"
     assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {AVAILABILITY_HORIZON};") == "0"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {CURSORS};") == "0"
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_task;") == "9"
@@ -525,6 +598,7 @@ def main():
                 "timezone_event_date_results_v1.sql", "timezone_event_originals_v1.sql",
                 "timezone_event_original_results_v1.sql", "timezone_task_original_results_v1.sql",
                 "timezone_recurring_event_horizon_v1.sql", "timezone_recurring_task_horizon_v1.sql",
+                "timezone_availability_horizon_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
