@@ -247,6 +247,14 @@ attempt history. The result contains digests, counts and review
 requirements. Candidate projection and host authorization are still
 required before a delivery decision.
 
+Pass the private page from
+`serverpod_calendar_read_timezone_organizer_wire` to
+`--organizer-wire` to check the saved scheduling packet using the old
+build. The result binds the wire, publication and delivery evidence
+and checks its named zones across both artifacts. Keep the captured page
+out of logs and version control. The saved checkpoint and current event
+still need their own projection proof before any delivery disposition.
+
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
 It applies the runtime recurrence rule to each artifact with a shared

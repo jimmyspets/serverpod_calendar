@@ -736,6 +736,52 @@ def verify(database):
         WHERE id = '{organizer_delivery}'; {organizer_read} ROLLBACK;
         """, expected_error="observation changed")
 
+    organizer_wire_read = f'''
+        SELECT public.serverpod_calendar_read_timezone_organizer_wire(
+            '{upgrade}', 1, 10, '{organizer_delivery}'
+        );
+    '''
+    organizer_wire = "\r\n".join([
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Synthetic timezone fixture//EN", "METHOD:REQUEST",
+        "BEGIN:VTIMEZONE", "TZID:UTC", "BEGIN:STANDARD", "DTSTART:19000101T000000",
+        "TZOFFSETFROM:+0000", "TZOFFSETTO:+0000", "END:STANDARD", "END:VTIMEZONE",
+        "BEGIN:VEVENT", "UID:synthetic-private-uid", "DTSTAMP:20300103T090000Z",
+        "DTSTART;TZID=UTC:20300104T090000", "SUMMARY:Synthetic private wire summary",
+        "ORGANIZER:mailto:synthetic-organizer@example.test",
+        "ATTENDEE:mailto:synthetic-recipient@example.test", "END:VEVENT", "END:VCALENDAR", "",
+    ])
+
+    def captured_organizer_wire(payload, uid="synthetic-private-uid"):
+        payload_bytes = payload.encode()
+        digest = sha256(payload_bytes).hexdigest()
+        result = sql(database, f'''
+            BEGIN; {organizer_setup} {organizer_capture}
+            UPDATE public.serverpod_calendar_scheduling_publication
+            SET payload = convert_from(decode('{payload_bytes.hex()}', 'hex'), 'UTF8'), "payloadDigest" = '{digest}', "protocolUid" = '{uid}'
+            WHERE id = '{organizer_publication}';
+            {organizer_wire_read} ROLLBACK;
+        ''')
+        return json.loads(result.splitlines()[-2])
+
+    wire_page = captured_organizer_wire(organizer_wire)
+    assert "Synthetic private wire summary" in wire_page["wireInputJson"]
+    wire_proof = proof_cli(wire_page, mode="--organizer-wire")
+    assert wire_proof.returncode == 0, wire_proof.stderr
+    wire_result = json.loads(wire_proof.stdout)
+    assert wire_result["outcome"] == "wireEquivalent" and wire_result["zoneCount"] == 1, wire_result
+    assert wire_result["wireInputDigest"] == wire_page["wireInputDigest"]
+    assert "private" not in wire_proof.stdout and "@example.test" not in wire_proof.stdout and '"UTC"' not in wire_proof.stdout
+
+    tampered_wire = {**wire_page, "wireInputDigest": "0" * 64}
+    bad_capture = proof_cli(tampered_wire, mode="--organizer-wire")
+    assert bad_capture.returncode != 0 and "input digest mismatch" in bad_capture.stderr
+    bad_uid = proof_cli(captured_organizer_wire(organizer_wire, "other-uid"), mode="--organizer-wire")
+    assert bad_uid.returncode == 0, bad_uid.stderr
+    assert json.loads(bad_uid.stdout)["reason"] == "publicationIdentityMismatch"
+    invalid_wire = proof_cli(captured_organizer_wire("not an iCalendar packet"), mode="--organizer-wire")
+    assert invalid_wire.returncode == 0, invalid_wire.stderr
+    assert json.loads(invalid_wire.stdout)["reason"] == "invalidPublicationWire"
+
     refs_read = f'''
         SELECT public.serverpod_calendar_read_timezone_freebusy_source_refs(
             '{upgrade}', 1, 10, '{delivery_prefix}1'
@@ -1275,6 +1321,7 @@ def main():
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
+                "timezone_organizer_wire_inputs_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))

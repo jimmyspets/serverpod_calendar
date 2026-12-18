@@ -202,6 +202,17 @@ or corrupt publication blocks source proof. Any recorded attempt
 requires transport review. Candidate projection, host authorization
 and delivery disposition remain open.
 
+The [organizer wire reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_wire_inputs_v1.sql)
+captures the immutable packet privately with the bound delivery
+evidence. The offline `--organizer-wire` check verifies its digest,
+method and UID under the exact old build. It validates the packet with
+the scheduling parser, then checks each exact wire timezone key for
+full-horizon offset and daylight equivalence across the two reviewed
+artifacts. A changed, missing or unknown zone blocks the result. The
+report contains only binding digests, identifiers and a count or blocker.
+Current canonical state, saved checkpoint semantics, result recording,
+current authority and delivery disposition remain open.
+
 ## Database activation model under review
 
 | Private record | Proposed fields and keys |
