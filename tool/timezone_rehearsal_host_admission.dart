@@ -14,6 +14,8 @@ Future<void> main(List<String> args) async {
   final fixturePath =
       Platform.environment['CALENDAR_TIMEZONE_REHEARSAL_ACTIVE_FIXTURE'];
   final fixture = fixturePath == null ? null : File(fixturePath);
+  final publishWithdrawalFixture =
+      Platform.environment['CALENDAR_TIMEZONE_REHEARSAL_WITHDRAWAL'] == 'true';
   final clients = [18180, 18280]
       .map(
         (port) => Client('http://127.0.0.1:$port/')
@@ -68,7 +70,12 @@ Future<void> main(List<String> args) async {
         throw StateError('Wrong admission result for host $index');
       }
       if (fixture != null) {
-        await _checkActiveEvent(client, fixture, expectAllowed);
+        await _checkActiveEvent(
+          client,
+          fixture,
+          expectAllowed,
+          publishWithdrawalFixture,
+        );
       }
     }
     stdout.writeln('PASS: expected host admission for $phase');
@@ -83,6 +90,7 @@ Future<void> _checkActiveEvent(
   Client client,
   File fixture,
   bool expectAllowed,
+  bool publishWithdrawalFixture,
 ) async {
   final module = client.modules.serverpod_calendar;
   const summary = 'Synthetic retained timezone rehearsal event';
@@ -97,47 +105,105 @@ Future<void> _checkActiveEvent(
         noRuleFallback: cal.CalendarNoRuleFallback.free,
       ),
     ))!.calendarId;
-    final event = (await module.calendarEvent.create(
-      cal.CalendarEventCreateRequest(
-        calendarId: calendar,
-        content: cal.CalendarEventContent(
-          summary: summary,
-          timing: cal.CalendarEventTiming(
-            kind: cal.CalendarEventTimeKind.utc,
-            start: cal.CalendarEventCivil(
-              year: 2030,
-              month: 1,
-              day: 4,
-              hour: 9,
-            ),
-            duration: cal.CalendarEventDuration(hours: 1),
-          ),
-        ),
+    final content = cal.CalendarEventContent(
+      summary: summary,
+      transparency: publishWithdrawalFixture
+          ? cal.CalendarEventTransparency.transparent
+          : cal.CalendarEventTransparency.opaque,
+      timing: cal.CalendarEventTiming(
+        kind: publishWithdrawalFixture
+            ? cal.CalendarEventTimeKind.zoned
+            : cal.CalendarEventTimeKind.utc,
+        zoneId: publishWithdrawalFixture ? 'Test/Activation' : null,
+        start: cal.CalendarEventCivil(year: 2030, month: 1, day: 4, hour: 9),
+        duration: cal.CalendarEventDuration(hours: 1),
       ),
+    );
+    final event = (await module.calendarEvent.create(
+      cal.CalendarEventCreateRequest(calendarId: calendar, content: content),
     ))!;
+    final publication = publishWithdrawalFixture
+        ? await module.calendarEvent.saveAndNotify(
+            cal.CalendarSchedulingSaveRequest(
+              eventId: event.eventId,
+              expectedRevision: event.revision,
+              commandId: const Uuid().v4obj(),
+              content: content,
+              recipients: ['mailto:queued-rehearsal@example.invalid'],
+            ),
+          )
+        : null;
     fixture.writeAsStringSync(
       jsonEncode({
         'eventId': event.eventId.toString(),
         'calendarId': calendar.toString(),
-        'revision': event.revision,
+        'revision': publication?.eventRevision ?? event.revision,
+        'publicationId': publication?.publicationId.toString(),
       }),
     );
   }
 
   final expected = jsonDecode(fixture.readAsStringSync()) as Map;
+  final id = cal.UuidValue.fromString(expected['eventId'] as String);
+  final timingKind = publishWithdrawalFixture
+      ? cal.CalendarEventTimeKind.zoned
+      : cal.CalendarEventTimeKind.utc;
   try {
     final event = await module.calendarEvent.getEvent(
-      cal.UuidValue.fromString(expected['eventId'] as String),
+      id,
       cal.CalendarEventFieldGroup.values,
     );
     if (!expectAllowed ||
         event.summary != summary ||
         event.calendarId.toString() != expected['calendarId'] ||
         event.revision != expected['revision'] ||
-        event.timing?.kind != cal.CalendarEventTimeKind.utc ||
+        event.timing?.kind != timingKind ||
         event.timing?.start.hour != 9 ||
         event.timing?.duration?.hours != 1) {
       throw StateError('The retained event or its access changed unexpectedly');
+    }
+    if (expectAllowed &&
+        expected['withdrawn'] == true &&
+        expected['controlDeliveryKey'] == null) {
+      // The old packet's checkpoint can be incompatible on the new build.
+      // Trigger a real worker sweep through a valid UTC publication and
+      // verify that the transport processed the control from that sweep.
+      const recipient = 'mailto:queued-rehearsal-control@example.invalid';
+      final content = cal.CalendarEventContent(
+        summary: 'Synthetic withdrawal rehearsal control',
+        transparency: cal.CalendarEventTransparency.transparent,
+        timing: cal.CalendarEventTiming(
+          kind: cal.CalendarEventTimeKind.utc,
+          start: cal.CalendarEventCivil(year: 2030, month: 1, day: 5, hour: 9),
+          duration: cal.CalendarEventDuration(hours: 1),
+        ),
+      );
+      final control = (await module.calendarEvent.create(
+        cal.CalendarEventCreateRequest(
+          calendarId: event.calendarId,
+          content: content,
+        ),
+      ))!;
+      await module.calendarEvent.saveAndNotify(
+        cal.CalendarSchedulingSaveRequest(
+          eventId: control.eventId,
+          expectedRevision: control.revision,
+          commandId: const Uuid().v4obj(),
+          content: content,
+          recipients: [recipient],
+        ),
+      );
+      final key = await client.schedulingDemo.processSchedulingForDemo(
+        control.eventId,
+        recipient,
+      );
+      if (key == null) {
+        throw StateError(
+          'The candidate worker did not submit the synthetic control',
+        );
+      }
+      expected['controlDeliveryKey'] = key.toString();
+      fixture.writeAsStringSync(jsonEncode(expected));
     }
   } on cal.CalendarException catch (error) {
     if (expectAllowed || error.code != cal.CalendarFailureCode.unavailable) {
