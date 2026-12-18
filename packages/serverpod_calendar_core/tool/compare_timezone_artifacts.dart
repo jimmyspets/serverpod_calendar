@@ -28,6 +28,7 @@ import 'package:serverpod_calendar_core/src/timed_value.dart'
 
 part 'availability_geometry_proof.dart';
 part 'recurring_date_horizon_proof.dart';
+part 'recurring_date_task_horizon_proof.dart';
 part 'recurring_horizon_proof.dart';
 part 'recurring_membership_proof.dart';
 part 'recurring_span_proof.dart';

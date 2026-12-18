@@ -16,7 +16,9 @@ CREATE TABLE public.serverpod_calendar_timezone_recurring_event_horizon (
 
 REVOKE ALL ON public.serverpod_calendar_timezone_recurring_event_horizon FROM PUBLIC;
 
-CREATE FUNCTION public.serverpod_calendar_validate_timezone_horizon_summary(summary jsonb)
+CREATE FUNCTION public.serverpod_calendar_validate_timezone_horizon_summary(
+    summary jsonb, digest_field text DEFAULT 'spanDigest'
+)
 RETURNS boolean
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -24,8 +26,11 @@ AS $check$
 DECLARE
     state text := summary->>'status';
     count_text text := summary->>'occurrences';
-    digest_text text := summary->>'spanDigest';
+    digest_text text := summary->>digest_field;
 BEGIN
+    IF digest_field IS NULL OR digest_field NOT IN ('spanDigest', 'milestoneDigest') THEN
+        RETURN false;
+    END IF;
     IF state IN ('missing', 'unknown', 'workLimit', 'invalidRecurrence', 'originalMissing', 'invalidBounds') THEN
         RETURN summary = jsonb_build_object('status', state);
     END IF;
@@ -38,12 +43,12 @@ BEGIN
     END IF;
     RETURN count_text::integer <= 10000
         AND summary = jsonb_build_object(
-            'status', state, 'occurrences', count_text::integer, 'spanDigest', digest_text
+            'status', state, 'occurrences', count_text::integer, digest_field, digest_text
         );
 END;
 $check$;
 
-REVOKE ALL ON FUNCTION public.serverpod_calendar_validate_timezone_horizon_summary(jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.serverpod_calendar_validate_timezone_horizon_summary(jsonb, text) FROM PUBLIC;
 
 CREATE FUNCTION public.serverpod_calendar_record_timezone_recurring_event_horizon(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,

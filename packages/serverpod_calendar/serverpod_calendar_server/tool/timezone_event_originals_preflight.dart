@@ -20,7 +20,7 @@ Map<String, Object?> _proveOriginalsPage(
       !_isUuid(page['upgradeId']) ||
       page['proofKind'] !=
           (horizon
-              ? 'recurringEventHorizon'
+              ? (tasks ? 'recurringDateTaskHorizon' : 'recurringEventHorizon')
               : spans
               ? 'effectiveEventSpans'
               : null) ||
@@ -80,7 +80,10 @@ Map<String, Object?> _proveOriginalsPage(
         decoded is Map &&
         decoded['master'] is Map &&
         (decoded['master'] as Map)['kind'] == 'date';
-    final (series, blocker) = tasks
+    final taskHorizon = tasks && horizon;
+    final (series, blocker) = taskHorizon || dateHorizon
+        ? (null, null)
+        : tasks
         ? _decodeTaskOriginals(decoded)
         : _decodeEventOriginals(decoded, fullHorizon: horizon);
     if (spans) {
@@ -88,7 +91,9 @@ Map<String, Object?> _proveOriginalsPage(
         idKey: id,
         revisionKey: item[revisionKey],
         'inputDigest': item['inputDigest'],
-        ...(dateHorizon
+        ...(taskHorizon
+            ? _proveDateTaskHorizon(page, decoded, paths)
+            : dateHorizon
             ? _proveDateEventHorizon(page, decoded, paths)
             : _proveStoredEventSpans(
                 page,
@@ -249,23 +254,7 @@ typedef _EventOriginalSeries = ({
     for (final dependency in dependencies) {
       if (dependency is! Map) return invalid;
       final raw = dependency['original'];
-      final original = CalendarEventTiming.fromJson(
-        raw as Map<String, dynamic>,
-      );
-      switch (dependency['family']) {
-        case 'occurrence':
-        case 'history':
-          if (!_validCounter(dependency['reference']) ||
-              dependency['key'] != encodeTaskOriginalKey(original)) {
-            return invalid;
-          }
-        case 'cutoff':
-          if (dependency['reference'] != 0 || dependency['key'] != null) {
-            return invalid;
-          }
-        default:
-          return invalid;
-      }
+      _taskDependencyOriginal(dependency);
       originals.add(raw);
     }
     final (series, reason) = _decodeEventOriginals({
@@ -313,4 +302,26 @@ CivilDateTime _storedOriginal(CalendarEventTiming timing, String? zone) {
     second: value.second,
     microsecond: value.microsecond,
   );
+}
+
+CalendarEventTiming _taskDependencyOriginal(Map dependency) {
+  final raw = dependency['original'];
+  final original = CalendarEventTiming.fromJson(
+    raw as Map<String, dynamic>,
+  );
+  switch (dependency['family']) {
+    case 'occurrence':
+    case 'history':
+      if (!_validCounter(dependency['reference']) ||
+          dependency['key'] != encodeTaskOriginalKey(original)) {
+        throw ArgumentError('Invalid retained task original.');
+      }
+    case 'cutoff':
+      if (dependency['reference'] != 0 || dependency['key'] != null) {
+        throw ArgumentError('Invalid retained task original.');
+      }
+    default:
+      throw ArgumentError('Invalid retained task original.');
+  }
+  return original;
 }

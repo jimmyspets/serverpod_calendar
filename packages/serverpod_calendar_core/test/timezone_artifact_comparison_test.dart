@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -891,6 +892,54 @@ void main() {
       expect((result['candidate'] as Map)['occurrences'], 4);
     },
   );
+
+  test('proves DATE task milestones as civil start and due values', () {
+    final old = _artifact([
+      _zone('Test/Before', [_offset(1), _offset(1)]),
+    ]);
+    final next = _artifact([
+      _zone('Test/After', [_offset(4), _offset(5)]),
+    ]);
+    CalendarDate date(int day) => CalendarDate(year: 2030, month: 1, day: day);
+    Map<String, Object> compare(List<CalendarDate> retained) =>
+        compareDateTaskHorizon(
+          currentBytes: old,
+          currentToolchain: _manifest(old),
+          candidateBytes: next,
+          candidateToolchain: _manifest(next, release: '2026f'),
+          master: DateTaskTiming(
+            start: date(2),
+            duration: CalendarDuration(days: 1),
+          ),
+          recurrence: DateRecurrenceSet(
+            start: date(2),
+            rule: DateRecurrenceRule(
+              frequency: DateRecurrenceFrequency.daily,
+              count: 4,
+            ),
+            maxExplicitDates: 256,
+          ),
+          retainedOriginals: retained,
+          singles: {date(4): DateTaskTiming(start: date(7))},
+          future: {date(3): DateTaskTiming(start: date(4), due: date(6))},
+        );
+    final result = compare([date(4)]);
+    expect(result['outcome'], 'unchanged');
+    expect(result['current'], result['candidate']);
+    final expected = [
+      ['2030-01-02', '2030-01-02', '2030-01-03'],
+      ['2030-01-03', '2030-01-04', '2030-01-06'],
+      ['2030-01-04', '2030-01-07', null],
+      ['2030-01-05', '2030-01-06', '2030-01-08'],
+    ];
+    expect(
+      (result['current'] as Map)['milestoneDigest'],
+      sha256.convert(utf8.encode(jsonEncode(expected))).toString(),
+    );
+    final blocked = compare([date(6)]);
+    expect(blocked['outcome'], 'blocked');
+    expect(blocked['current'], {'status': 'originalMissing'});
+  });
 
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([

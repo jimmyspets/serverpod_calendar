@@ -14,6 +14,7 @@ import 'package:serverpod_calendar_server/src/task_recurrence_values.dart'
 import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
     show
         compareDateRecurringHorizonFiles,
+        compareDateTaskHorizonFiles,
         compareTimezoneArtifactFiles,
         compareZonedRecurrenceMembershipFiles,
         compareRecurringEventHorizonFiles,
@@ -23,6 +24,7 @@ import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
 
 part 'timezone_availability_geometry_preflight.dart';
 part 'timezone_date_event_horizon_preflight.dart';
+part 'timezone_date_task_horizon_preflight.dart';
 part 'timezone_event_originals_preflight.dart';
 part 'timezone_event_spans_preflight.dart';
 
@@ -37,7 +39,8 @@ final _digest = RegExp(r'^[0-9a-f]{64}$');
 void main(List<String> args) {
   final tasks = args.firstOrNull == '--tasks';
   final availability = args.firstOrNull == '--availability';
-  final horizon = args.firstOrNull == '--event-horizon';
+  final taskHorizon = args.firstOrNull == '--task-horizon';
+  final horizon = args.firstOrNull == '--event-horizon' || taskHorizon;
   final eventSpans = args.firstOrNull == '--event-spans' || horizon;
   final eventOriginals = args.firstOrNull == '--event-originals';
   final taskOriginals = args.firstOrNull == '--task-originals';
@@ -47,7 +50,7 @@ void main(List<String> args) {
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--event-originals|--task-originals|--event-spans|--event-horizon] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
@@ -73,7 +76,7 @@ void main(List<String> args) {
         ? _proveOriginalsPage(
             page,
             paths,
-            tasks: taskOriginals,
+            tasks: taskOriginals || taskHorizon,
             spans: eventSpans,
             horizon: horizon,
           )
