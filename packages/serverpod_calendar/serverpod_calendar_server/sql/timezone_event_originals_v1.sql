@@ -6,7 +6,8 @@ CREATE FUNCTION public.serverpod_calendar_read_timezone_event_originals(
     admitted_generation bigint,
     requested_scope bigint,
     after_event uuid DEFAULT NULL,
-    include_geometry boolean DEFAULT false
+    include_geometry boolean DEFAULT false,
+    full_horizon boolean DEFAULT false
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -26,7 +27,8 @@ DECLARE
     next_after uuid;
 BEGIN
     IF requested_upgrade IS NULL OR requested_scope IS NULL OR requested_scope <= 0
-        OR include_geometry IS NULL
+        OR include_geometry IS NULL OR full_horizon IS NULL
+        OR (full_horizon AND NOT include_geometry)
     THEN
         RAISE EXCEPTION 'Invalid timezone recurring event proof page parameters';
     END IF;
@@ -56,7 +58,9 @@ BEGIN
         SELECT 1 FROM public.serverpod_calendar_timezone_event_work
         WHERE upgrade_id = requested_upgrade AND scope_id = requested_scope
             AND event_id = after_event
-            AND required_proofs @> ARRAY['zonedGeometry', 'recurrenceOrOverrides']::text[]
+            AND 'recurrenceOrOverrides' = ANY(required_proofs)
+            AND ('zonedGeometry' = ANY(required_proofs) OR (full_horizon
+                AND NOT (required_proofs && ARRAY['dateGeometry', 'invalidTiming', 'missingEventData']::text[])))
     ) THEN
         RAISE EXCEPTION 'Timezone recurring event proof cursor does not belong to this inventory';
     END IF;
@@ -64,7 +68,9 @@ BEGIN
     FOR work IN
         SELECT event_id, event_revision FROM public.serverpod_calendar_timezone_event_work
         WHERE upgrade_id = requested_upgrade AND scope_id = requested_scope
-            AND required_proofs @> ARRAY['zonedGeometry', 'recurrenceOrOverrides']::text[]
+            AND 'recurrenceOrOverrides' = ANY(required_proofs)
+            AND ('zonedGeometry' = ANY(required_proofs) OR (full_horizon
+                AND NOT (required_proofs && ARRAY['dateGeometry', 'invalidTiming', 'missingEventData']::text[])))
             AND (after_event IS NULL OR event_id > after_event)
         ORDER BY event_id LIMIT 2
     LOOP
@@ -81,7 +87,8 @@ BEGIN
         WHERE event.id = work.event_id AND event.revision = work.event_revision
             AND event."deletedAt" IS NULL AND calendar."deletedAt" IS NULL
             AND calendar."scopeKey" = scope_key
-            AND data.content::jsonb #>> '{timing,kind}' = 'zoned';
+            AND (data.content::jsonb #>> '{timing,kind}' = 'zoned'
+                OR (full_horizon AND data.content::jsonb #>> '{timing,kind}' = 'utc'));
         IF NOT FOUND THEN
             RAISE EXCEPTION 'Timezone recurring event proof event or parent changed or could not be read';
         END IF;
@@ -174,13 +181,14 @@ BEGIN
                                       'sha256', activation."candidateArtifactDigest"),
         'profile', activation."activeCalculationProfile",
         'items', items, 'afterEvent', after_event, 'nextAfter', next_after
-    ) || CASE WHEN include_geometry THEN jsonb_build_object('proofKind', 'effectiveEventSpans')
+    ) || CASE WHEN full_horizon THEN jsonb_build_object('proofKind', 'recurringEventHorizon')
+        WHEN include_geometry THEN jsonb_build_object('proofKind', 'effectiveEventSpans')
         ELSE '{}'::jsonb END;
 END;
 $read$;
 
 REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_event_originals(
-    uuid, bigint, bigint, uuid, boolean
+    uuid, bigint, bigint, uuid, boolean, boolean
 ) FROM PUBLIC;
 
 COMMIT;

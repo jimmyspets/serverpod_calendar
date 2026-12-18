@@ -1,9 +1,9 @@
 part of 'compare_timezone_artifacts.dart';
 
 /// Read two reviewed artifacts for a bounded recurring horizon comparison.
-Map<String, Object> compareZonedRecurringHorizonFiles(
+Map<String, Object> compareRecurringEventHorizonFiles(
   List<String> paths, {
-  required String zoneId,
+  required String? zoneId,
   required CivilDateTime start,
   required ZonedRecurringMasterGeometry masterGeometry,
   TimedRecurrenceRule? rule,
@@ -17,7 +17,7 @@ Map<String, Object> compareZonedRecurringHorizonFiles(
       'Expected exactly two artifacts and manifests.',
     );
   }
-  return compareZonedRecurringHorizon(
+  return compareRecurringEventHorizon(
     currentBytes: _read(paths[0], _maxArtifactBytes),
     currentToolchain: jsonDecode(
       utf8.decode(_read(paths[1], _maxManifestBytes)),
@@ -37,14 +37,14 @@ Map<String, Object> compareZonedRecurringHorizonFiles(
   );
 }
 
-/// Compare one zoned event over the entire supported civil recurrence
+/// Compare one UTC or zoned event over the entire supported civil recurrence
 /// horizon. Geometry describes retained spans, including cancelled originals.
-Map<String, Object> compareZonedRecurringHorizon({
+Map<String, Object> compareRecurringEventHorizon({
   required Uint8List currentBytes,
   required Object? currentToolchain,
   required Uint8List candidateBytes,
   required Object? candidateToolchain,
-  required String zoneId,
+  required String? zoneId,
   required CivilDateTime start,
   required ZonedRecurringMasterGeometry masterGeometry,
   TimedRecurrenceRule? rule,
@@ -53,7 +53,7 @@ Map<String, Object> compareZonedRecurringHorizon({
   List<CivilDateTime> retainedOriginals = const [],
   ZonedRecurringTimingChanges? timingChanges,
 }) {
-  _availabilityZoneKeys([zoneId]);
+  if (zoneId != null) _availabilityZoneKeys([zoneId]);
   if (additions.length + exclusions.length > 256 ||
       retainedOriginals.length > 256 ||
       (timingChanges != null &&
@@ -102,8 +102,24 @@ Map<String, Object> compareZonedRecurringHorizon({
     timingChanges,
     work,
   );
-  final before = project(current.locations[zoneId], current.zones[zoneId]);
-  final after = project(candidate.locations[zoneId], candidate.zones[zoneId]);
+  final before = zoneId == null
+      ? _projectRecurringHorizon(
+          null,
+          null,
+          start,
+          rule,
+          additions,
+          exclusions,
+          retained,
+          masterGeometry,
+          timingChanges,
+          work,
+          utc: true,
+        )
+      : project(current.locations[zoneId], current.zones[zoneId]);
+  final after = zoneId == null
+      ? before
+      : project(candidate.locations[zoneId], candidate.zones[zoneId]);
   final oldSpans = before.spans;
   final newSpans = after.spans;
   final blocked = oldSpans == null || newSpans == null;
@@ -123,7 +139,7 @@ Map<String, Object> compareZonedRecurringHorizon({
     'currentArtifact': {'iana': current.iana, 'sha256': current.digest},
     'candidateArtifact': {'iana': candidate.iana, 'sha256': candidate.digest},
     'profile': 2,
-    'zone': zoneId,
+    'zone': ?zoneId,
     'current': _horizonSummary(before),
     'candidate': _horizonSummary(after),
     'outcome': blocked
@@ -149,22 +165,27 @@ _RecurringSpanProjection _projectRecurringHorizon(
   Set<CivilDateTime> retained,
   ZonedRecurringMasterGeometry master,
   ZonedRecurringTimingChanges? changes,
-  RecurrenceWorkBudget work,
-) {
-  if (zone == null || profile == null) return (status: 'missing', spans: null);
-  if (profile.offsets.any((step) => step.value == null)) {
+  RecurrenceWorkBudget work, {
+  bool utc = false,
+}) {
+  if (!utc && (zone == null || profile == null)) {
+    return (status: 'missing', spans: null);
+  }
+  if (profile?.offsets.any((step) => step.value == null) ?? false) {
     return (status: 'unknown', spans: null);
   }
-  final resolver = resolverForArtifactLocation(zone);
+  final resolver = zone == null ? null : resolverForArtifactLocation(zone);
   TimedValue resolve(CivilDateTime value) {
     work.charge();
-    return timedValueForZoneResolution(
-      resolver.resolve(value, zoneId: zone.name),
-    );
+    return resolver == null
+        ? TimedValue.utc(civilEncoding(value))
+        : timedValueForZoneResolution(
+            resolver.resolve(value, zoneId: zone!.name),
+          );
   }
 
   try {
-    final base = _expandZonedMembers(
+    final base = _expandTimedMembers(
       resolve(start),
       rule,
       additions.map(resolve).toList(),

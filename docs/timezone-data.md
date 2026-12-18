@@ -140,11 +140,12 @@ first, then the active future timing and its civil shift, then a PERIOD
 span, and finally the master. Without `timingChanges`, supply only
 originals that inherit the master span.
 
-The typed `compareZonedRecurringHorizon` entry point compares all
-originals and retained spans of one zoned event over the supported
+The typed `compareRecurringEventHorizon` entry point compares all
+originals and retained spans of one UTC or zoned event over the supported
 civil horizon. It compares count and digest per artifact and reports
-added, removed, and moved originals or spans. Each artifact must cover
-the entire calculation window. Expansion and projection share a
+added, removed, and moved originals or spans. Named-zone comparisons
+require both artifacts to cover the entire calculation window. UTC
+profiles use one invariant expansion with both artifact identities. Expansion and projection share a
 200,000-unit work cap with at most 10,000 occurrences per artifact.
 Losing a retained original or reaching a work limit blocks the
 comparison. The result describes retained geometry, including for

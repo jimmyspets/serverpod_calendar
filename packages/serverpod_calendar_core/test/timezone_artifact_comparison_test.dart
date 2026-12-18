@@ -763,7 +763,7 @@ void main() {
       Uint8List candidate, {
       List<CivilDateTime> retained = const [],
       int? count = 3,
-    }) => compareZonedRecurringHorizon(
+    }) => compareRecurringEventHorizon(
       currentBytes: old,
       currentToolchain: _manifest(old),
       candidateBytes: candidate,
@@ -795,6 +795,54 @@ void main() {
     expect(limited['current'], {'status': 'workLimit'});
     expect(limited['candidate'], {'status': 'workLimit'});
     expect(limited, isNot(contains('addedOriginals')));
+  });
+
+  test('proves UTC recurring geometry independent of named-zone data', () {
+    final old = _artifact([
+      _zone('Test/Before', [_offset(1), _offset(1)]),
+    ]);
+    final next = _artifact([
+      _zone('Test/After', [_offset(0, label: '-00'), _offset(2)]),
+    ]);
+    CivilDateTime local(int day) => CivilDateTime(
+      date: CalendarDate(year: 2030, month: 1, day: day),
+      hour: 9,
+      minute: 0,
+    );
+    final anchor = local(2);
+    final future = local(3);
+    final explicit = local(5);
+    final result = compareRecurringEventHorizon(
+      currentBytes: old,
+      currentToolchain: _manifest(old),
+      candidateBytes: next,
+      candidateToolchain: _manifest(next, release: '2026f'),
+      zoneId: null,
+      start: anchor,
+      rule: TimedRecurrenceRule(
+        frequency: TimedRecurrenceFrequency.daily,
+        count: 3,
+      ),
+      masterGeometry: (endExclusive: local(3), duration: null),
+      additions: [explicit],
+      exclusions: [local(4)],
+      retainedOriginals: [explicit],
+      timingChanges: (
+        singles: {},
+        periods: {},
+        future: {
+          future: (
+            start: local(4),
+            endExclusive: null,
+            duration: CalendarDuration(days: 1),
+          ),
+        },
+      ),
+    );
+    expect(result['outcome'], 'unchanged');
+    expect(result['current'], result['candidate']);
+    expect((result['current'] as Map)['occurrences'], 3);
+    expect(result['currentArtifact'], isNot(result['candidateArtifact']));
   });
 
   test('rejects corrupt artifacts and missing supported boundaries', () {

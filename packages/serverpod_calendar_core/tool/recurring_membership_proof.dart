@@ -169,7 +169,7 @@ _MembershipProof _recurringMembership(
       start: sortedInstants.first,
       end: sortedInstants.last.add(const Duration(seconds: 1)),
     );
-    final members = _expandZonedMembers(
+    final members = _expandTimedMembers(
       master,
       rule,
       explicit,
@@ -194,17 +194,26 @@ _MembershipProof _recurringMembership(
   }
 }
 
-Set<TimedValue> _expandZonedMembers(
+Set<TimedValue> _expandTimedMembers(
   TimedValue master,
   TimedRecurrenceRule? rule,
   List<TimedValue> additions,
   Set<TimedValue> exclusions,
   UtcWindow window,
-  NamedZoneResolver resolver,
+  NamedZoneResolver? resolver,
   RecurrenceWorkBudget work,
 ) {
   final generated = rule == null
       ? [master]
+      : resolver == null
+      ? TimedRecurrenceGenerator().expand(
+          start: master,
+          rule: rule,
+          window: window,
+          maxCandidateWork: work.maxWork,
+          maxResults: 10000,
+          sharedWorkBudget: work,
+        )
       : expandTimedRecurrenceForArtifact(
           start: master,
           rule: rule,

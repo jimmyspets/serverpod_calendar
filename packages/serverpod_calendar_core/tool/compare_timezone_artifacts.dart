@@ -22,7 +22,7 @@ import 'package:serverpod_calendar_core/src/timed_event_span.dart'
 import 'package:serverpod_calendar_core/src/timed_recurrence.dart'
     show expandTimedRecurrenceForArtifact;
 import 'package:serverpod_calendar_core/src/timed_value.dart'
-    show timedValueForZoneResolution;
+    show civilEncoding, timedValueForZoneResolution;
 
 part 'availability_geometry_proof.dart';
 part 'recurring_horizon_proof.dart';

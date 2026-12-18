@@ -78,10 +78,9 @@ BEGIN
     END IF;
     PERFORM id FROM public.serverpod_calendar_timezone_activation WHERE id = 1 FOR UPDATE;
     inputs := public.serverpod_calendar_read_timezone_event_originals(
-        requested_upgrade, admitted_generation, requested_scope, after_event, true
+        requested_upgrade, admitted_generation, requested_scope, after_event, true, true
     );
-    IF (report - 'entries') IS DISTINCT FROM
-        ((inputs - 'items') || jsonb_build_object('proofKind', 'recurringEventHorizon'))
+    IF (report - 'entries') IS DISTINCT FROM (inputs - 'items')
         OR jsonb_array_length(report->'entries') <> jsonb_array_length(inputs->'items')
     THEN
         RAISE EXCEPTION 'Recurring event horizon report does not match the current page';
@@ -116,6 +115,11 @@ BEGIN
             OR public.serverpod_calendar_validate_timezone_horizon_summary(after_projection) IS NOT TRUE
         THEN
             RAISE EXCEPTION 'Invalid recurring event horizon summary';
+        END IF;
+        IF ((source->>'recurrenceJson')::jsonb #>> '{master,kind}') = 'utc'
+            AND before_projection IS DISTINCT FROM after_projection
+        THEN
+            RAISE EXCEPTION 'UTC recurring event horizon must have identical summaries';
         END IF;
         summaries := jsonb_build_object('current', before_projection, 'candidate', after_projection);
         IF before_projection->>'status' <> 'projected' OR after_projection->>'status' <> 'projected' THEN

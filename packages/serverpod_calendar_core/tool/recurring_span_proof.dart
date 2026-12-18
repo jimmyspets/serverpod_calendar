@@ -82,14 +82,21 @@ _RecurringSpanProjection _projectRecurringSpans(
   ZonedRecurringTimingChanges? timingChanges,
   CivilDateTime start,
   List<CivilDateTime> originals,
-  tz.Location zone,
+  tz.Location? zone,
 ) {
-  final resolver = resolverForArtifactLocation(zone);
+  final resolver = zone == null ? null : resolverForArtifactLocation(zone);
   ZoneResolution resolve(CivilDateTime value) =>
-      resolver.resolve(value, zoneId: zone.name);
+      resolver!.resolve(value, zoneId: zone!.name);
   try {
     TimedEventSpan span(ZonedRecurringSpan raw) {
       final end = raw.endExclusive;
+      if (resolver == null) {
+        return TimedEventSpan(
+          start: TimedValue.utc(civilEncoding(raw.start)),
+          end: end == null ? null : TimedValue.utcEnd(civilEncoding(end)),
+          duration: raw.duration,
+        );
+      }
       return timedEventSpanForArtifact(
         start: resolve(raw.start),
         end: end == null ? null : resolve(end),
@@ -98,8 +105,9 @@ _RecurringSpanProjection _projectRecurringSpans(
       );
     }
 
-    TimedValue timed(CivilDateTime value) =>
-        timedValueForZoneResolution(resolve(value));
+    TimedValue timed(CivilDateTime value) => resolver == null
+        ? TimedValue.utc(civilEncoding(value))
+        : timedValueForZoneResolution(resolve(value));
     final master = span((
       start: start,
       endExclusive: template.endExclusive,

@@ -19,7 +19,7 @@ Map<String, Object?> _proveStoredEventSpans(
   if (geometry == null) return blocked('invalidRecurringEventGeometry');
 
   if (horizon) {
-    final result = compareZonedRecurringHorizonFiles(
+    final result = compareRecurringEventHorizonFiles(
       paths,
       zoneId: series.zone,
       start: series.start,
@@ -47,7 +47,7 @@ Map<String, Object?> _proveStoredEventSpans(
   }
   final result = compareZonedRecurrenceMembershipFiles(
     paths,
-    zoneId: series.zone,
+    zoneId: series.zone!,
     start: series.start,
     originals: series.originals,
     rule: series.rule,
