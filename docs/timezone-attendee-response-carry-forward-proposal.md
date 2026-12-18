@@ -31,3 +31,20 @@ Validate all supported response target shapes, changed named-zone
 semantics, stale source pin or personal revision, another principal,
 changed route, active or historical lease, incomplete inventory, and
 candidate delivery with a synthetic transport.
+
+## Implementation
+
+Use the [capture SQL](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_attendee_response_inputs_v1.sql)
+to read the exact queued REPLY and current private state. Recurring
+selection evidence binds all of its retained source pins and their
+actual invitation entries. The capture digest covers these inputs
+and the exact route without including recipient text in its facts.
+
+Use `CalendarModule.checkTimezoneAttendeeResponse` on both compiled
+builds. It uses the worker's actor-free source and route checks,
+requires coordinated invitation and response policy, and records the
+exact submission and zone projection fingerprint. It neither claims
+the delivery nor changes the personal response. Repeat the current
+check in the locked owner activation transaction. Supply
+`attendeeResponses` keyed by delivery ID, with each entry containing
+`currentAuthorityDigest` and `candidateAuthorityDigest`.

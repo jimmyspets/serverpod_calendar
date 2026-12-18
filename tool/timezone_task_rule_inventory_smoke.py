@@ -3902,7 +3902,7 @@ def verify(database):
 
     def followup_proof(family, delivery, page, phase, projection, authority):
         return f"""
-            SELECT public.serverpod_calendar_record_timezone_organizer_followup(
+            SELECT public.serverpod_calendar_record_timezone_followup_proof(
                 {followup_args(family, delivery)}, '{phase}', '{page["inputDigest"]}',
                 repeat('{projection}', 64), repeat('{authority}', 64));
         """
@@ -3920,8 +3920,8 @@ def verify(database):
 
     def check_followups(entries):
         return f"""
-            SELECT public.serverpod_calendar_check_timezone_organizer_followups(
-                '{upgrade}', 1, $authorities${json.dumps(entries)}$authorities$);
+            SELECT public.serverpod_calendar_check_timezone_followups(
+                '{upgrade}', 1, $authorities${json.dumps(entries)}$authorities$, ARRAY['organizerAdd', 'organizerCounterDecline']);
         """
 
     followup_check = check_followups(followups)
@@ -3963,6 +3963,123 @@ def verify(database):
     """).splitlines()
     assert observed_followups[-5:-3] == ["pending|0|t", "pending|0|t"]
     assert observed_followups[-2] == "0"
+
+
+    # Capture ordinary personal responses and bind all selected recurring
+    # pins. The fixture injects paired owner proof digests, independently
+    # of the live attendee worker tests.
+    reply = "68000000-0000-4000-8000-000000000001"
+    personal = "68000000-0000-4000-8000-000000000002"
+    invitation = "68000000-0000-4000-8000-000000000003"
+    invitation_source = "68000000-0000-4000-8000-000000000004"
+    head = "68000000-0000-4000-8000-000000000005"
+    selection = "68000000-0000-4000-8000-000000000006"
+    response_table = "public.serverpod_calendar_invitation_response"
+    response_state = "public.serverpod_calendar_invitation_response_state"
+    response_setup = f"""
+        INSERT INTO public.serverpod_calendar_invitation (id, "scopeKey", "recipientKey", "correlationDigest",
+            "targetKey", uid, organizer, revision, "currentSourceId", sequence, stamp, digest, "createdAt", "updatedAt")
+        VALUES ('{invitation}', 'synthetic-source-inventory', 'synthetic-private-recipient', repeat('a',64),
+            'master', 'synthetic-private-uid', 'mailto:organizer@example.test', 1, '{invitation_source}',
+            0, '2026-01-01', repeat('b', 64), '2026-01-01', '2026-01-01');
+        INSERT INTO public.serverpod_calendar_invitation_source
+            (id, "entryId", "normalizedSource", "byteCount", digest, sequence, stamp, outcome, "receivedAt")
+        VALUES ('{invitation_source}', '{invitation}', 'synthetic-private-request', octet_length('synthetic-private-request'),
+            repeat('b',64), 0, '2026-01-01', 'selected', '2026-01-01');
+        INSERT INTO {response_state}
+            (id, "scopeKey", "recipientKey", "entryId", "recipientAddress", revision, "latestResponseId", "lastStamp",
+             choice, "sourceId", "sourceRevision", "sourceDigest", "sourceSequence", "sourceStamp", outcome, "createdAt", "updatedAt")
+        VALUES ('{personal}', 'synthetic-source-inventory', 'synthetic-private-recipient', '{invitation}',
+            'mailto:attendee@example.test', 1, '{reply}', '2026-01-02', 'accepted', '{invitation_source}',
+            1, repeat('b',64), 0, '2026-01-01', 'queued', '2026-01-02', '2026-01-02');
+        INSERT INTO {response_table}
+            (id, "scopeKey", "recipientKey", "stateId", "entryId", "commandId", "criteriaDigest", request, receipt,
+             "sourceId", "sourceRevision", "sourceDigest", "sourceSequence", "sourceStamp", "recipientAddress",
+             "organizerAddress", "authorityRef", "routeRef", generation, choice, stamp, payload, "payloadDigest", "byteCount",
+             "createdAt", "expiresAt", "nextAttemptAt")
+        VALUES ('{reply}', 'synthetic-source-inventory', 'synthetic-private-recipient', '{personal}', '{invitation}',
+            '{reply}', repeat('c',64), '{{}}', '{{}}', '{invitation_source}', 1, repeat('b',64), 0, '2026-01-01',
+            'mailto:attendee@example.test', 'mailto:organizer@example.test', 'synthetic-private-authority', 'synthetic-private-route',
+            1, 'accepted', '2026-01-02', 'synthetic-private-reply',
+            encode(sha256(convert_to('synthetic-private-reply', 'UTF8')), 'hex'), octet_length('synthetic-private-reply'),
+            '2026-01-02', '2099-01-01', '2026-01-02');
+        {capture_delivery("attendeeResponse")}
+        INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
+        VALUES ('{upgrade}', 20, 'attendeeResponse', true);
+    """
+    recurring_setup = f"""
+        INSERT INTO public.calendar_inv_response_selection_head
+            (id, "scopeKey", "recipientKey", "correlationDigest", "masterEntryId", revision,
+             "currentEvidenceId", state, "createdAt", "updatedAt")
+        VALUES ('{head}', 'synthetic-source-inventory', 'synthetic-private-recipient', repeat('a',64),
+            '{invitation}', 1, '{selection}', 'active', '2026-01-01', '2026-01-01');
+        INSERT INTO public.calendar_inv_response_selection_evidence (id,"headId",revision,"evidenceJson",digest,"byteCount","createdAt")
+        VALUES ('{selection}', '{head}', 1, '{{}}', repeat('d',64), 2, '2026-01-01');
+        INSERT INTO public.calendar_inv_response_selection_pin (id, "evidenceId", "sourceId")
+        VALUES ('68000000-0000-4000-8000-000000000007', '{selection}', '{invitation_source}');
+        UPDATE {response_table} SET "selectionEvidenceId" = '{selection}',
+            "responseOriginalStart" = '{{"kind":"zoned","zoneId":"Europe/Stockholm","start":{{"year":2030,"month":1,"day":3,"hour":9}}}}'
+        WHERE id = '{reply}';
+    """
+    response_read = f"""
+        SELECT public.serverpod_calendar_read_timezone_attendee_response('{upgrade}', 1, 10, '{reply}');
+    """
+    response_page = json.loads(sql(database, f"BEGIN; {response_setup} {response_read} ROLLBACK;").splitlines()[-2])
+    recurring_page = json.loads(sql(database,
+        f"BEGIN; {response_setup} {recurring_setup} {response_read} ROLLBACK;").splitlines()[-2])
+    assert response_page["facts"]["zones"] == []
+    assert recurring_page["facts"]["zones"] == ["Europe/Stockholm"]
+    assert recurring_page["wires"] == response_page["wires"]
+    assert recurring_page["inputDigest"] != response_page["inputDigest"]
+    assert "private" not in json.dumps(recurring_page["facts"])
+
+    def check_replies(current="c", candidate="d"):
+        approval = {reply: {"currentAuthorityDigest": current * 64, "candidateAuthorityDigest": candidate * 64}}
+        return f"""
+            SELECT public.serverpod_calendar_check_timezone_followups(
+                '{upgrade}', 1, $authorities${json.dumps({"attendeeResponse": approval})}$authorities$, ARRAY['attendeeResponse']);
+        """
+
+    keep_reply = check_replies()
+    for fixture, captured_reply in [(response_setup, response_page), (response_setup + recurring_setup, recurring_page)]:
+        current_reply = followup_proof("attendeeResponse", reply, captured_reply, "current", "a", "c")
+        candidate_reply = followup_proof("attendeeResponse", reply, captured_reply, "candidate", "a", "d")
+        sql(database, f"BEGIN; {fixture} {current_reply} {keep_reply} ROLLBACK;",
+            expected_error="require equivalent artifact projections and current coordinated authority")
+        reality = sql(database, f"""
+            BEGIN; {fixture} {current_reply} {candidate_reply} {keep_reply}
+            SELECT reply.state, reply."attemptCount", reply."leaseFence", personal.revision
+            FROM {response_table} AS reply JOIN {response_state} AS personal ON personal.id = reply."stateId"
+            WHERE reply.id = '{reply}';
+            ROLLBACK;
+        """).splitlines()
+        assert reality[-2] == "queued|0|0|1"
+        sql(database, f"""
+            BEGIN; {fixture} {current_reply} {candidate_reply}
+            UPDATE {response_table} SET "routeRef" = 'changed-route' WHERE id = '{reply}';
+            {keep_reply} ROLLBACK;
+        """, expected_error="require equivalent artifact projections and current coordinated authority")
+
+    sql(database, f"""
+        BEGIN; {response_setup}
+        UPDATE {response_state} SET revision = 2 WHERE id = '{personal}';
+        {response_read} ROLLBACK;
+    """, expected_error="requires the current personal state, pinned source and empty attempt history")
+    sql(database, f"""
+        BEGIN; {response_setup}
+        UPDATE {response_state} SET "recipientKey" = 'different-recipient' WHERE id = '{personal}';
+        {response_read} ROLLBACK;
+    """, expected_error="requires the current personal state, pinned source and empty attempt history")
+    sql(database, f"""
+        BEGIN; {response_setup} {recurring_setup}
+        DELETE FROM public.calendar_inv_response_selection_pin WHERE "evidenceId" = '{selection}';
+        {response_read} ROLLBACK;
+    """, expected_error="lost its membership source pin")
+    sql(database, f"""
+        BEGIN; {response_setup}
+        UPDATE {response_table} SET "leaseFence" = 1 WHERE id = '{reply}';
+        {response_read} ROLLBACK;
+    """, expected_error="requires the current never-attempted delivery observation")
 
 
     lose_session(database, valid_pair + stage_carry(), committed=False, function_name=stage_recorder)
@@ -4155,7 +4272,8 @@ def install_activation_sql(database, *, definition=None, include_baseline=True):
             "timezone_organizer_carry_forward_stage_v1.sql", "timezone_organizer_withdrawal_v1.sql",
             "timezone_organizer_refresh_inputs_v1.sql", "timezone_organizer_refresh_stage_v1.sql",
             "timezone_organizer_refresh_activation_v1.sql",
-            "timezone_organizer_followup_inputs_v1.sql", "timezone_organizer_followup_proof_v1.sql",
+            "timezone_organizer_followup_inputs_v1.sql", "timezone_attendee_response_inputs_v1.sql",
+            "timezone_organizer_followup_proof_v1.sql",
             "timezone_organizer_history_v1.sql",
             "timezone_organizer_activation_preflight_v1.sql", "timezone_organizer_activation_write_v1.sql",
             "timezone_final_activation_v1.sql", "timezone_final_reopen_v1.sql",

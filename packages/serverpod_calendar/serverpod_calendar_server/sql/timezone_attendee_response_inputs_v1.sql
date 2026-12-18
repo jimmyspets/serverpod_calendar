@@ -1,0 +1,147 @@
+-- Install after delivery inventories and before the shared follow-up proof stage.
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_attendee_response(
+    requested_upgrade uuid, admitted_generation bigint, requested_scope bigint, requested_delivery uuid
+) RETURNS jsonb
+LANGUAGE plpgsql SET search_path = pg_catalog
+AS $read$
+DECLARE
+    inventory jsonb;
+    captured_digest text;
+    source record;
+    selection record;
+    pin record;
+    pin_digests jsonb := '[]'::jsonb;
+    sources jsonb := '[]'::jsonb;
+    original_timings jsonb;
+    zones jsonb;
+    pin_bytes integer := 0;
+    now_utc timestamp without time zone := clock_timestamp() AT TIME ZONE 'UTC';
+    binding jsonb;
+BEGIN
+    inventory := public.serverpod_calendar_read_timezone_delivery_inventory(
+        requested_upgrade, admitted_generation, requested_scope, 'attendeeResponse', NULL, 1, requested_delivery
+    );
+    SELECT encode(work.input_digest, 'hex') INTO captured_digest
+    FROM public.serverpod_calendar_timezone_delivery_work AS work
+    JOIN public.serverpod_calendar_timezone_delivery_checkpoint AS checkpoint USING (upgrade_id, scope_id, family)
+    WHERE work.upgrade_id = requested_upgrade AND work.scope_id = requested_scope
+        AND work.family = 'attendeeResponse' AND work.delivery_id = requested_delivery
+        AND work.classification = 'pendingRequiresProof' AND checkpoint.inventory_complete;
+    IF captured_digest IS NULL OR inventory #>> '{items,0,inputDigest}' IS DISTINCT FROM captured_digest THEN
+        RAISE EXCEPTION 'Attendee response requires the current never-attempted delivery observation';
+    END IF;
+    SELECT reply.payload, reply."payloadDigest" AS payload_digest, reply."selectionEvidenceId" AS selection_id,
+        reply."scopeKey" AS scope_key, reply."recipientKey" AS recipient_key, invitation."correlationDigest" AS correlation,
+        invitation.id AS entry_id, accepted.id AS source_id, accepted."normalizedSource" AS invitation_wire,
+        jsonb_build_array(reply."responseOriginalStart", invitation."originalStart") AS timings,
+        to_jsonb(reply) AS response, to_jsonb(personal) AS personal,
+        to_jsonb(invitation) AS invitation, to_jsonb(accepted) AS accepted
+    INTO source
+    FROM public.serverpod_calendar_invitation_response AS reply
+    JOIN public.serverpod_calendar_invitation_response_state AS personal
+        ON personal.id = reply."stateId" AND personal."entryId" = reply."entryId"
+        AND personal."latestResponseId" = reply.id AND personal.revision = reply.generation
+        AND personal."scopeKey" = reply."scopeKey" AND personal."recipientKey" = reply."recipientKey"
+        AND personal."recipientAddress" = reply."recipientAddress" AND personal."targetKey" = reply."targetKey"
+        AND personal."sourceId" = reply."sourceId" AND personal."sourceDigest" = reply."sourceDigest"
+    JOIN public.serverpod_calendar_invitation AS invitation
+        ON invitation.id = reply."entryId" AND invitation."scopeKey" = reply."scopeKey"
+        AND invitation."recipientKey" = reply."recipientKey" AND invitation."currentSourceId" = reply."sourceId"
+        AND invitation.organizer = reply."organizerAddress" AND invitation.kind IN ('request', 'requestBundle')
+    JOIN public.serverpod_calendar_invitation_source AS accepted
+        ON accepted.id = reply."sourceId" AND accepted."entryId" = invitation.id
+        AND accepted.digest = reply."sourceDigest"
+    WHERE reply.id = requested_delivery AND reply.state = 'queued' AND reply."terminalAt" IS NULL
+        AND reply."attemptCount" = 0 AND reply."leaseFence" = 0
+        AND reply."leaseOwner" IS NULL AND reply."leaseToken" IS NULL AND reply."leaseUntil" IS NULL
+        AND reply."expiresAt" > now_utc AND reply."nextAttemptAt" < reply."expiresAt"
+        AND accepted."byteCount" = octet_length(accepted."normalizedSource")
+        AND accepted."byteCount" BETWEEN 1 AND 262144
+        AND reply."byteCount" = octet_length(reply.payload) AND reply."byteCount" BETWEEN 1 AND 32768
+        AND reply."payloadDigest" = encode(sha256(convert_to(reply.payload, 'UTF8')), 'hex')
+        AND NOT EXISTS (
+            SELECT FROM public.serverpod_calendar_invitation_response_attempt AS attempt
+            WHERE attempt."responseId" = reply.id
+        );
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Attendee response requires the current personal state, pinned source and empty attempt history';
+    END IF;
+    original_timings := source.timings;
+    IF source.selection_id IS NOT NULL THEN
+        SELECT to_jsonb(evidence) AS evidence, to_jsonb(head) AS head
+        INTO selection
+        FROM public.calendar_inv_response_selection_evidence AS evidence
+        JOIN public.calendar_inv_response_selection_head AS head
+            ON head.id = evidence."headId" AND head."currentEvidenceId" = evidence.id
+            AND head."masterEntryId" = source.entry_id AND head."scopeKey" = source.scope_key
+            AND head."recipientKey" = source.recipient_key AND head."correlationDigest" = source.correlation
+        WHERE evidence.id = source.selection_id AND head.state = 'active'
+            AND evidence."byteCount" = octet_length(evidence."evidenceJson")
+            AND evidence."byteCount" BETWEEN 1 AND 4194304;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Attendee response requires the active exact recurring selection';
+        END IF;
+        FOR pin IN
+            SELECT p."sourceId" AS id, to_jsonb(p) AS pin_data, to_jsonb(saved) AS source_data,
+                to_jsonb(invitation) AS entry_data, saved."normalizedSource" AS wire,
+                invitation."originalStart"::jsonb AS original
+            FROM public.calendar_inv_response_selection_pin AS p
+            JOIN public.serverpod_calendar_invitation_source AS saved ON saved.id = p."sourceId"
+            JOIN public.serverpod_calendar_invitation AS invitation ON invitation.id = saved."entryId"
+            WHERE p."evidenceId" = source.selection_id ORDER BY p."sourceId" LIMIT 66
+        LOOP
+            IF pin.entry_data->>'scopeKey' IS DISTINCT FROM source.scope_key
+                OR pin.entry_data->>'recipientKey' IS DISTINCT FROM source.recipient_key
+                OR pin.entry_data->>'correlationDigest' IS DISTINCT FROM source.correlation
+                OR jsonb_array_length(pin_digests) >= 65
+            THEN
+                RAISE EXCEPTION 'Attendee response recurring pins cross a source boundary or exceed their limit';
+            END IF;
+            pin_bytes := pin_bytes + octet_length(pin.wire);
+            IF pin_bytes > 262144 THEN
+                RAISE EXCEPTION 'Attendee response pinned wire exceeds its byte limit';
+            END IF;
+            pin_digests := pin_digests || jsonb_build_array(jsonb_build_object(
+                'sourceId', pin.id, 'digest', encode(sha256(convert_to(
+                    jsonb_build_array(pin.pin_data, pin.source_data, pin.entry_data)::text, 'UTF8'
+                )), 'hex')
+            ));
+            sources := sources || jsonb_build_array(pin.wire);
+            original_timings := original_timings || jsonb_build_array(pin.original);
+        END LOOP;
+        IF NOT (pin_digests @> jsonb_build_array(jsonb_build_object('sourceId', source.source_id))) THEN
+            RAISE EXCEPTION 'Attendee response selection lost its membership source pin';
+        END IF;
+    ELSE
+        sources := jsonb_build_array(source.invitation_wire);
+        SELECT NULL::jsonb AS evidence, NULL::jsonb AS head INTO selection;
+    END IF;
+
+    SELECT coalesce(jsonb_agg(value ORDER BY value), '[]'::jsonb) INTO zones
+    FROM (
+        SELECT DISTINCT value FROM jsonb_path_query(original_timings, '$.**.zoneId') AS z(value)
+        WHERE jsonb_typeof(value) = 'string'
+    ) AS zone(value);
+    IF jsonb_array_length(zones) > 64 THEN
+        RAISE EXCEPTION 'Attendee response exceeds its named zone limit';
+    END IF;
+    binding := (inventory - ARRAY['items', 'afterDelivery', 'nextAfter']) || jsonb_build_object(
+        'deliveryId', requested_delivery, 'inventoryDigest', captured_digest, 'wireDigest', source.payload_digest,
+        'entryId', source.entry_id, 'sourceId', source.source_id, 'zones', zones,
+        'sourceDigest', encode(sha256(convert_to(jsonb_build_array(
+            source.response, source.personal, source.invitation, source.accepted,
+            selection.evidence, selection.head, pin_digests
+        )::text, 'UTF8')), 'hex')
+    );
+    RETURN jsonb_build_object(
+        'facts', binding, 'inputDigest', encode(sha256(convert_to(binding::text, 'UTF8')), 'hex'),
+        'payload', source.payload, 'wires', sources || jsonb_build_array(source.payload)
+    );
+END;
+$read$;
+REVOKE ALL ON FUNCTION public.serverpod_calendar_read_timezone_attendee_response(uuid, bigint, bigint, uuid)
+FROM PUBLIC;
+
+COMMIT;

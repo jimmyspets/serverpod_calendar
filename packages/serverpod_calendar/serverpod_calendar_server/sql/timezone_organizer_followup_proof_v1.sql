@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS public.serverpod_calendar_timezone_followup_proof (
     upgrade_id uuid NOT NULL,
     scope_id bigint NOT NULL,
     delivery_id uuid NOT NULL,
-    family text NOT NULL CHECK (family IN ('organizerAdd', 'organizerCounterDecline')),
+    family text NOT NULL CHECK (family IN ('organizerAdd', 'organizerCounterDecline', 'attendeeResponse')),
     side text NOT NULL CHECK (side IN ('current', 'candidate')),
     input_digest text NOT NULL CHECK (input_digest ~ '^[0-9a-f]{64}$'),
     projection_digest text NOT NULL CHECK (projection_digest ~ '^[0-9a-f]{64}$'),
@@ -18,7 +18,7 @@ REVOKE ALL ON TABLE public.serverpod_calendar_timezone_followup_proof FROM PUBLI
 
 -- The caller is the trusted host maintenance transaction using the read-only
 -- worker proof under its exact compiled artifact. No runtime worker can claim here.
-CREATE OR REPLACE FUNCTION public.serverpod_calendar_record_timezone_organizer_followup(
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_record_timezone_followup_proof(
     requested_upgrade uuid, admitted_generation bigint,
     requested_scope bigint, requested_family text, requested_delivery uuid,
     checked_side text, reviewed_digest text, verified_projection text, host_authority text
@@ -34,11 +34,17 @@ BEGIN
         RAISE EXCEPTION 'Invalid organizer follow-up worker proof';
     END IF;
     PERFORM id FROM public.serverpod_calendar_timezone_activation WHERE id = 1 FOR UPDATE;
-    captured := public.serverpod_calendar_read_timezone_organizer_followup(
-        requested_upgrade, admitted_generation, requested_scope, requested_family, requested_delivery
-    );
+    IF requested_family = 'attendeeResponse' THEN
+        captured := public.serverpod_calendar_read_timezone_attendee_response(
+            requested_upgrade, admitted_generation, requested_scope, requested_delivery
+        );
+    ELSE
+        captured := public.serverpod_calendar_read_timezone_organizer_followup(
+            requested_upgrade, admitted_generation, requested_scope, requested_family, requested_delivery
+        );
+    END IF;
     IF captured->>'inputDigest' IS DISTINCT FROM reviewed_digest THEN
-        RAISE EXCEPTION 'Organizer follow-up worker input changed';
+        RAISE EXCEPTION 'Scheduling follow-up worker input changed';
     END IF;
 
     INSERT INTO public.serverpod_calendar_timezone_followup_proof (
@@ -55,14 +61,14 @@ BEGIN
             AND proof.input_digest = reviewed_digest AND proof.projection_digest = verified_projection
             AND proof.authority_digest = host_authority
     ) THEN
-        RAISE EXCEPTION 'Organizer follow-up conflicts with its recorded worker proof';
+        RAISE EXCEPTION 'Scheduling follow-up conflicts with its recorded worker proof';
     END IF;
     RETURN inserted;
 END;
 $record$;
 
-CREATE OR REPLACE FUNCTION public.serverpod_calendar_check_timezone_organizer_followups(
-    requested_upgrade uuid, admitted_generation bigint, reviewed_authorities jsonb
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_check_timezone_followups(
+    requested_upgrade uuid, admitted_generation bigint, reviewed_authorities jsonb, requested_families text[]
 ) RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $check$
@@ -76,7 +82,8 @@ DECLARE
     checked_count integer;
 BEGIN
     IF jsonb_typeof(reviewed_authorities) IS DISTINCT FROM 'object'
-        OR reviewed_authorities - ARRAY['organizerAdd', 'organizerCounterDecline'] <> '{}'::jsonb
+        OR reviewed_authorities - requested_families <> '{}'::jsonb
+        OR (requested_families <@ ARRAY['organizerAdd', 'organizerCounterDecline', 'attendeeResponse']) IS NOT TRUE
         OR octet_length(reviewed_authorities::text) > 8388608 THEN
         RAISE EXCEPTION 'Invalid organizer follow-up activation authority';
     END IF;
@@ -85,10 +92,10 @@ BEGIN
         AND generation = admitted_generation AND NOT preparation_aborting
     FOR UPDATE;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Organizer follow-ups require the pending locked activation';
+        RAISE EXCEPTION 'Scheduling follow-ups require the pending locked activation';
     END IF;
 
-    FOREACH family_name IN ARRAY ARRAY['organizerAdd', 'organizerCounterDecline']
+    FOREACH family_name IN ARRAY requested_families
     LOOP
         authorities := coalesce(reviewed_authorities->family_name, '{}'::jsonb);
         IF jsonb_typeof(authorities) IS DISTINCT FROM 'object' THEN
@@ -106,7 +113,7 @@ BEGIN
                 )
             )
         ) THEN
-            RAISE EXCEPTION 'Organizer follow-ups require complete delivery inventories';
+            RAISE EXCEPTION 'Scheduling follow-ups require complete delivery inventories';
         END IF;
         checked_count := 0;
         FOR checked IN
@@ -121,11 +128,17 @@ BEGIN
                 OR authority - ARRAY['currentAuthorityDigest', 'candidateAuthorityDigest'] <> '{}'::jsonb
                 OR ((authority->>'currentAuthorityDigest') ~ '^[0-9a-f]{64}$'
                     AND (authority->>'candidateAuthorityDigest') ~ '^[0-9a-f]{64}$') IS NOT TRUE THEN
-                RAISE EXCEPTION 'Organizer follow-ups require a disposition for each unattempted delivery';
+                RAISE EXCEPTION 'Scheduling follow-ups require a disposition for each unattempted delivery';
             END IF;
-            captured := public.serverpod_calendar_read_timezone_organizer_followup(
-                requested_upgrade, admitted_generation, checked.scope_id, family_name, checked.delivery_id
-            );
+            IF family_name = 'attendeeResponse' THEN
+                captured := public.serverpod_calendar_read_timezone_attendee_response(
+                    requested_upgrade, admitted_generation, checked.scope_id, checked.delivery_id
+                );
+            ELSE
+                captured := public.serverpod_calendar_read_timezone_organizer_followup(
+                    requested_upgrade, admitted_generation, checked.scope_id, family_name, checked.delivery_id
+                );
+            END IF;
             captured_digest := captured->>'inputDigest';
             IF NOT EXISTS (
                 SELECT FROM public.serverpod_calendar_timezone_followup_proof AS previous
@@ -137,20 +150,20 @@ BEGIN
                     AND previous.side = 'current' AND previous.authority_digest = authority->>'currentAuthorityDigest'
                     AND proposed.side = 'candidate' AND proposed.authority_digest = authority->>'candidateAuthorityDigest'
             ) THEN
-                RAISE EXCEPTION 'Organizer follow-ups require equivalent artifact projections and current coordinated authority';
+                RAISE EXCEPTION 'Scheduling follow-ups require equivalent artifact projections and current coordinated authority';
             END IF;
             checked_count := checked_count + 1;
         END LOOP;
         IF checked_count <> (SELECT count(*) FROM jsonb_object_keys(authorities)) THEN
-            RAISE EXCEPTION 'Organizer follow-up authority requires exact delivery coverage';
+            RAISE EXCEPTION 'Scheduling follow-up authority requires exact delivery coverage';
         END IF;
     END LOOP;
 END;
 $check$;
 
-REVOKE ALL ON FUNCTION public.serverpod_calendar_record_timezone_organizer_followup(
+REVOKE ALL ON FUNCTION public.serverpod_calendar_record_timezone_followup_proof(
     uuid, bigint, bigint, text, uuid, text, text, text, text
 ) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.serverpod_calendar_check_timezone_organizer_followups(uuid, bigint, jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.serverpod_calendar_check_timezone_followups(uuid, bigint, jsonb, text[]) FROM PUBLIC;
 
 COMMIT;

@@ -58,6 +58,7 @@ part 'calendar_timezone_alarm_carry_forward.dart';
 part 'calendar_timezone_free_busy_carry_forward.dart';
 part 'calendar_timezone_free_busy_command_binding.dart';
 part 'calendar_timezone_organizer_carry_forward.dart';
+part 'calendar_timezone_attendee_response.dart';
 part 'calendar_timezone_organizer_followup.dart';
 part 'calendar_timezone_organizer_refresh.dart';
 part 'calendar_timezone_organizer_checkpoint.dart';
@@ -681,6 +682,36 @@ abstract final class CalendarModule {
       scopeId: scopeId,
       deliveryId: deliveryId,
       organizerAdd: organizerAdd,
+      candidate: candidate,
+      reviewedDigest: reviewedDigest,
+      hostAuthorityDigest: hostAuthorityDigest,
+    );
+  }
+
+  /// Verify the exact private ordinary REPLY using the active or candidate
+  /// build's normal worker authorization. Repeat the current check under
+  /// the owner lock before activation.
+  static Future<void> checkTimezoneAttendeeResponse(
+    Session session,
+    Transaction transaction, {
+    required UuidValue upgradeId,
+    required int admittedGeneration,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required bool candidate,
+    required String reviewedDigest,
+    required String hostAuthorityDigest,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.invitations?.responses == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(session, runtime!)._timezoneAttendeeResponse(
+      transaction,
+      upgradeId: upgradeId,
+      admittedGeneration: admittedGeneration,
+      scopeId: scopeId,
+      deliveryId: deliveryId,
       candidate: candidate,
       reviewedDigest: reviewedDigest,
       hostAuthorityDigest: hostAuthorityDigest,
