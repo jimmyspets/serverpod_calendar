@@ -1,5 +1,38 @@
 part of 'compare_timezone_artifacts.dart';
 
+/// Read the artifact pair with the same byte limits as the other proof tools.
+Map<String, Object> compareZonedRecurrenceMembershipFiles(
+  List<String> paths, {
+  required String zoneId,
+  required CivilDateTime start,
+  required List<CivilDateTime> originals,
+  TimedRecurrenceRule? rule,
+  List<CivilDateTime> additions = const [],
+  List<CivilDateTime> exclusions = const [],
+}) {
+  if (paths.length != 4) {
+    throw const FormatException(
+      'Expected exactly two artifacts and manifests.',
+    );
+  }
+  return compareZonedRecurrenceMembership(
+    currentBytes: _read(paths[0], _maxArtifactBytes),
+    currentToolchain: jsonDecode(
+      utf8.decode(_read(paths[1], _maxManifestBytes)),
+    ),
+    candidateBytes: _read(paths[2], _maxArtifactBytes),
+    candidateToolchain: jsonDecode(
+      utf8.decode(_read(paths[3], _maxManifestBytes)),
+    ),
+    zoneId: zoneId,
+    start: start,
+    originals: originals,
+    rule: rule,
+    additions: additions,
+    exclusions: exclusions,
+  );
+}
+
 /// Compare known original wall identities for one zoned series. The rule uses
 /// the runtime profile. Additions include RDATE and PERIOD start identities.
 Map<String, Object> compareZonedRecurrenceMembership({

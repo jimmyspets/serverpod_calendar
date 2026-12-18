@@ -278,8 +278,13 @@ The [paired-artifact recurring membership comparison](../timezone-data.md)
 checks explicit original wall identities against one zoned rule and its
 additions and exclusions under both artifacts. It shares the runtime
 generator and one bounded work budget. Missing originals and exhausted
-proof work remain blockers. Binding the requested originals to stored
-dependencies and proving recurrence geometry remain open.
+proof work remain blockers. The
+[owner-only recurring event reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_event_originals_v1.sql)
+reads revision-bound original timing identities from singles, future
+overrides, cancellation cutoffs, and future content rules. The offline
+command with `--event-originals` verifies the digest and artifact pair,
+then compares the original identities, including explicit PERIOD starts.
+Recording results, task history, and full recurring geometry remain open.
 
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each

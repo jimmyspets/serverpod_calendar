@@ -21,6 +21,7 @@ READ_DATE = "public.serverpod_calendar_read_timezone_date_inputs"
 RECORD_DATE = "public.serverpod_calendar_record_timezone_date_results"
 GEOMETRY = "public.serverpod_calendar_timezone_event_geometry"
 READ_GEOMETRY = "public.serverpod_calendar_read_timezone_geometry_inputs"
+READ_ORIGINALS = "public.serverpod_calendar_read_timezone_event_originals"
 RECORD_GEOMETRY = "public.serverpod_calendar_record_timezone_geometry_results"
 
 
@@ -132,6 +133,41 @@ def verify(database):
             '{timezone["tzfSha256"]}', {timezone["profile"]},
             '2026f', '{timezone["tzfSha256"]}', 2);
     """)
+    recurring_event = "20000000-0000-4000-8000-000000000003"
+
+    def original(n):
+        return {"kind":"zoned", "zoneId":"Europe/Stockholm",
+                "start":{"year":2030, "month":1, "day":n, "hour":9}}
+
+    recurrence = {
+        "rule": {
+            "frequency": "daily", "count": 6, "byDay": [], "byMonthDay": [],
+            "byYearDay": [], "byWeekNo": [], "byMonth": [], "byHour": [],
+            "byMinute": [], "bySetPosition": [],
+        },
+        "inclusions": [], "exclusions": [],
+    }
+    overrides = {
+        "singles": [{"originalStart": original(4), "replacement": original(5),
+                     "contentOverrides": {"summary": "Private recurring event text"}}],
+        "future": [{"originalStart": original(5), "replacement": original(6)}],
+        "cancelledFrom": original(6),
+    }
+    content_rules = [{"originalStart": original(10), "changes": [
+        {"field": "summary", "value": "Private recurring event text"},
+    ]}]
+    period = {**original(10), "duration": {"hours": 1}}
+    sql(database, f"""
+        UPDATE public.serverpod_calendar_event_data
+        SET content = (content::jsonb || $content${json.dumps({
+            "timing": original(3), "recurrence": recurrence, "periods": [period],
+        })}$content$::jsonb)::json,
+            "timingOverrides" = $override${json.dumps(overrides)}$override$::json,
+            "futureContentRules" = $rules${json.dumps(content_rules)}$rules$::json
+        WHERE "eventId" = '{recurring_event}';
+    """)
+    recurring = f"SELECT {READ_ORIGINALS}('{upgrade}', 1, 10);"
+    sql(database, recurring, expected_error="requires a completed event inventory")
     sql(database, page, expected_error="requires a completed calendar scan")
     sql(database, inputs, expected_error="requires a completed event inventory")
     sql(database, f"SELECT * FROM {SCAN}('{upgrade}', 1, 10, $proof${report}$proof$);")
@@ -144,6 +180,33 @@ def verify(database):
     assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10, 4);") == "5|f"
     assert sql(database, page) == "6|f"
     assert sql(database, page) == "6|t"
+    original_inputs = json.loads(sql(database, recurring))
+    [event_input] = original_inputs["items"]
+    assert original_inputs["nextAfter"] is None
+    assert event_input["eventId"] == recurring_event and event_input["eventRevision"] == 3
+    assert "Private recurring event text" not in event_input["recurrenceJson"]
+    stored = json.loads(event_input["recurrenceJson"])
+    assert stored["originals"] == [original(day) for day in (4, 5, 6, 10)]
+    assert stored["periodStarts"] == [original(10)]
+    proved = proof_cli(original_inputs, mode="--event-originals")
+    if proved.returncode:
+        raise RuntimeError(proved.stderr)
+    [entry] = json.loads(proved.stdout)["entries"]
+    assert entry["outcome"] == "unchanged" and entry["inputDigest"] == event_input["inputDigest"]
+    assert [row["instant"] for row in entry["membership"]["candidate"]["originals"]] == [
+        f"2030-01-{day:02d}T08:00:00.000Z" for day in (4, 5, 6, 10)
+    ]
+    altered = {**original_inputs, "items": [{**event_input, "recurrenceJson": "{}"}]}
+    rejected = proof_cli(altered, mode="--event-originals")
+    assert rejected.returncode != 0 and not rejected.stdout
+    assert "digest does not match" in rejected.stderr
+    sql(database, f"""
+        BEGIN;
+        UPDATE public.serverpod_calendar_event SET revision = 99
+        WHERE id = '{recurring_event}';
+        {recurring}
+        ROLLBACK;
+    """, expected_error="event or parent changed")
     date_inputs = json.loads(sql(database, inputs))
     assert date_inputs["scopeRevision"] == 9
     assert [item["eventRevision"] for item in date_inputs["items"]] == [1]
@@ -222,6 +285,7 @@ def main():
                 "timezone_event_inventory_v1.sql",
                 "timezone_event_date_inputs_v1.sql",
                 "timezone_event_date_results_v1.sql",
+                "timezone_event_originals_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
