@@ -11,60 +11,23 @@ Map<String, Object?> _proveAvailabilityHorizon(
     return {'outcome': 'blocked', 'reason': reason};
   }
 
-  final openings = <String, AvailabilityOpeningHorizon>{};
-  var envelope = <String, Object>{};
-  if (hasRule) {
-    if (decoded is! Map ||
-        decoded['proofKind'] != 'availabilityHorizonCoverage' ||
-        decoded['hasOverrides'] is! bool ||
-        decoded['openings'] is! List ||
-        (decoded['openings'] as List).length > 128) {
-      return blocked('invalidAvailabilityHorizon');
-    }
-    final hasEdits = decoded['hasOverrides'] == true;
-    final failure = hasEdits
-        ? 'invalidOpeningOverrides'
-        : 'invalidAvailabilityHorizon';
-    try {
-      envelope = _availabilityEnvelope(decoded);
-      final edits = <String, Map>{};
-      if (hasEdits) {
-        final rows = decoded['openingEdits'] as List;
-        if (rows.isEmpty || rows.length > 128) return blocked(failure);
-        for (final raw in rows) {
-          final row = raw as Map;
-          final uid = row['openingUid'];
-          if (!_isUuid(uid) || edits.containsKey(uid)) return blocked(failure);
-          edits[uid as String] = row;
-        }
-      }
-      var editCount = 0;
-      for (final row in decoded['openings'] as List) {
-        final opening = row as Map;
-        final uid = opening['uid'];
-        if (!_isUuid(uid) || openings.containsKey(uid)) return blocked(failure);
-        final id = uid as String;
-        final result = _storedAvailabilityOpening(opening, edits.remove(id));
-        editCount +=
-            {...result.singles.keys, ...result.cancelledOriginals}.length +
-            result.future.length;
-        if (editCount > 128) return blocked(failure);
-        openings[id] = result;
-      }
-      if (edits.isNotEmpty) return blocked(failure);
-    } on ArgumentError {
-      return blocked(failure);
-    } on FormatException {
-      return blocked(failure);
-    } on TypeError {
-      return blocked(failure);
-    }
+  final AvailabilityRuleHorizon input;
+  try {
+    input = hasRule
+        ? _decodeAvailabilityRule(decoded)
+        : const AvailabilityRuleHorizon(openings: {});
+  } on ArgumentError {
+    return blocked(_availabilityRuleFailure(decoded));
+  } on FormatException {
+    return blocked(_availabilityRuleFailure(decoded));
+  } on TypeError {
+    return blocked(_availabilityRuleFailure(decoded));
   }
 
   final result = compareAvailabilityHorizonFiles(
     paths,
-    openings: openings,
-    envelopeBounds: envelope,
+    openings: input.openings,
+    envelopeBounds: input.envelopeBounds,
   );
   _requireRecurringArtifacts(page, result);
   return {
@@ -75,6 +38,81 @@ Map<String, Object?> _proveAvailabilityHorizon(
     if (result.containsKey('blockedOpening'))
       'blockedOpening': result['blockedOpening'],
   };
+}
+
+String _availabilityRuleFailure(Object? decoded) =>
+    decoded is Map &&
+        decoded['proofKind'] == 'availabilityHorizonCoverage' &&
+        decoded['hasOverrides'] == true
+    ? 'invalidOpeningOverrides'
+    : 'invalidAvailabilityHorizon';
+
+AvailabilityRuleHorizon _decodeAvailabilityRule(
+  Object? decoded, {
+  int priority = 0,
+  AvailabilityKind closedKind = AvailabilityKind.unavailable,
+}) {
+  final openings = <String, AvailabilityOpeningHorizon>{};
+  if (decoded is! Map ||
+      decoded['proofKind'] != 'availabilityHorizonCoverage' ||
+      decoded['hasOverrides'] is! bool ||
+      decoded['openings'] is! List ||
+      (decoded['openings'] as List).length > 128) {
+    throw const FormatException('Invalid availability horizon inputs.');
+  }
+  final hasEdits = decoded['hasOverrides'] == true;
+  final envelope = _availabilityEnvelope(decoded);
+  final edits = <String, Map>{};
+  if (hasEdits) {
+    final rows = decoded['openingEdits'] as List;
+    if (rows.isEmpty || rows.length > 128) {
+      throw const FormatException(
+        'Invalid availability horizon openings or edits.',
+      );
+    }
+    for (final raw in rows) {
+      final row = raw as Map;
+      final uid = row['openingUid'];
+      if (!_isUuid(uid) || edits.containsKey(uid)) {
+        throw const FormatException(
+          'Invalid availability horizon openings or edits.',
+        );
+      }
+      edits[uid as String] = row;
+    }
+  }
+  var editCount = 0;
+  for (final row in decoded['openings'] as List) {
+    final opening = row as Map;
+    final uid = opening['uid'];
+    if (!_isUuid(uid) || openings.containsKey(uid)) {
+      throw const FormatException(
+        'Invalid availability horizon openings or edits.',
+      );
+    }
+    final id = uid as String;
+    final result = _storedAvailabilityOpening(opening, edits.remove(id));
+    editCount +=
+        {...result.singles.keys, ...result.cancelledOriginals}.length +
+        result.future.length;
+    if (editCount > 128) {
+      throw const FormatException(
+        'Invalid availability horizon openings or edits.',
+      );
+    }
+    openings[id] = result;
+  }
+  if (edits.isNotEmpty) {
+    throw const FormatException(
+      'Invalid availability horizon openings or edits.',
+    );
+  }
+  return AvailabilityRuleHorizon(
+    openings: openings,
+    envelopeBounds: envelope,
+    priority: priority,
+    closedKind: closedKind,
+  );
 }
 
 AvailabilityOpeningHorizon _storedAvailabilityOpening(Map opening, Map? edits) {

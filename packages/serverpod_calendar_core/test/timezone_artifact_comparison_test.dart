@@ -1280,6 +1280,91 @@ void main() {
     expect(coverage['candidate'], coverage['current']);
   });
 
+  test('composes calendar availability before comparing coverage', () {
+    final old = _artifact([
+      _zone('Test/Changed', [_offset(1), _offset(1)]),
+    ]);
+    final next = _artifact([
+      _zone('Test/Changed', [_offset(2), _offset(2)]),
+    ]);
+    final start = CivilDateTime(
+      date: CalendarDate(year: 2030, month: 1, day: 3),
+      hour: 9,
+      minute: 0,
+    );
+    final window = {
+      'start': {'local': '20300103T000000'},
+      'endExclusive': {'local': '20300104T000000'},
+    };
+    final moving = AvailabilityRuleHorizon(
+      priority: 2,
+      closedKind: AvailabilityKind.tentative,
+      envelopeBounds: window,
+      openings: {
+        'moving': AvailabilityOpeningHorizon(
+          start: start,
+          geometry: (endExclusive: null, duration: CalendarDuration(hours: 1)),
+          zoneId: 'Test/Changed',
+        ),
+      },
+    );
+    final covering = AvailabilityRuleHorizon(
+      priority: 1,
+      closedKind: AvailabilityKind.busy,
+      envelopeBounds: window,
+      openings: {},
+    );
+    Map<String, Object> compare(
+      Map<String, AvailabilityRuleHorizon> rules, {
+      bool fallback = false,
+    }) => compareCalendarAvailabilityCoverage(
+      currentBytes: old,
+      currentToolchain: _manifest(old),
+      candidateBytes: next,
+      candidateToolchain: _manifest(next, release: '2026f'),
+      rules: rules,
+      fallbackUnavailable: fallback,
+    );
+    expect(compare({'moving': moving})['outcome'], 'changed');
+    final masked = compare({'moving': moving, 'covering': covering});
+    expect(masked['outcome'], 'unchanged');
+    final expected = [
+      ['1969-12-30T00:00:00.000Z', '2030-01-03T00:00:00.000Z', 'free'],
+      ['2030-01-03T00:00:00.000Z', '2030-01-04T00:00:00.000Z', 'busy'],
+      ['2030-01-04T00:00:00.000Z', '2100-01-03T00:00:00.000Z', 'free'],
+    ];
+    expect(masked['current'], {
+      'intervals': 3,
+      'digest': sha256.convert(utf8.encode(jsonEncode(expected))).toString(),
+    });
+    expect(compare({'covering': covering, 'moving': moving}), masked);
+    expect(
+      compare({
+        'moving': moving,
+        'covering': covering,
+      }, fallback: true)['current'],
+      isNot(masked['current']),
+    );
+    final blocked = compare({
+      'covering': covering,
+      'missing': AvailabilityRuleHorizon(
+        openings: {
+          'unknown': AvailabilityOpeningHorizon(
+            start: start,
+            geometry: (
+              endExclusive: null,
+              duration: CalendarDuration(hours: 1),
+            ),
+            zoneId: 'Test/Missing',
+          ),
+        },
+      ),
+    });
+    expect(blocked['outcome'], 'blocked');
+    expect(blocked['blockedRule'], 'missing');
+    expect(blocked.containsKey('current'), isFalse);
+  });
+
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
       _zone('Test/A', [_offset(1), _offset(1)]),

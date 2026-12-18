@@ -33,6 +33,7 @@ import 'package:serverpod_calendar_core/src/utc_arithmetic.dart'
 
 part 'availability_geometry_proof.dart';
 part 'availability_horizon_proof.dart';
+part 'calendar_availability_coverage_proof.dart';
 part 'recurring_date_horizon_proof.dart';
 part 'recurring_date_task_horizon_proof.dart';
 part 'recurring_horizon_proof.dart';
@@ -374,13 +375,14 @@ List<String> _unknownKeys(Map<String, _ZoneProfile> zones) => [
     if (entry.value.offsets.any((step) => step.value == null)) entry.key,
 ]..sort();
 
-({
+typedef _ReviewedArtifact = ({
   String iana,
   String digest,
   Map<String, _ZoneProfile> zones,
   Map<String, tz.Location> locations,
-})
-_artifact(Uint8List bytes, Object? toolchain, String label) {
+});
+
+_ReviewedArtifact _artifact(Uint8List bytes, Object? toolchain, String label) {
   final timezone = toolchain is Map ? toolchain['timezone'] : null;
   if (timezone is! Map ||
       timezone['package'] != '0.11.2' ||

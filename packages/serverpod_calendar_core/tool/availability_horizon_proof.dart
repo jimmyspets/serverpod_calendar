@@ -65,6 +65,30 @@ Map<String, Object> compareAvailabilityHorizon({
   required Map<String, AvailabilityOpeningHorizon> openings,
   Map<String, Object?> envelopeBounds = const {},
 }) {
+  return _projectAvailabilityHorizon(
+    _artifact(currentBytes, currentToolchain, 'Current'),
+    _artifact(candidateBytes, candidateToolchain, 'Candidate'),
+    RecurrenceWorkBudget(maxWork: 200000),
+    openings,
+    envelopeBounds,
+  ).report;
+}
+
+typedef _AvailabilityHorizonProjection = ({
+  Map<String, Object> report,
+  AvailabilityDefinition? current,
+  AvailabilityDefinition? candidate,
+});
+
+_AvailabilityHorizonProjection _projectAvailabilityHorizon(
+  _ReviewedArtifact current,
+  _ReviewedArtifact candidate,
+  RecurrenceWorkBudget work,
+  Map<String, AvailabilityOpeningHorizon> openings,
+  Map<String, Object?> envelopeBounds, {
+  int priority = 0,
+  AvailabilityKind closedKind = AvailabilityKind.unavailable,
+}) {
   if (openings.length > 128 ||
       openings.keys.any((id) => id.isEmpty || id.length > 128)) {
     throw const FormatException('Invalid availability opening identities.');
@@ -82,14 +106,11 @@ Map<String, Object> compareAvailabilityHorizon({
     }
   }
 
-  final current = _artifact(currentBytes, currentToolchain, 'Current');
-  final candidate = _artifact(candidateBytes, candidateToolchain, 'Candidate');
   final envelope = _availabilityGeometryProof(
     {...envelopeBounds, 'kind': 'envelope'},
     current.locations,
     candidate.locations,
   );
-  final work = RecurrenceWorkBudget(maxWork: 200000);
   final currentSpans = <String, _RecurringUtcSpan>{};
   final candidateSpans = <String, _RecurringUtcSpan>{};
   final currentOpenings = <UtcWindow>[];
@@ -176,16 +197,20 @@ Map<String, Object> compareAvailabilityHorizon({
     final before = _limitOpeningSpans(currentOpening, currentSpans.length);
     final after = _limitOpeningSpans(candidateOpening, candidateSpans.length);
     if (before.spans == null || after.spans == null) {
-      return report(
-        (
-          status: before.spans == null ? before.status : 'incomplete',
-          spans: null,
+      return (
+        report: report(
+          (
+            status: before.spans == null ? before.status : 'incomplete',
+            spans: null,
+          ),
+          (
+            status: after.spans == null ? after.status : 'incomplete',
+            spans: null,
+          ),
+          blockedOpening: id,
         ),
-        (
-          status: after.spans == null ? after.status : 'incomplete',
-          spans: null,
-        ),
-        blockedOpening: id,
+        current: null,
+        candidate: null,
       );
     }
     final cancelled = opening.cancelledOriginals
@@ -214,55 +239,65 @@ Map<String, Object> compareAvailabilityHorizon({
   }
 
   if (envelope['outcome'] == 'blocked') {
-    return report(
-      (status: 'envelopeBlocked', spans: null),
-      (status: 'envelopeBlocked', spans: null),
+    return (
+      report: report(
+        (status: 'envelopeBlocked', spans: null),
+        (status: 'envelopeBlocked', spans: null),
+      ),
+      current: null,
+      candidate: null,
     );
   }
-  final currentCoverage = _effectiveOpeningCoverage(
-    envelope['current'] as Map<String, Object>,
-    currentOpenings,
-  );
-  final candidateCoverage = _effectiveOpeningCoverage(
-    envelope['candidate'] as Map<String, Object>,
-    candidateOpenings,
-  );
-  return {
-    ...report(
-      (status: 'projected', spans: currentSpans),
-      (status: 'projected', spans: candidateSpans),
-    ),
-    'openingCoverage': {
-      'current': currentCoverage,
-      'candidate': candidateCoverage,
-      'outcome': currentCoverage['digest'] == candidateCoverage['digest']
-          ? 'unchanged'
-          : 'changed',
-    },
-  };
-}
+  AvailabilityDefinition definition(String side, List<UtcWindow> openings) {
+    final projection = envelope[side] as Map<String, Object>;
+    DateTime? bound(String key) {
+      final value = projection[key];
+      return value == null ? null : DateTime.parse(value as String);
+    }
 
-Map<String, Object> _effectiveOpeningCoverage(
-  Map<String, Object> envelope,
-  List<UtcWindow> openings,
-) {
-  DateTime? bound(String key) {
-    final value = envelope[key];
-    return value == null ? null : DateTime.parse(value as String);
+    return AvailabilityDefinition(
+      start: bound('start'),
+      end: bound('endExclusive'),
+      priority: priority,
+      closedKind: closedKind,
+      openings: openings,
+    );
   }
 
-  final intervals = composeAvailability(
-    window: UtcWindow(
-      start: DateTime.fromMillisecondsSinceEpoch(_startMs, isUtc: true),
-      end: DateTime.fromMillisecondsSinceEpoch(_endMs, isUtc: true),
-    ),
-    definitions: [
-      AvailabilityDefinition(
-        start: bound('start'),
-        end: bound('endExclusive'),
-        openings: openings,
+  final before = definition('current', currentOpenings);
+  final after = definition('candidate', candidateOpenings);
+  final currentCoverage = _effectiveOpeningCoverage(before);
+  final candidateCoverage = _effectiveOpeningCoverage(after);
+  return (
+    report: {
+      ...report(
+        (status: 'projected', spans: currentSpans),
+        (status: 'projected', spans: candidateSpans),
       ),
-    ],
+      'openingCoverage': {
+        'current': currentCoverage,
+        'candidate': candidateCoverage,
+        'outcome': currentCoverage['digest'] == candidateCoverage['digest']
+            ? 'unchanged'
+            : 'changed',
+      },
+    },
+    current: before,
+    candidate: after,
+  );
+}
+
+UtcWindow _availabilityProofWindow() => UtcWindow(
+  start: DateTime.fromMillisecondsSinceEpoch(_startMs, isUtc: true),
+  end: DateTime.fromMillisecondsSinceEpoch(_endMs, isUtc: true),
+);
+
+Map<String, Object> _effectiveOpeningCoverage(
+  AvailabilityDefinition definition,
+) {
+  final intervals = composeAvailability(
+    window: _availabilityProofWindow(),
+    definitions: [definition],
     fallbackUnavailable: true,
     maxDefinitions: 1,
     maxOpenings: 10000,
