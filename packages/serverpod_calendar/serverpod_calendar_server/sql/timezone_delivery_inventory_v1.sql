@@ -103,6 +103,20 @@ CREATE VIEW public.serverpod_calendar_timezone_delivery_sources AS
 
 REVOKE ALL ON TABLE public.serverpod_calendar_timezone_delivery_sources FROM PUBLIC;
 
+CREATE FUNCTION public.serverpod_calendar_timezone_delivery_families()
+RETURNS text[]
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog
+AS $families$
+    SELECT ARRAY[
+        'organizerScheduling', 'organizerAdd', 'organizerRefresh', 'organizerCounterDecline',
+        'attendeeResponse', 'attendeeSuffixResponse', 'attendeeRefresh', 'attendeeCounter',
+        'freeBusy', 'alarmPlan', 'alarmFiring'
+    ]::text[];
+$families$;
+
+REVOKE ALL ON FUNCTION public.serverpod_calendar_timezone_delivery_families() FROM PUBLIC;
+
 CREATE FUNCTION public.serverpod_calendar_read_timezone_delivery_inventory(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
     requested_family text, after_delivery uuid DEFAULT NULL, page_size integer DEFAULT 64
@@ -125,11 +139,7 @@ DECLARE
 BEGIN
     IF requested_upgrade IS NULL OR requested_scope IS NULL OR requested_scope <= 0
         OR page_size IS NULL OR page_size NOT BETWEEN 1 AND 64 OR requested_family IS NULL
-        OR requested_family NOT IN (
-            'organizerScheduling', 'organizerAdd', 'organizerRefresh', 'organizerCounterDecline',
-            'attendeeResponse', 'attendeeSuffixResponse', 'attendeeRefresh', 'attendeeCounter',
-            'freeBusy', 'alarmPlan', 'alarmFiring'
-        )
+        OR NOT (requested_family = ANY(public.serverpod_calendar_timezone_delivery_families()))
     THEN
         RAISE EXCEPTION 'Invalid timezone delivery inventory parameters';
     END IF;

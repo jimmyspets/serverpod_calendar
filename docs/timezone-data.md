@@ -198,7 +198,13 @@ family and cursor must match the captured scope and active preparation.
 Returned observations include state, attempt count, lease presence and
 proof classification. A past lease expiry never by itself establishes
 that a delivery can be retried. The read-only page is preparation input
-for the subsequent disposition and reconciliation workflows.
+for the subsequent disposition and reconciliation workflows. After
+the event, task and availability inventories complete, use
+`serverpod_calendar_capture_timezone_delivery_inventory` to persist a
+page. Start at checkpoint revision zero and continue with the returned
+revision. For the last committed page, repeating the previous revision
+and page size returns the saved result. The returned review count
+remains independent of whether the scan is complete.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.

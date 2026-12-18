@@ -144,8 +144,15 @@ bounded state and lease facts without routing data, lease tokens, wire
 payloads or provider receipts. Expired claims, uncertain submissions,
 and otherwise pending work with prior attempts require reconciliation.
 Terminal states and current alarms stay in place. These pages support
-review of the pending work. Durable scan completion, disposition
-evidence and staged reconciliation remain open.
+review of the pending work. The
+[delivery checkpoint](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_delivery_checkpoint_v1.sql)
+advances one expected revision per scope and family. It charges every
+scanned delivery to the shared upgrade bound, even when a terminal row
+requires no further work. It stores only unresolved row identities,
+classification and digests. The same page size and previous revision
+replay the last committed result. Bounded abort removes the work before
+its checkpoint. A finished scan can still contain unresolved work.
+Disposition evidence and staged reconciliation remain open.
 
 ## Database activation model under review
 
