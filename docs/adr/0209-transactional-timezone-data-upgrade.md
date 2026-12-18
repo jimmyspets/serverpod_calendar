@@ -249,6 +249,18 @@ those dependencies needs no timing proof. The event checkpoint and work
 references commit together. Event proof execution, the remaining families,
 and candidate activation remain open.
 
+The [owner-only DATE input reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_event_date_inputs_v1.sql)
+supplies one page of stored, non-recurring DATE timing and actual parent
+zones from the completed event inventory. It rechecks active event and
+scope revisions at the closed gate. The
+[`timezone_event_date_preflight.dart` command](../../packages/serverpod_calendar/serverpod_calendar_server/tool/timezone_event_date_preflight.dart)
+accepts that JSON page and the current and candidate TZF files with their
+manifests. It verifies artifact identities, decodes the canonical timing
+through the native validator, and returns both UTC geometries keyed to the
+event ID and revision. The output leaves out stored event text.
+Durable proof submission and recurring, zoned and retained-source proof
+execution remain open.
+
 The [owner-only abort migration](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_preparation_abort_v1.sql)
 discards the currently supported event work, calendar findings and scope checkpoints
 in pages of at most 64 total rows. Its first committed page fences

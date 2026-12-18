@@ -34,15 +34,8 @@ void main(List<String> args) {
     return;
   }
   try {
-    final report = compareTimezoneArtifacts(
-      currentBytes: _read(args[0], _maxArtifactBytes),
-      currentToolchain: jsonDecode(
-        utf8.decode(_read(args[1], _maxManifestBytes)),
-      ),
-      candidateBytes: _read(args[2], _maxArtifactBytes),
-      candidateToolchain: jsonDecode(
-        utf8.decode(_read(args[3], _maxManifestBytes)),
-      ),
+    final report = compareTimezoneArtifactFiles(
+      args.take(4).toList(),
       availabilityZones: args.length >= 5
           ? _availabilityZoneKeys(
               jsonDecode(utf8.decode(_read(args[4], _maxManifestBytes))),
@@ -64,6 +57,31 @@ void main(List<String> args) {
     stderr.writeln(error.message);
     exitCode = 1;
   }
+}
+
+/// Reads the paired reviewed artifacts with the same bounds as the CLI.
+Map<String, Object> compareTimezoneArtifactFiles(
+  List<String> paths, {
+  List<String>? availabilityZones,
+  List<Object?>? dateBookings,
+}) {
+  if (paths.length != 4) {
+    throw const FormatException(
+      'Expected exactly two artifacts and manifests.',
+    );
+  }
+  return compareTimezoneArtifacts(
+    currentBytes: _read(paths[0], _maxArtifactBytes),
+    currentToolchain: jsonDecode(
+      utf8.decode(_read(paths[1], _maxManifestBytes)),
+    ),
+    candidateBytes: _read(paths[2], _maxArtifactBytes),
+    candidateToolchain: jsonDecode(
+      utf8.decode(_read(paths[3], _maxManifestBytes)),
+    ),
+    availabilityZones: availabilityZones,
+    dateBookings: dateBookings,
+  );
 }
 
 Uint8List _read(String path, int limit) {

@@ -1,6 +1,12 @@
 """Verify bounded event preflight work and abort cleanup on synthetic PostgreSQL."""
 
+import base64
 import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from timezone_activation_smoke import BASELINE, ROOT, SERVER, sql
@@ -11,6 +17,58 @@ WORK = "public.serverpod_calendar_timezone_event_work"
 EVENTS = "public.serverpod_calendar_capture_timezone_events"
 SCAN = "public.serverpod_calendar_scan_timezone_calendars"
 ABORT = "public.serverpod_calendar_abort_timezone_preparation"
+READ_DATE = "public.serverpod_calendar_read_timezone_date_inputs"
+
+
+def verify_date_cli(page):
+    launcher = shutil.which("dart")
+    if launcher is None:
+        raise RuntimeError("The pinned Dart SDK is not on PATH.")
+    dart = Path(launcher)
+    if dart.suffix.lower() == ".bat":
+        dart = dart.parent / "cache/dart-sdk/bin/dart.exe"
+    command = (
+        ROOT / "packages/serverpod_calendar/serverpod_calendar_server/tool"
+        / "timezone_event_date_preflight.dart"
+    )
+    encoded = (
+        ROOT / "packages/serverpod_calendar_core/lib/src/bounded_timezone_data.dart"
+    ).read_text(encoding="utf-8").split("const boundedTimezoneData =", maxsplit=1)[1]
+    data = base64.b64decode("".join(re.findall(r"'([A-Za-z0-9+/=]+)'", encoded)), validate=True)
+    old_manifest = json.loads((ROOT / "toolchain.json").read_text(encoding="utf-8"))
+    new_manifest = {**old_manifest, "timezone": {**old_manifest["timezone"], "iana": "2026f"}}
+    with TemporaryDirectory() as temp:
+        directory = Path(temp)
+        artifact = directory / "bounded.tzf"
+        old = directory / "current.json"
+        new = directory / "candidate.json"
+        inputs = directory / "page.json"
+        artifact.write_bytes(data)
+        old.write_text(json.dumps(old_manifest), encoding="utf-8")
+        new.write_text(json.dumps(new_manifest), encoding="utf-8")
+        inputs.write_text(json.dumps(page), encoding="utf-8")
+
+        def proof(candidate):
+            return subprocess.run(
+                [str(dart), "run", str(command),
+                 str(artifact), str(old), str(artifact), str(candidate), str(inputs)],
+                text=True, capture_output=True, encoding="utf-8", cwd=ROOT, timeout=120,
+            )
+
+        result = proof(new)
+        if result.returncode:
+            raise RuntimeError(result.stderr)
+        geometry = json.loads(result.stdout)["entries"][0]
+        assert geometry["eventId"] == page["items"][0]["eventId"]
+        assert geometry["eventRevision"] == 1
+        assert geometry["geometry"]["outcome"] == "unchanged"
+        assert geometry["geometry"]["current"] == {
+            "status": "projected", "start": "2030-01-03T00:00:00.000Z",
+            "endExclusive": "2030-01-05T00:00:00.000Z",
+        }
+        rejected = proof(old)
+        assert rejected.returncode != 0 and not rejected.stdout
+        assert "artifacts do not match the page" in rejected.stderr
 
 
 def verify(database):
@@ -18,12 +76,13 @@ def verify(database):
     upgrade = str(uuid4())
     report = json.dumps({
         "current": {"iana": timezone["iana"], "sha256": timezone["tzfSha256"]},
-        "candidate": {"iana": "2026f", "sha256": "a" * 64},
+        "candidate": {"iana": "2026f", "sha256": timezone["tzfSha256"]},
         "profile": timezone["profile"],
         "utcPadding": timezone["utcPadding"],
         "availabilityZoneImpact": {"Etc/UTC": ["unchanged"]},
     })
     page = f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10, 1);"
+    inputs = f"SELECT {READ_DATE}('{upgrade}', 1, 10);"
     calendar = "10000000-0000-4000-8000-000000000001"
     other = "10000000-0000-4000-8000-000000000002"
     sql(database, f"""
@@ -48,15 +107,18 @@ def verify(database):
             '{calendar}', 'synthetic-event-' || n, repeat('b', 64),
             CASE WHEN n = 3 THEN '{{}}'::json END,
             json_build_object('summary', 'Only on the source row',
-                'timing', json_build_object('kind', kind),
+                'timing', CASE WHEN n = 1 THEN
+                    '{{"kind":"date","start":{{"year":2030,"month":1,"day":3}},"duration":{{"days":2}}}}'::json
+                ELSE json_build_object('kind', kind) END,
                 'recurrence', CASE WHEN n = 3 THEN '{{}}'::json END),
             now(), now()
         FROM (VALUES (1, 'date'), (2, 'utc'), (3, 'zoned'), (7, 'floating')) AS source(n, kind);
         SELECT * FROM {CAPTURE}('{upgrade}', 1, '{timezone["iana"]}',
             '{timezone["tzfSha256"]}', {timezone["profile"]},
-            '2026f', repeat('a', 64), 2);
+            '2026f', '{timezone["tzfSha256"]}', 2);
     """)
     sql(database, page, expected_error="requires a completed calendar scan")
+    sql(database, inputs, expected_error="requires a completed event inventory")
     sql(database, f"SELECT * FROM {SCAN}('{upgrade}', 1, 10, $proof${report}$proof$);")
     sql(database, f"UPDATE {INVENTORY} SET calendar_scanned = 65535 WHERE scope_id = 20;")
     sql(database, page, expected_error="exceeded the shared row limit")
@@ -66,6 +128,16 @@ def verify(database):
     assert sql(database, page) == "1|f"
     assert sql(database, f"SELECT * FROM {EVENTS}('{upgrade}', 1, 10, 4);") == "5|f"
     assert sql(database, page) == "5|t"
+    date_inputs = json.loads(sql(database, inputs))
+    assert date_inputs["scopeRevision"] == 9
+    assert [item["eventRevision"] for item in date_inputs["items"]] == [1]
+    assert "Only on the source row" not in json.dumps(date_inputs)
+    verify_date_cli(date_inputs)
+    sql(database, f"""
+        UPDATE public.serverpod_calendar_event SET revision = 2
+        WHERE id = '20000000-0000-4000-8000-000000000001';
+    """)
+    sql(database, inputs, expected_error="event or parent changed")
     assert sql(database, page) == "5|t"
     assert sql(database, f"""
         SELECT event_revision, array_to_string(required_proofs, ',')
@@ -92,6 +164,7 @@ def main():
             BASELINE.with_name(name) for name in (
                 "timezone_calendar_zone_scan_v1.sql", "timezone_preparation_abort_v1.sql",
                 "timezone_event_inventory_v1.sql",
+                "timezone_event_date_inputs_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
