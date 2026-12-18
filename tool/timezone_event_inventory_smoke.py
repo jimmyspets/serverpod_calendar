@@ -24,7 +24,7 @@ READ_GEOMETRY = "public.serverpod_calendar_read_timezone_geometry_inputs"
 RECORD_GEOMETRY = "public.serverpod_calendar_record_timezone_geometry_results"
 
 
-def verify_geometry_cli(page):
+def proof_cli(page, *, use_candidate=True, tasks=False):
     launcher = shutil.which("dart")
     if launcher is None:
         raise RuntimeError("The pinned Dart SDK is not on PATH.")
@@ -52,34 +52,36 @@ def verify_geometry_cli(page):
         new.write_text(json.dumps(new_manifest), encoding="utf-8")
         inputs.write_text(json.dumps(page), encoding="utf-8")
 
-        def proof(candidate):
-            return subprocess.run(
-                [str(dart), "run", str(command),
-                 str(artifact), str(old), str(artifact), str(candidate), str(inputs)],
-                text=True, capture_output=True, encoding="utf-8", cwd=ROOT, timeout=120,
-            )
+        return subprocess.run(
+            [str(dart), "run", str(command), *(["--tasks"] if tasks else []),
+             str(artifact), str(old), str(artifact),
+             str(new if use_candidate else old), str(inputs)],
+            text=True, capture_output=True, encoding="utf-8", cwd=ROOT, timeout=120,
+        )
 
-        result = proof(new)
-        if result.returncode:
-            raise RuntimeError(result.stderr)
-        report = json.loads(result.stdout)
-        geometry = report["entries"][0]
-        assert geometry["eventId"] == page["items"][0]["eventId"]
-        assert geometry["eventRevision"] == page["items"][0]["eventRevision"]
-        assert geometry["geometry"]["outcome"] == "unchanged"
-        if page["timingKind"] == "date":
-            assert geometry["geometry"]["current"] == {
-                "status": "projected", "start": "2030-01-03T00:00:00.000Z",
-                "endExclusive": "2030-01-05T00:00:00.000Z",
-            }
-            rejected = proof(old)
-            assert rejected.returncode != 0 and not rejected.stdout
-            assert "artifacts do not match the page" in rejected.stderr
-        else:
-            assert geometry["geometry"]["current"] == {
-                "status": "point", "start": "2030-01-03T08:00:00.000Z",
-            }
-        return report
+
+def verify_geometry_cli(page):
+    result = proof_cli(page)
+    if result.returncode:
+        raise RuntimeError(result.stderr)
+    report = json.loads(result.stdout)
+    geometry = report["entries"][0]
+    assert geometry["eventId"] == page["items"][0]["eventId"]
+    assert geometry["eventRevision"] == page["items"][0]["eventRevision"]
+    assert geometry["geometry"]["outcome"] == "unchanged"
+    if page["timingKind"] == "date":
+        assert geometry["geometry"]["current"] == {
+            "status": "projected", "start": "2030-01-03T00:00:00.000Z",
+            "endExclusive": "2030-01-05T00:00:00.000Z",
+        }
+        rejected = proof_cli(page, use_candidate=False)
+        assert rejected.returncode != 0 and not rejected.stdout
+        assert "artifacts do not match the page" in rejected.stderr
+    else:
+        assert geometry["geometry"]["current"] == {
+            "status": "point", "start": "2030-01-03T08:00:00.000Z",
+        }
+    return report
 
 
 def verify(database):
