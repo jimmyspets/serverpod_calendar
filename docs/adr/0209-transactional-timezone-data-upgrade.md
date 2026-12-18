@@ -112,8 +112,14 @@ exact zone key under both artifacts. Changed, missing or unknown source
 zones return a blocker. Task occurrence and history dependencies and
 event future content rules require further evidence. The report binds the
 capture and canonical digests and contains no source text, protocol UIDs or
-timezone keys. Evidence recording, baseline staging and application
-remain open.
+timezone keys. The
+[owner-only evidence recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_retained_source_results_v1.sql)
+rereads the capture under the gate, checks the report identity, validates
+any claimed baseline profile and digest, and records the equivalent result
+or blocker. Exact retries are idempotent and abort removes the evidence
+within the shared cleanup budget. Per-family status counts distinguish
+missing results from blockers and equivalent results after the inventories
+are complete. Baseline staging and application remain open.
 
 Relative reminders tied to affected originals are reconciled on the
 candidate timing. Preserve personal actions, already accepted firings

@@ -184,8 +184,13 @@ logs and version control. The build must exactly match the current TZF.
 The tool reuses the old baseline validators, requires canonical equality,
 and checks the complete offset and daylight functions for referenced
 zones. Tasks with detached state or history block this proof. The tool
-returns a digest-bound report without source content. It performs no
-database writes.
+returns a digest-bound report without source content. Pass the report to
+`serverpod_calendar_record_timezone_retained_source` to recheck the bound
+capture and record its result under the closed gate. The evidence stores
+only revisions, digests, the validated profile and a bounded outcome.
+`serverpod_calendar_timezone_retained_source_status` reports pending,
+blocked and equivalent results by family after source inventory
+completion. The proof and recorder leave the live baseline in place.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.

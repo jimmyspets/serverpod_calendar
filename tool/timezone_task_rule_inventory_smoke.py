@@ -24,6 +24,8 @@ RECORD_AVAILABILITY_HORIZON = "public.serverpod_calendar_record_timezone_availab
 COMBINED_COVERAGE = "public.serverpod_calendar_timezone_combined_coverage"
 READ_COMBINED = "public.serverpod_calendar_read_timezone_combined_coverage"
 RECORD_COMBINED = "public.serverpod_calendar_record_timezone_combined_coverage"
+RETAINED_EVIDENCE = "public.serverpod_calendar_timezone_retained_source_evidence"
+RECORD_RETAINED = "public.serverpod_calendar_record_timezone_retained_source"
 CALENDAR_AVAILABILITY = "public.serverpod_calendar_timezone_calendar_availability"
 RECORD_CALENDAR_AVAILABILITY = "public.serverpod_calendar_record_timezone_calendar_availability"
 GEOMETRY = "public.serverpod_calendar_timezone_availability_geometry"
@@ -365,6 +367,8 @@ def verify(database):
     lose_session(database, blocked_stmt, committed=True, function_name=RECORD_COMBINED)
     assert sql(database, blocked_stmt) == "0"
 
+    retained_status = f"SELECT * FROM public.serverpod_calendar_timezone_retained_source_status('{upgrade}', 1, 10);"
+    assert sql(database, retained_status) == "availability|1|0|0|1\nevent|0|0|0|0\ntask|1|0|0|1"
     retained_read = f"SELECT public.serverpod_calendar_read_timezone_retained_source('{upgrade}', 1, 10, 'availability', '{rule_id}');"
     synthetic_baseline = {"profile": "obsolete", "canonicalValue": "Synthetic private baseline"}
     retained_page = json.loads(sql(database, f'''
@@ -399,6 +403,68 @@ def verify(database):
     stale_row = f"UPDATE public.serverpod_calendar_availability SET revision = 99 WHERE id = '{rule_id}';"
     sql(database, f"BEGIN; {stale_row} {retained_read} ROLLBACK;",
         expected_error="revision changed or could not be read")
+
+    def submit_retained(value):
+        return f'''
+            SELECT * FROM {RECORD_RETAINED}(
+                '{upgrade}', 1, 10, 'availability', '{rule_id}', $retained${json.dumps(value)}$retained$
+            );
+        '''
+
+    # Build the simplest canonical availability baseline with no openings.
+    clean_content = {"closedKind": "unavailable", "comments": [], "openings": [], "priority": 0}
+    clean_protocol = {"openings": [], "stamp": "2030-01-03T00:00:00.000Z"}
+    canonical = json.dumps({
+        "content": clean_content, "edits": [], "protocol": clean_protocol, "uid": "synthetic-rule",
+    }, sort_keys=True, separators=(",", ":"))
+    clean_baseline = {
+        "profile": f"availability-source-v1/iana-{timezone['iana']}/timezone-0.11.2/bounded-1970-2100/profile-2",
+        "canonicalValue": canonical,
+    }
+    clean_setup = f'''
+        UPDATE public.serverpod_calendar_availability_data
+        SET content = $data${json.dumps(clean_content)}$data$::json,
+            "timingOverrides" = NULL,
+            "protocolState" = $protocol${json.dumps(clean_protocol)}$protocol$::json,
+            "importBaseline" = $baseline${json.dumps(clean_baseline)}$baseline$::json
+        WHERE "availabilityId" = '{rule_id}';
+    '''
+    clean_page = json.loads(sql(database,
+        f"BEGIN; {clean_setup} {retained_read} ROLLBACK;").splitlines()[-2])
+    result = proof_cli(clean_page, retained_source=True)
+    assert result.returncode == 0, result.stderr
+    equivalent = json.loads(result.stdout)
+    assert equivalent["outcome"] == "equivalent", equivalent
+    assert equivalent["baselineDigest"] == sha256(canonical.encode()).hexdigest()
+    assert canonical not in result.stdout
+    good_retained = submit_retained(equivalent)
+    saves = sql(database, f"BEGIN; {clean_setup} {good_retained} {good_retained} ROLLBACK;")
+    assert saves.splitlines()[-3:-1] == ["1", "0"]
+    bad_evidence = deepcopy(equivalent)
+    bad_evidence["baselineDigest"] = "0" * 64
+    sql(database, f"BEGIN; {clean_setup} {submit_retained(bad_evidence)} ROLLBACK;",
+        expected_error="baseline digest does not match")
+    bad_evidence = {**equivalent, "snapshotJson": "Synthetic private text"}
+    sql(database, f"BEGIN; {clean_setup} {submit_retained(bad_evidence)} ROLLBACK;",
+        expected_error="Unexpected fields in retained source evidence")
+    sql(database, good_retained, expected_error="does not match the current capture")
+
+    current_retained = json.loads(sql(database, retained_read))
+    blocked_source = proof_cli(current_retained, retained_source=True)
+    assert blocked_source.returncode == 0, blocked_source.stderr
+    blocked_report = json.loads(blocked_source.stdout)
+    assert blocked_report["outcome"] == "blocked"
+    retained_stmt = submit_retained(blocked_report)
+    lose_session(database, retained_stmt, committed=False, function_name=RECORD_RETAINED)
+    assert sql(database, f"SELECT count(*) FROM {RETAINED_EVIDENCE};") == "0"
+    lose_session(database, retained_stmt, committed=True, function_name=RECORD_RETAINED)
+    assert sql(database, retained_stmt) == "0"
+    assert sql(database, f"SELECT outcome || '|' || reason FROM {RETAINED_EVIDENCE};") == (
+        "blocked|" + blocked_report["reason"]
+    )
+    assert sql(database, retained_status) == "availability|1|0|1|0\nevent|0|0|0|0\ntask|1|0|0|1"
+    different_reason = {**blocked_report, "reason": "baselineLimit"}
+    sql(database, submit_retained(different_reason), expected_error="conflicts with its recorded result")
 
     tampered_page = deepcopy(calendar_page)
     tampered_page["inputDigest"] = "0" * 64
@@ -801,6 +867,7 @@ def verify(database):
     sql(database, page("task"), expected_error="scope revision changed")
     sql(database, task_inputs("zoned"), expected_error="scope revision changed")
     sql(database, rule_inputs(), expected_error="scope revision changed")
+    sql(database, retained_status, expected_error="scope revision changed")
     abort = f"SELECT * FROM {ABORT}('{upgrade}', 1, 1, 2);"
     assert sql(database, abort) == "2|f|1"
     sql(database, page("availability"), expected_error="matching closed activation gate")
@@ -808,7 +875,9 @@ def verify(database):
     for _ in range(10):
         assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "2|t|2"
+    assert sql(database, abort) == "2|f|1"
+    assert sql(database, abort) == "1|t|2"
+    assert sql(database, f"SELECT count(*) FROM {RETAINED_EVIDENCE};") == "0"
     assert sql(database, f"SELECT count(*) FROM {COMBINED_COVERAGE};") == "0"
     assert sql(database, f"SELECT count(*) FROM {TIMING};") == "0"
     assert sql(database, f"SELECT count(*) FROM {TASK_MEMBERSHIP};") == "0"
@@ -839,7 +908,7 @@ def main():
                 "timezone_recurring_event_horizon_v1.sql", "timezone_recurring_task_horizon_v1.sql",
                 "timezone_availability_horizon_v1.sql", "timezone_calendar_availability_v1.sql",
                 "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
-                "timezone_retained_source_inputs_v1.sql",
+                "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))

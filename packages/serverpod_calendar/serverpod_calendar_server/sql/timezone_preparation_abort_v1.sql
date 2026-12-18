@@ -154,6 +154,19 @@ BEGIN
         removed := removed + source_removed;
         remaining := page_size - removed;
     END IF;
+    IF to_regclass('public.serverpod_calendar_timezone_retained_source_evidence') IS NOT NULL THEN
+        WITH page AS (
+            SELECT scope_id, family, source_id FROM public.serverpod_calendar_timezone_retained_source_evidence
+            WHERE upgrade_id = requested_upgrade ORDER BY scope_id, family, source_id LIMIT remaining
+        )
+        DELETE FROM public.serverpod_calendar_timezone_retained_source_evidence AS row
+        USING page
+        WHERE row.upgrade_id = requested_upgrade AND row.scope_id = page.scope_id
+            AND row.family = page.family AND row.source_id = page.source_id;
+        GET DIAGNOSTICS source_removed = ROW_COUNT;
+        removed := removed + source_removed;
+        remaining := page_size - removed;
+    END IF;
     IF to_regclass('public.serverpod_calendar_timezone_source_work') IS NOT NULL THEN
         WITH page AS (
             SELECT scope_id, family, source_id
