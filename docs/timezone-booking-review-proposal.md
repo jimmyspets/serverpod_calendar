@@ -59,7 +59,8 @@ calendar, the trusted host records the binding digest, its policy version
 digest, its resource grouping digest and size, the explicit decision
 and an opaque audit reference. The grouping size is zero for a calendar
 outside a resource grouping and one for a single-calendar resource. Higher
-values require group-wide evidence before approval.
+values require group-wide evidence before approval. The [shared resource review proposal](timezone-booking-group-review-proposal.md)
+defines the additional evidence and decision for these groups.
 
 In the activation transaction, the host must keep its reviewed policy and
 grouping facts coordinated with the maintenance freeze and pass those
