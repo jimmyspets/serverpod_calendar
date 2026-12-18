@@ -246,6 +246,16 @@ def verify(database):
     assert booking_report["partition"]["current"]["intervals"] == 5
     assert booking_report["inputDigest"] == page_with_bookings["inputDigest"]
 
+    result = proof_cli(page_with_bookings, mode="--calendar-booking-overlaps")
+    assert result.returncode == 0, result.stderr
+    overlaps = json.loads(result.stdout)
+    assert overlaps["outcome"] == "unchanged" and overlaps["changedPairs"] == []
+    assert overlaps["currentPairs"] == overlaps["candidatePairs"] == 3, overlaps
+    assert overlaps["inputDigest"] == page_with_bookings["inputDigest"]
+    result = proof_cli(blocked_bookings, mode="--calendar-booking-overlaps")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["reason"] == "unavailableEvent"
+
     def submit_booking(value):
         return f'''
             SELECT * FROM {RECORD_BOOKINGS}(

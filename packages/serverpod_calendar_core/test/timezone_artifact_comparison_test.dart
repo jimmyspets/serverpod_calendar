@@ -1537,6 +1537,68 @@ void main() {
     expect(invalid.containsKey('changedBookingEvents'), isFalse);
   });
 
+  test('reports booking overlaps introduced and removed by an artifact', () {
+    final old = _artifact([
+      _zone('Test/Changed', [_offset(1), _offset(1)]),
+    ]);
+    final next = _artifact([
+      _zone('Test/Changed', [_offset(2), _offset(2)]),
+    ]);
+    CivilDateTime local(int hour) => CivilDateTime(
+      date: CalendarDate(year: 2030, month: 1, day: 3),
+      hour: hour,
+      minute: 0,
+    );
+    TimedBookingHorizon booking(int start, {String? zone}) =>
+        TimedBookingHorizon(
+          start: local(start),
+          zoneId: zone,
+          geometry: (endExclusive: null, duration: CalendarDuration(hours: 1)),
+        );
+    Map<String, Object> compare(Map<String, BookingHorizon> events) =>
+        compareCalendarBookingOverlaps(
+          currentBytes: old,
+          currentToolchain: _manifest(old),
+          candidateBytes: next,
+          candidateToolchain: _manifest(next, release: '2026f'),
+          events: events,
+        );
+    final events = {
+      'early': booking(7),
+      'late': booking(8),
+      'moving': booking(9, zone: 'Test/Changed'),
+    };
+    final result = compare(events);
+    expect(result['outcome'], 'changed');
+    expect(result['currentPairs'], 1);
+    expect(result['candidatePairs'], 1);
+    final changes = (result['changedPairs'] as List).cast<Map>();
+    expect(changes.map((change) => change['events']), [
+      ['early', 'moving'],
+      ['late', 'moving'],
+    ]);
+    expect(changes.map((change) => change['outcome']), [
+      'introduced',
+      'removed',
+    ]);
+    expect((changes.first['candidate'] as Map)['intervals'], 1);
+    expect(
+      compare({
+        'moving': events['moving']!,
+        'late': events['late']!,
+        'early': events['early']!,
+      }),
+      result,
+    );
+
+    final dense = compare({
+      for (var index = 0; index < 256; index++) 'event-$index': booking(8),
+    });
+    expect(dense['outcome'], 'blocked');
+    expect(dense['reason'], 'overlapWorkLimit');
+    expect(dense.containsKey('changedPairs'), isFalse);
+  });
+
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
       _zone('Test/A', [_offset(1), _offset(1)]),

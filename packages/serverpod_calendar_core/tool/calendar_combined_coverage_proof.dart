@@ -52,10 +52,10 @@ Map<String, Object> compareCombinedCalendarCoverage({
   }
 
   List<AvailabilityInterval> compose(
-    List<AvailabilityInterval> projectedBookings,
+    List<_OccupiedBooking> projectedBookings,
     List<AvailabilityDefinition> projectedRules,
   ) => _partitionCalendarCoverage([
-    ...projectedBookings,
+    ...projectedBookings.map((row) => row.interval),
     ..._calendarAvailabilityPartition(
       projectedRules,
       fallbackUnavailable,

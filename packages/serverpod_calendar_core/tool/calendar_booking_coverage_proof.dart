@@ -171,12 +171,27 @@ Map<String, Object> compareCalendarBookingCoverageFiles(
   List<String> paths, {
   required Map<String, BookingHorizon> events,
 }) {
+  return _compareBookingFiles(paths, events, compareCalendarBookingCoverage);
+}
+
+Map<String, Object> _compareBookingFiles(
+  List<String> paths,
+  Map<String, BookingHorizon> events,
+  Map<String, Object> Function({
+    required Uint8List currentBytes,
+    required Object? currentToolchain,
+    required Uint8List candidateBytes,
+    required Object? candidateToolchain,
+    required Map<String, BookingHorizon> events,
+  })
+  compare,
+) {
   if (paths.length != 4) {
     throw const FormatException(
       'Expected exactly two artifacts and manifests.',
     );
   }
-  return compareCalendarBookingCoverage(
+  return compare(
     currentBytes: _read(paths[0], _maxArtifactBytes),
     currentToolchain: jsonDecode(
       utf8.decode(_read(paths[1], _maxManifestBytes)),
@@ -212,16 +227,22 @@ Map<String, Object> compareCalendarBookingCoverage({
   return {
     ...identities,
     ..._compareCoveragePartitions(
-      _partitionCalendarCoverage(projected.before),
-      _partitionCalendarCoverage(projected.after),
+      _partitionCalendarCoverage(
+        projected.before.map((row) => row.interval).toList(),
+      ),
+      _partitionCalendarCoverage(
+        projected.after.map((row) => row.interval).toList(),
+      ),
     ),
     'changedBookingEvents': projected.changed,
   };
 }
 
+typedef _OccupiedBooking = ({String event, AvailabilityInterval interval});
+
 typedef _CoverageBookings = ({
-  List<AvailabilityInterval> before,
-  List<AvailabilityInterval> after,
+  List<_OccupiedBooking> before,
+  List<_OccupiedBooking> after,
   List<String> changed,
   Map<String, Object>? failure,
 });
@@ -243,8 +264,8 @@ _CoverageBookings _projectCalendarBookings(
       events.keys.any((id) => id.isEmpty || id.length > 128)) {
     return blocked('sourceLimit');
   }
-  final before = <AvailabilityInterval>[];
-  final after = <AvailabilityInterval>[];
+  final before = <_OccupiedBooking>[];
+  final after = <_OccupiedBooking>[];
   final changed = <String>[];
   final window = _availabilityProofWindow();
   for (final id in events.keys.toList()..sort()) {
@@ -272,7 +293,7 @@ _CoverageBookings _projectCalendarBookings(
     final cutoff = booking._cutoffKey;
     Map<String, UtcWindow>? collect(
       Map<String, _RecurringUtcSpan> spans,
-      List<AvailabilityInterval> bookings,
+      List<_OccupiedBooking> bookings,
     ) {
       final occupied = <String, UtcWindow>{};
       for (final entry in spans.entries) {
@@ -289,7 +310,10 @@ _CoverageBookings _projectCalendarBookings(
         ).intersection(window);
         if (clipped == null) continue;
         if (bookings.length == 5000) return null;
-        bookings.add(AvailabilityInterval(window: clipped, kind: kind));
+        bookings.add((
+          event: id,
+          interval: AvailabilityInterval(window: clipped, kind: kind),
+        ));
         occupied[entry.key] = clipped;
       }
       return occupied;

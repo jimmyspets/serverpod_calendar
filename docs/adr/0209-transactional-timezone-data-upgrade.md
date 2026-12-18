@@ -324,7 +324,12 @@ under one work cap and overlays the non-free rule background and event
 bookings with the runtime partitioner. A blocker in either family
 suppresses the entire partition. Evidence binds both input digests and
 retains changed booking IDs even when the background masks their effect.
-Host review of resource conflicts and unresolved changes remains open.
+The booking input also supports an offline `--calendar-booking-overlaps`
+comparison. It compares intersections between distinct events within
+one calendar and reports introduced, removed and reshaped overlaps even
+when aggregate coverage stays the same. Exhausting the overlap work or
+change budget blocks the report. Host-selected resource groupings and
+recorded review decisions remain open.
 
 The [paired-artifact recurring membership comparison](../timezone-data.md)
 checks explicit original wall identities against one zoned rule and its
