@@ -134,8 +134,11 @@ occurrences that inherit the master's timing. Its geometry result
 compares both start and exclusive end, or just the start for a point.
 An explicit end determines an elapsed length under each artifact.
 DURATION retains nominal units and uses each occurrence's wall time.
-Only pass originals that inherit the master span. PERIOD replacements
-and single or future timing overrides require their own geometry proof.
+Supply `timingChanges` alongside `masterGeometry` for selected originals
+with replacement timing. The comparison applies a single replacement
+first, then the active future timing and its civil shift, then a PERIOD
+span, and finally the master. Without `timingChanges`, supply only
+originals that inherit the master span.
 
 ## Imported definition comparison
 

@@ -135,17 +135,22 @@ BEGIN
         IF include_geometry THEN
             proof_input := proof_input || jsonb_build_object(
                 'masterTiming', content->'timing',
-                'singleTimingOriginals', (
-                    SELECT coalesce(jsonb_agg(item->'originalStart' ORDER BY position), '[]'::jsonb)
+                'singleTimings', (
+                    SELECT coalesce(jsonb_agg(jsonb_build_object(
+                        'original', item->'originalStart', 'timing', item->'replacement'
+                    ) ORDER BY position), '[]'::jsonb)
                     FROM jsonb_array_elements(coalesce(overrides->'singles', '[]'::jsonb))
                         WITH ORDINALITY AS singles(item, position)
                     WHERE item->>'replacement' IS NOT NULL
                 ),
-                'futureTimingOriginals', (
-                    SELECT coalesce(jsonb_agg(item->'originalStart' ORDER BY position), '[]'::jsonb)
+                'futureTimings', (
+                    SELECT coalesce(jsonb_agg(jsonb_build_object(
+                        'original', item->'originalStart', 'timing', item->'replacement'
+                    ) ORDER BY position), '[]'::jsonb)
                     FROM jsonb_array_elements(coalesce(overrides->'future', '[]'::jsonb))
                         WITH ORDINALITY AS future(item, position)
-                )
+                ),
+                'periodTimings', coalesce(nullif(content->'periods', 'null'::jsonb), '[]'::jsonb)
             );
         END IF;
         IF octet_length(proof_input::text) > 98304 THEN
@@ -169,7 +174,7 @@ BEGIN
                                       'sha256', activation."candidateArtifactDigest"),
         'profile', activation."activeCalculationProfile",
         'items', items, 'afterEvent', after_event, 'nextAfter', next_after
-    ) || CASE WHEN include_geometry THEN jsonb_build_object('proofKind', 'inheritedEventSpans')
+    ) || CASE WHEN include_geometry THEN jsonb_build_object('proofKind', 'effectiveEventSpans')
         ELSE '{}'::jsonb END;
 END;
 $read$;

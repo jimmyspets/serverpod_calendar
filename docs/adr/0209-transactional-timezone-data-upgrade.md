@@ -305,11 +305,13 @@ projects selected zoned occurrences that inherit the master span. It
 preserves the elapsed length derived from an explicit end under each
 artifact, and applies nominal duration using each original wall time.
 The recurring event reader can include geometry inputs bound to a separate
-digest. The offline command with `--event-spans` compares the inherited
-subset and lists originals requiring a PERIOD, single replacement, or
-future timing proof. It reports an overall blocker when any requested
-original needs that additional geometry. Recording the span result and
-resolving replacement geometry remain open.
+digest. The offline command with `--event-spans` compares retained spans
+for selected originals, giving single replacements priority over the
+latest applicable future timing, then PERIOD and master timing. Future
+replacements use the runtime's civil shift and span projection. This
+retains geometry for cancelled originals without contributing busy time.
+Recording these results and proving the complete recurring horizon
+remain open.
 
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each
