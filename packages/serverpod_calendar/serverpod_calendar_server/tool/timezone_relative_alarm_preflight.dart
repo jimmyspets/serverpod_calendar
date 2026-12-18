@@ -102,19 +102,7 @@ Map<String, Object?> _proveRelativeAlarm(
     if (timing.offset == null) return blocked('invalidRelativeAlarm');
     final DateTime? projectedDue;
     if (input['parentKind'] == 'event') {
-      final content = validateEventContent(
-        CalendarEventContent.fromJson(
-          parent['content'] as Map<String, dynamic>,
-        ),
-      );
-      final overrides = validateEventOverrides(
-        content,
-        parent['overrides'] == null
-            ? null
-            : CalendarEventTimingOverrides.fromJson(
-                parent['overrides'] as Map<String, dynamic>,
-              ),
-      );
+      final (content, overrides) = _alarmEventSource(parent);
       if (content.status == CalendarEventStatus.cancelled) {
         return blocked('parentInactive');
       }
@@ -131,56 +119,11 @@ Map<String, Object?> _proveRelativeAlarm(
         ordinal,
       );
     } else if (input['parentKind'] == 'task') {
-      final content = validateTaskContent(
-        CalendarTaskContent.fromJson(parent['content'] as Map<String, dynamic>),
+      final (content, progress, cutoff, records) = _alarmTaskSource(
+        parent,
+        input['parentId'],
       );
       final recurring = content.recurrence != null;
-      final capturedRows = parent['occurrences'];
-      if (capturedRows is! List || capturedRows.length > 1000) {
-        return blocked('relativeWorkLimit');
-      }
-      if ((!recurring &&
-              (capturedRows.isNotEmpty || parent['cancelledFrom'] != null)) ||
-          content.timing.kind == CalendarTaskTimeKind.undated ||
-          (content.timing.kind != CalendarTaskTimeKind.date &&
-              content.timing.start == null)) {
-        return blocked('unsupportedRelativeParent');
-      }
-      final progress = validateTaskProgress(
-        CalendarTaskProgress.fromJson(
-          parent['progress'] as Map<String, dynamic>,
-        ),
-      );
-      final cutoff = parent['cancelledFrom'] == null
-          ? null
-          : CalendarEventTiming.fromJson(
-              parent['cancelledFrom'] as Map<String, dynamic>,
-            );
-      final rows = [
-        for (final value in capturedRows)
-          CalendarTaskOccurrenceRecord.fromJson(value as Map<String, dynamic>),
-      ];
-      if (!_isUuid(input['parentId']) ||
-          rows.any((row) => row.taskId.toString() != input['parentId'])) {
-        return blocked('invalidRelativeAlarm');
-      }
-      final records = validateRetainedTaskAlarmOccurrences(
-        content: content,
-        progress: progress,
-        cutoff: cutoff,
-        rows: rows,
-        sourceState: parent['sourceState'] == null
-            ? null
-            : CalendarTaskSourceState.fromJson(
-                parent['sourceState'] as Map<String, dynamic>,
-              ),
-        protocolUid: parent['protocolUid'] as String,
-        protocolVersion: parent['protocolVersion'] == null
-            ? null
-            : CalendarTaskProtocolVersion.fromJson(
-                parent['protocolVersion'] as Map<String, dynamic>,
-              ),
-      );
       final effectiveProgress =
           records
               .where(
@@ -191,10 +134,7 @@ Map<String, Object?> _proveRelativeAlarm(
               .firstOrNull
               ?.progress ??
           progress;
-      if (effectiveProgress.status == CalendarTaskStatus.completed ||
-          effectiveProgress.status == CalendarTaskStatus.cancelled ||
-          effectiveProgress.percentComplete == 100 ||
-          effectiveProgress.completedAt != null) {
+      if (_alarmTaskInactive(effectiveProgress)) {
         return blocked('parentInactive');
       }
       final digest = taskAlarmTimingDigest(
@@ -235,6 +175,8 @@ Map<String, Object?> _proveRelativeAlarm(
       ...identity,
       'outcome': matches ? 'timingMatches' : 'timingChanged',
     };
+  } on _AlarmPlanProofBlocker catch (error) {
+    return blocked(error.reason);
   } on CalendarException catch (error) {
     return blocked(
       error.code == CalendarFailureCode.limitExceeded
@@ -320,3 +262,93 @@ DateTime? _matchingRelativeDue(
   }
   return projected;
 }
+
+final class _AlarmPlanProofBlocker implements Exception {
+  const _AlarmPlanProofBlocker(this.reason);
+  final String reason;
+}
+
+(CalendarEventContent, CalendarEventTimingOverrides?) _alarmEventSource(
+  Map parent,
+) {
+  final content = validateEventContent(
+    CalendarEventContent.fromJson(
+      parent['content'] as Map<String, dynamic>,
+    ),
+  );
+  final overrides = validateEventOverrides(
+    content,
+    parent['overrides'] == null
+        ? null
+        : CalendarEventTimingOverrides.fromJson(
+            parent['overrides'] as Map<String, dynamic>,
+          ),
+  );
+  return (content, overrides);
+}
+
+(
+  CalendarTaskContent,
+  CalendarTaskProgress,
+  CalendarEventTiming?,
+  List<CalendarTaskOccurrence>,
+)
+_alarmTaskSource(Map parent, Object? parentId) {
+  final content = validateTaskContent(
+    CalendarTaskContent.fromJson(parent['content'] as Map<String, dynamic>),
+  );
+  final recurring = content.recurrence != null;
+  final capturedRows = parent['occurrences'];
+  if (capturedRows is! List || capturedRows.length > 1000) {
+    throw const _AlarmPlanProofBlocker('relativeWorkLimit');
+  }
+  if ((!recurring &&
+          (capturedRows.isNotEmpty || parent['cancelledFrom'] != null)) ||
+      content.timing.kind == CalendarTaskTimeKind.undated ||
+      (content.timing.kind != CalendarTaskTimeKind.date &&
+          content.timing.start == null)) {
+    throw const _AlarmPlanProofBlocker('unsupportedRelativeParent');
+  }
+  final progress = validateTaskProgress(
+    CalendarTaskProgress.fromJson(
+      parent['progress'] as Map<String, dynamic>,
+    ),
+  );
+  final cutoff = parent['cancelledFrom'] == null
+      ? null
+      : CalendarEventTiming.fromJson(
+          parent['cancelledFrom'] as Map<String, dynamic>,
+        );
+  final rows = [
+    for (final value in capturedRows)
+      CalendarTaskOccurrenceRecord.fromJson(value as Map<String, dynamic>),
+  ];
+  if (!_isUuid(parentId) ||
+      rows.any((row) => row.taskId.toString() != parentId)) {
+    throw const _AlarmPlanProofBlocker('invalidRelativeAlarm');
+  }
+  final records = validateRetainedTaskAlarmOccurrences(
+    content: content,
+    progress: progress,
+    cutoff: cutoff,
+    rows: rows,
+    sourceState: parent['sourceState'] == null
+        ? null
+        : CalendarTaskSourceState.fromJson(
+            parent['sourceState'] as Map<String, dynamic>,
+          ),
+    protocolUid: parent['protocolUid'] as String,
+    protocolVersion: parent['protocolVersion'] == null
+        ? null
+        : CalendarTaskProtocolVersion.fromJson(
+            parent['protocolVersion'] as Map<String, dynamic>,
+          ),
+  );
+  return (content, progress, cutoff, records);
+}
+
+bool _alarmTaskInactive(CalendarTaskProgress progress) =>
+    progress.status == CalendarTaskStatus.completed ||
+    progress.status == CalendarTaskStatus.cancelled ||
+    progress.percentComplete == 100 ||
+    progress.completedAt != null;

@@ -313,8 +313,13 @@ effective progress. A task cutoff excludes masked originals.
 After completing both alarm inventories, use
 `serverpod_calendar_read_timezone_alarm_plan_evidence` to bind a plan
 to its pending firings and recorded results. The counts show which
-firings have evidence available for review. Current firing proofs and
-candidate plan coverage still require revalidation.
+firings have evidence available for review. For a ready plan, capture the
+private page with `serverpod_calendar_read_timezone_alarm_plan_inputs`.
+Run `--alarm-plan` on the old build and `--alarm-plan-candidate` on the
+candidate build. Submit both reports to
+`serverpod_calendar_record_timezone_alarm_plan`. The result compares
+automatic timing geometry. Current firing proofs, snoozes and
+delivery decisions still need review.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.

@@ -172,8 +172,19 @@ current alarm and parent revision, and bounded pending firing set.
 It counts captured firings and those with a recorded proof separately.
 An invalid parent, outstanding claim, missing firing capture, or dirty
 plan is reported separately from a plan that needs candidate proof.
-Final reconciliation still requires rechecking each firing result and
-proving the candidate plan.
+The [private plan input reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_alarm_plan_inputs_v1.sql)
+captures a ready plan, its saved window, and its validated source inputs.
+Run `--alarm-plan` on the old build and `--alarm-plan-candidate` on
+the candidate build. Each rechecks the saved plan digest, then runs the
+native event or task alarm projection for the saved window. It reports
+a bounded count and digest of exact automatic firing identities and
+UTC due times before suppression or coalescing.
+The [plan projection recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_alarm_plan_results_v1.sql)
+checks both reports against the same capture. It records unchanged,
+changed, or blocked projection, supports exact retries, and removes
+the evidence during bounded abort. Current firing proofs, snoozes,
+personal actions, host authorization and delivery decisions still
+need reconciliation.
 
 An immutable scheduling or free/busy command with a changed or
 unprovable source projection cannot submit or retry under the old

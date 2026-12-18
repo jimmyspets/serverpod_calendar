@@ -18,6 +18,8 @@ import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 import 'package:serverpod_calendar_server/src/alarm_values.dart'
     show
         alarmAnchorWindow,
+        alarmEventAnchorCompatible,
+        alarmTaskAnchorCompatible,
         alarmTiming,
         eventAlarmTimingDigest,
         taskAlarmTimingDigest;
@@ -84,6 +86,7 @@ part 'timezone_organizer_wire_preflight.dart';
 part 'timezone_organizer_checkpoint_preflight.dart';
 part 'timezone_fixed_alarm_preflight.dart';
 part 'timezone_relative_alarm_preflight.dart';
+part 'timezone_alarm_plan_preflight.dart';
 part 'timezone_date_event_horizon_preflight.dart';
 part 'timezone_date_task_horizon_preflight.dart';
 part 'timezone_event_originals_preflight.dart';
@@ -105,6 +108,8 @@ void main(List<String> args) {
       args.firstOrNull == '--calendar-bookings' || bookingOverlaps;
   final calendarCombined = args.firstOrNull == '--calendar-coverage';
   final freeBusySnapshot = args.firstOrNull == '--freebusy-snapshot';
+  final candidatePlan = args.firstOrNull == '--alarm-plan-candidate';
+  final alarmPlan = args.firstOrNull == '--alarm-plan' || candidatePlan;
   final candidateAlarm = args.firstOrNull == '--relative-alarm-candidate';
   final relativeAlarm =
       args.firstOrNull == '--relative-alarm' || candidateAlarm;
@@ -124,7 +129,8 @@ void main(List<String> args) {
   final eventSpans = args.firstOrNull == '--event-spans' || horizon;
   final eventOriginals = args.firstOrNull == '--event-originals';
   final taskOriginals = args.firstOrNull == '--task-originals';
-  if (relativeAlarm ||
+  if (alarmPlan ||
+      relativeAlarm ||
       fixedAlarm ||
       organizerCheckpoint ||
       organizerWire ||
@@ -143,7 +149,7 @@ void main(List<String> args) {
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--organizer-wire|--organizer-checkpoint|--organizer-checkpoint-candidate|--fixed-alarm|--relative-alarm|--relative-alarm-candidate|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--organizer-wire|--organizer-checkpoint|--organizer-checkpoint-candidate|--fixed-alarm|--relative-alarm|--relative-alarm-candidate|--alarm-plan|--alarm-plan-candidate|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
@@ -154,7 +160,7 @@ void main(List<String> args) {
         ? 7 * 1024 * 1024
         : freeBusySourceRefs
         ? 5 * 1024 * 1024
-        : organizerWire || relativeAlarm
+        : organizerWire || relativeAlarm || alarmPlan
         ? 3 * 1024 * 1024
         : freeBusySnapshot
         ? 2 * 1024 * 1024
@@ -179,7 +185,9 @@ void main(List<String> args) {
     }
     final page = jsonDecode(utf8.decode(encoded));
     final paths = args.take(4).toList();
-    final result = relativeAlarm
+    final result = alarmPlan
+        ? _proveAlarmPlan(page, paths, candidate: candidatePlan)
+        : relativeAlarm
         ? _proveRelativeAlarm(page, paths, candidate: candidateAlarm)
         : fixedAlarm
         ? _proveFixedAlarm(page, paths)
