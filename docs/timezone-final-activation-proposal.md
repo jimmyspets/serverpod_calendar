@@ -83,9 +83,15 @@ available under the closed gate. The [completion receipt reader](../packages/ser
 checks the exact request against the currently committed gate and
 returns the same receipt before and after reopen. The disposable scope
 fixture exercises loss before and after a synthetic commit. The final
-activation writer, cleanup and reopen still need implementation. Each
-delivery, booking and alarm action requires its own typed reconciliation
-and evidence.
+activation writer and reopen still need implementation. Each delivery,
+booking and alarm action requires its own typed reconciliation and evidence.
+
+The [cleanup command](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_activation_cleanup_v1.sql)
+uses the committed receipt to authorize each page of at most 64 private
+preparation rows. It shares the deletion order with abort, preserves the
+receipt and live state, and reports completion when the captured scope
+rows are exhausted. Install or reapply the current abort SQL before
+installing cleanup. An exact retry after cleanup reports completion.
 
 The [baseline activation preflight](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_baseline_preflight_v1.sql)
 rechecks staged baseline coverage for each captured scope in the locked
