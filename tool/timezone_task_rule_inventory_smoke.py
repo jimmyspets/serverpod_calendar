@@ -20,8 +20,8 @@ EVENTS = "public.serverpod_calendar_capture_timezone_events"
 READ = "public.serverpod_calendar_read_timezone_task_inputs"
 RECORD_RULE = "public.serverpod_calendar_record_timezone_availability_results"
 GEOMETRY = "public.serverpod_calendar_timezone_availability_geometry"
-DATE_TASK_HORIZON = "public.serverpod_calendar_timezone_recurring_task_horizon"
-RECORD_DATE_TASK_HORIZON = "public.serverpod_calendar_record_timezone_recurring_task_horizon"
+TASK_HORIZON = "public.serverpod_calendar_timezone_recurring_task_horizon"
+RECORD_TASK_HORIZON = "public.serverpod_calendar_record_timezone_recurring_task_horizon"
 TASK_MEMBERSHIP = "public.serverpod_calendar_timezone_task_membership"
 RECORD_TASK_ORIGINALS = "public.serverpod_calendar_record_timezone_task_original_results"
 READ_TASK_ORIGINALS = "public.serverpod_calendar_read_timezone_task_originals"
@@ -67,7 +67,7 @@ def verify(database):
         INSERT INTO public.serverpod_calendar_task (id, "calendarId", revision, "deletedAt")
         SELECT ('20000000-0000-4000-8000-00000000000' || n)::uuid,
             CASE WHEN n = 4 THEN '{other}'::uuid ELSE '{calendar}'::uuid END,
-            n, CASE WHEN n = 5 THEN now() END FROM generate_series(1,8) AS n;
+            n, CASE WHEN n = 5 THEN now() END FROM generate_series(1,9) AS n;
         INSERT INTO public.serverpod_calendar_task_data
             ("taskId", "calendarId", "protocolUid", "uidDigest", "protocolVersion", content,
              progress, assignees, "createdAt", "updatedAt", "importBaseline")
@@ -81,7 +81,7 @@ def verify(database):
                         "duration":{{"days":2}}}}'::json
                     ELSE json_build_object('kind', kind) END),
             '{{}}', '[]', now(), now(), CASE WHEN n = 2 THEN '{{}}'::json END
-        FROM (VALUES (1, 'date'), (2, 'zoned'), (3, 'zoned'), (6, 'utc'), (7, 'date'), (8, 'zoned')) AS typed(n, kind);
+        FROM (VALUES (1, 'date'), (2, 'zoned'), (3, 'zoned'), (6, 'utc'), (7, 'date'), (8, 'zoned'), (9, 'utc')) AS typed(n, kind);
         INSERT INTO public.serverpod_calendar_task_history
             ("taskId", "originalKey", "originalStart", revision, action, before, after, "recordedAt")
         VALUES ('20000000-0000-4000-8000-000000000001', 'synthetic-original', '{{}}',
@@ -166,6 +166,16 @@ def verify(database):
             $future${json.dumps({**date_original, "duration": {"days": 2}})}$future$,
             '{{"private":"Private DATE task progress"}}');
     """)
+    utc_task = "20000000-0000-4000-8000-000000000009"
+    sql(database, f"""
+        UPDATE public.serverpod_calendar_task_data
+        SET content = (content::jsonb || $utc${json.dumps({
+            "timing": {"kind": "utc", "start": {"year": 2030, "month": 1, "day": 3},
+                       "due": {"year": 2030, "month": 1, "day": 4}},
+            "recurrence": recurrence,
+        })}$utc$::jsonb)::json
+        WHERE "taskId" = '{utc_task}';
+    """)
     date_task_read = f"SELECT {READ_TASK_ORIGINALS}('{upgrade}', 1, 10, NULL, true);"
     history_read = f"SELECT {READ_TASK_ORIGINALS}('{upgrade}', 1, 10);"
     sql(database, page("task"), expected_error="requires a completed event inventory")
@@ -185,11 +195,11 @@ def verify(database):
     lose_session(database, page("task"), committed=True, function_name=SCAN)
     assert sql(database, f"SELECT scanned FROM {CURSORS} WHERE family = 'task';") == "1"
     assert sql(database, page("availability", 4)) == "3|f"
-    assert sql(database, page("task", 6)) == "6|f"
-    assert sql(database, page("task")) == "6|t"
+    assert sql(database, page("task", 7)) == "7|f"
+    assert sql(database, page("task")) == "7|t"
     assert sql(database, page("availability")) == "3|t"
     assert sql(database, page("availability")) == "3|t"
-    assert sql(database, f"SELECT source_scanned FROM {INVENTORY} WHERE scope_id = 10;") == "9"
+    assert sql(database, f"SELECT source_scanned FROM {INVENTORY} WHERE scope_id = 10;") == "10"
     assert sql(database, f"""
         SELECT family, source_revision, array_to_string(required_proofs, ',')
         FROM {WORK} ORDER BY family, source_id;
@@ -201,7 +211,8 @@ def verify(database):
         "task|2|zonedTaskTiming,retainedSource\n"
         "task|3|zonedTaskTiming\n"
         "task|7|dateTaskTiming\n"
-        "task|8|zonedTaskTiming,taskRecurrenceOrHistory"
+        "task|8|zonedTaskTiming,taskRecurrenceOrHistory\n"
+        "task|9|utcTaskHorizon,taskRecurrenceOrHistory"
     )
     rules = json.loads(sql(database, rule_inputs()))
     rule_id = "30000000-0000-4000-8000-000000000001"
@@ -371,7 +382,8 @@ def verify(database):
     stale = {**reports[1], "entries": [{**reports[1]["entries"][0], "inputDigest": "0" * 64}]}
     record(stale, expected_error="proof input changed")
     date_task_page = json.loads(sql(database, date_task_read))
-    assert date_task_page["proofKind"] == "recurringDateTaskHorizon"
+    assert date_task_page["proofKind"] == "recurringTaskHorizon"
+    assert date_task_page["nextAfter"] == date_task
     [date_task_item] = date_task_page["items"]
     assert date_task_item["taskId"] == date_task
     assert "Private DATE task progress" not in date_task_item["recurrenceJson"]
@@ -385,19 +397,45 @@ def verify(database):
     assert date_task_report["horizon"]["current"]["occurrences"] == 6
     assert len(date_task_report["horizon"]["current"]["milestoneDigest"]) == 64
 
-    def record_date_horizon(report=date_page_report):
-        return f"SELECT * FROM {RECORD_DATE_TASK_HORIZON}('{upgrade}', 1, 10, NULL, $report${json.dumps(report)}$report$);"
+    def record_task_horizon(report=date_page_report):
+        cursor = "NULL" if report["afterTask"] is None else f"'{report['afterTask']}'"
+        return f"SELECT * FROM {RECORD_TASK_HORIZON}('{upgrade}', 1, 10, {cursor}, $report${json.dumps(report)}$report$);"
 
     inconsistent = deepcopy(date_page_report)
     inconsistent["entries"][0]["horizon"]["candidate"]["milestoneDigest"] = "0" * 64
-    sql(database, record_date_horizon(inconsistent), expected_error="Invalid recurring task horizon summary")
+    sql(database, record_task_horizon(inconsistent), expected_error="recurring task horizon summaries must match")
     stale_date = deepcopy(date_page_report)
     stale_date["entries"][0]["inputDigest"] = "0" * 64
-    sql(database, record_date_horizon(stale_date), expected_error="Recurring task horizon input changed")
-    lose_session(database, record_date_horizon(), committed=False, function_name=RECORD_DATE_TASK_HORIZON)
-    assert sql(database, f"SELECT count(*) FROM {DATE_TASK_HORIZON};") == "0"
-    lose_session(database, record_date_horizon(), committed=True, function_name=RECORD_DATE_TASK_HORIZON)
-    assert sql(database, record_date_horizon()) == "0"
+    sql(database, record_task_horizon(stale_date), expected_error="Recurring task horizon input changed")
+    sql(database, f"BEGIN; {record_task_horizon()} ROLLBACK;")
+    lose_session(database, record_task_horizon(), committed=False, function_name=RECORD_TASK_HORIZON)
+    assert sql(database, f"SELECT count(*) FROM {TASK_HORIZON};") == "0"
+    lose_session(database, record_task_horizon(), committed=True, function_name=RECORD_TASK_HORIZON)
+    assert sql(database, record_task_horizon()) == "0"
+
+    for after_task, expected, next_after in (
+        (date_task, history_task, history_task), (history_task, utc_task, None),
+    ):
+        timed_page = json.loads(sql(database,
+            f"SELECT {READ_TASK_ORIGINALS}('{upgrade}', 1, 10, '{after_task}', true);"))
+        assert timed_page["nextAfter"] == next_after
+        timed_result = proof_cli(timed_page, mode="--task-horizon")
+        if timed_result.returncode:
+            raise RuntimeError(timed_result.stderr)
+        timed_report = json.loads(timed_result.stdout)
+        [entry] = timed_report["entries"]
+        assert entry["taskId"] == expected and entry["outcome"] == "unchanged"
+        assert entry["horizon"]["current"] == entry["horizon"]["candidate"]
+        assert entry["horizon"]["current"]["occurrences"] == 6
+        if expected == history_task:
+            changed = deepcopy(timed_report)
+            changed_entry = changed["entries"][0]
+            changed_entry["horizon"]["candidate"]["milestoneDigest"] = "0" * 64
+            changed_entry["horizon"]["changedMilestones"] = 1
+            changed_entry["outcome"] = "changed"
+            sql(database, f"BEGIN; {record_task_horizon(changed)} ROLLBACK;")
+        assert sql(database, record_task_horizon(timed_report)) == "1"
+        assert sql(database, record_task_horizon(timed_report)) == "0"
 
     history_page = json.loads(sql(database, history_read))
     [task_entry] = history_page["items"]
@@ -459,16 +497,16 @@ def verify(database):
     assert sql(database, abort) == "2|f|1"
     sql(database, page("availability"), expected_error="matching closed activation gate")
     sql(database, task_inputs("zoned"), expected_error="matching closed activation gate")
-    for _ in range(8):
+    for _ in range(9):
         assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "1|t|2"
+    assert sql(database, abort) == "2|t|2"
     assert sql(database, f"SELECT count(*) FROM {TIMING};") == "0"
     assert sql(database, f"SELECT count(*) FROM {TASK_MEMBERSHIP};") == "0"
-    assert sql(database, f"SELECT count(*) FROM {DATE_TASK_HORIZON};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {TASK_HORIZON};") == "0"
     assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {CURSORS};") == "0"
-    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_task;") == "8"
+    assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_task;") == "9"
     assert sql(database, "SELECT count(*) FROM public.serverpod_calendar_availability;") == "4"
 
 

@@ -24,7 +24,7 @@ CREATE TABLE public.serverpod_calendar_timezone_source_work (
     required_proofs text[] NOT NULL CHECK (
         cardinality(required_proofs) BETWEEN 1 AND 3 AND (
             (family = 'task' AND required_proofs <@ ARRAY[
-                'missingTaskData', 'invalidTaskTiming', 'dateTaskTiming', 'zonedTaskTiming',
+                'missingTaskData', 'invalidTaskTiming', 'dateTaskTiming', 'zonedTaskTiming', 'utcTaskHorizon',
                 'taskRecurrenceOrHistory', 'retainedSource'
             ]::text[])
             OR (family = 'availability' AND required_proofs <@ ARRAY[
@@ -165,7 +165,10 @@ BEGIN
                 CASE source.timing_kind
                     WHEN 'date' THEN required := array_append(required, 'dateTaskTiming');
                     WHEN 'zoned' THEN required := array_append(required, 'zonedTaskTiming');
-                    WHEN 'utc' THEN NULL;
+                    WHEN 'utc' THEN
+                        IF source.dependent_state THEN
+                            required := array_append(required, 'utcTaskHorizon');
+                        END IF;
                     WHEN 'undated' THEN NULL;
                     ELSE required := array_append(required, 'invalidTaskTiming');
                 END CASE;

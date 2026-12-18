@@ -62,7 +62,9 @@ BEGIN
             AND source_id = after_task
             AND family = 'task'
             AND 'taskRecurrenceOrHistory' = ANY(required_proofs)
-            AND (CASE WHEN full_horizon THEN 'dateTaskTiming' ELSE 'zonedTaskTiming' END) = ANY(required_proofs)
+            AND (CASE WHEN full_horizon
+                THEN required_proofs && ARRAY['dateTaskTiming', 'zonedTaskTiming', 'utcTaskHorizon']::text[]
+                ELSE 'zonedTaskTiming' = ANY(required_proofs) END)
     ) THEN
         RAISE EXCEPTION 'Timezone recurring task proof cursor does not belong to this inventory';
     END IF;
@@ -72,7 +74,9 @@ BEGIN
         WHERE upgrade_id = requested_upgrade AND scope_id = requested_scope
             AND family = 'task'
             AND 'taskRecurrenceOrHistory' = ANY(required_proofs)
-            AND (CASE WHEN full_horizon THEN 'dateTaskTiming' ELSE 'zonedTaskTiming' END) = ANY(required_proofs)
+            AND (CASE WHEN full_horizon
+                THEN required_proofs && ARRAY['dateTaskTiming', 'zonedTaskTiming', 'utcTaskHorizon']::text[]
+                ELSE 'zonedTaskTiming' = ANY(required_proofs) END)
             AND (after_task IS NULL OR source_id > after_task)
         ORDER BY source_id LIMIT 2
     LOOP
@@ -89,7 +93,8 @@ BEGIN
         WHERE task.id = work.source_id AND task.revision = work.source_revision
             AND task."deletedAt" IS NULL AND calendar."deletedAt" IS NULL
             AND calendar."scopeKey" = scope_key
-            AND data.content::jsonb #>> '{timing,kind}' = (CASE WHEN full_horizon THEN 'date' ELSE 'zoned' END);
+            AND (data.content::jsonb #>> '{timing,kind}' = 'zoned'
+                OR (full_horizon AND data.content::jsonb #>> '{timing,kind}' IN ('date', 'utc')));
         IF NOT FOUND THEN
             RAISE EXCEPTION 'Timezone recurring task proof task or parent changed or could not be read';
         END IF;
@@ -154,7 +159,7 @@ BEGIN
                                       'sha256', activation."candidateArtifactDigest"),
         'profile', activation."activeCalculationProfile",
         'items', items, 'afterTask', after_task, 'nextAfter', next_after
-    ) || CASE WHEN full_horizon THEN jsonb_build_object('proofKind', 'recurringDateTaskHorizon')
+    ) || CASE WHEN full_horizon THEN jsonb_build_object('proofKind', 'recurringTaskHorizon')
         ELSE '{}'::jsonb END;
 END;
 $read$;

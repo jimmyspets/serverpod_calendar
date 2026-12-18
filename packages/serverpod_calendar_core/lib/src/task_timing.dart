@@ -145,7 +145,13 @@ final class DateTaskOccurrence {
 
 /// UTC/zoned task milestones, preserving explicit DUE versus nominal DURATION.
 final class TimedTaskTiming {
-  TimedTaskTiming({this.start, this.due, this.duration}) {
+  TimedTaskTiming({
+    TimedValue? start,
+    TimedValue? due,
+    CalendarDuration? duration,
+  }) : this._(null, start: start, due: due, duration: duration);
+
+  TimedTaskTiming._(this._resolver, {this.start, this.due, this.duration}) {
     start?.civil.date.requireOrdinary('start');
     due?.civil.date.requireOrdinary('due');
     if (due != null && duration != null) {
@@ -159,22 +165,16 @@ final class TimedTaskTiming {
       throw ArgumentError('Task duration requires a start and positive units');
     }
     final finish = effectiveDue;
-    if (finish != null) {
-      final zoneId = start?.zoneId ?? due?.zoneId;
-      if (zoneId != null) {
-        validateZonedInstant(finish, zoneId, allowExclusiveEnd: false);
-      } else {
-        TimedValue.utc(finish);
-      }
-    }
+    if (finish != null) _validateDue(finish, start?.zoneId ?? due?.zoneId);
     if (start != null && finish != null && !finish.isAfter(start!.instant)) {
       throw ArgumentError('DUE must follow DTSTART');
     }
   }
   final TimedValue? start, due;
   final CalendarDuration? duration;
+  final NamedZoneResolver? _resolver;
   DateTime? get effectiveDue =>
-      due?.instant ?? (duration == null ? null : start!.add(duration!));
+      due?.instant ?? (duration == null ? null : _addDuration(start!));
 
   /// Original explicit DUE propagates exact elapsed length; duration units stay
   /// nominal. The resolved due instant can retain a later-fold identity.
@@ -239,7 +239,7 @@ final class TimedTaskTiming {
       }
     }
     final finish = duration != null
-        ? occurrenceStart.add(duration!)
+        ? _addDuration(occurrenceStart)
         : due == null
         ? null
         : utcFromMicroseconds(
@@ -247,18 +247,30 @@ final class TimedTaskTiming {
                 utcMicroseconds(due!.instant) -
                 utcMicroseconds(start!.instant),
           );
-    if (finish != null) {
-      if (occurrenceStart.zoneId != null) {
-        validateZonedInstant(
-          finish,
-          occurrenceStart.zoneId!,
-          allowExclusiveEnd: false,
-        );
-      } else {
-        TimedValue.utc(finish);
-      }
-    }
+    if (finish != null) _validateDue(finish, occurrenceStart.zoneId);
     return TimedTaskProjection(occurrenceStart, finish, duration: duration);
+  }
+
+  DateTime _addDuration(TimedValue value) {
+    final resolver = _resolver;
+    return resolver == null
+        ? value.add(duration!)
+        : duration!.addToZoned(
+            value.civil,
+            zoneId: value.zoneId!,
+            resolver: resolver,
+          );
+  }
+
+  void _validateDue(DateTime finish, String? zoneId) {
+    final resolver = _resolver;
+    if (zoneId == null) {
+      TimedValue.utc(finish);
+    } else if (resolver == null) {
+      validateZonedInstant(finish, zoneId, allowExclusiveEnd: false);
+    } else {
+      resolver.localAt(finish, zoneId: zoneId).date.requireOrdinary();
+    }
   }
 
   List<TimedTaskOccurrence> expandStarts(
@@ -313,6 +325,19 @@ final class TimedTaskTiming {
   @override
   int get hashCode => Object.hash(start, due, duration);
 }
+
+/// Internal task milestone projection using an explicitly selected artifact.
+TimedTaskTiming timedTaskTimingForArtifact({
+  required ZoneResolution start,
+  ZoneResolution? due,
+  CalendarDuration? duration,
+  required NamedZoneResolver resolver,
+}) => TimedTaskTiming._(
+  resolver,
+  start: timedValueForZoneResolution(start),
+  due: due == null ? null : timedValueForZoneResolution(due),
+  duration: duration,
+);
 
 final class TimedTaskProjection {
   const TimedTaskProjection(this.start, this.dueInstant, {this.duration});

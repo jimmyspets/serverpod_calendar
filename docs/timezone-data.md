@@ -158,6 +158,12 @@ availability zone. Wholly skipped civil dates retain their original
 identity with empty UTC geometry. The same work and occurrence limits
 apply.
 
+The typed `compareTimedTaskHorizon` entry point compares UTC or zoned
+recurring task start and due milestones. UTC uses one bounded expansion.
+Zoned tasks use both artifacts and the runtime's elapsed explicit DUE or
+nominal DURATION semantics. The proof checks retained originals and
+reports added or removed identities and changed milestones.
+
 ## Imported definition comparison
 
 The first [VEVENT/VTIMEZONE adapter](icalendar-event-adapter.md) under [ADR 0065](adr/0065-first-vevent-wire-adapter.md) compares entire normalized offset functions through NamedZoneResolver.calendarProfileSnapshot over fixed UTC [1969-12-31, 2100-01-02). This is calculation-only edge padding; ordinary event dates stay [1970-01-01, 2100-01-01), with the existing explicit endpoint exception. Validation-only earlier seeds do not widen storage. Unknown rules still fail, and a correct modern/event-date-limited definition may reject because full-history agreement is required. Metadata labels do not determine offsets; imported rules never update the database automatically.

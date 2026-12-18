@@ -15,6 +15,8 @@ import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
     show
         compareDateRecurringHorizonFiles,
         compareDateTaskHorizonFiles,
+        compareTimedTaskHorizonFiles,
+        TimedTaskHorizonTiming,
         compareTimezoneArtifactFiles,
         compareZonedRecurrenceMembershipFiles,
         compareRecurringEventHorizonFiles,
@@ -27,6 +29,7 @@ part 'timezone_date_event_horizon_preflight.dart';
 part 'timezone_date_task_horizon_preflight.dart';
 part 'timezone_event_originals_preflight.dart';
 part 'timezone_event_spans_preflight.dart';
+part 'timezone_timed_task_horizon_preflight.dart';
 
 const _pageBytes = 128 * 1024;
 const _maxCounter = 9007199254740991;

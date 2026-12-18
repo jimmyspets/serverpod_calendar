@@ -298,15 +298,18 @@ overflow. The
 rereads the page under the gate, verifies the retained keys and complete
 ordered membership result, and accepts exact retries without another
 write. Bounded abort removes the result before its source work.
-The recurring DATE task comparison uses the task reader's `full_horizon`
+The recurring task comparison uses the task reader's `full_horizon`
 mode and the offline command's `--task-horizon` option. It checks retained
-history and compares civil start and due milestones including single and
-future timing replacements. It binds both artifacts and never creates
+history and compares start and due milestones including single and future
+timing replacements. DATE and UTC each use one invariant expansion. Zoned
+tasks compare both artifacts using nominal duration or the elapsed length
+derived from explicit DUE. It binds both artifacts and never creates
 an occupied-time span. The
-[owner-only DATE task horizon recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_recurring_task_horizon_v1.sql)
+[owner-only task horizon recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_recurring_task_horizon_v1.sql)
 rereads the task revision and input under the gate, checks that both
-artifacts give identical civil results, and supports exact retries and
-bounded abort. Other task timing profiles remain open.
+artifacts give identical results for DATE or UTC tasks and that zoned
+changes reconcile with the summary counts. It supports exact retries and
+bounded abort.
 
 The [offline recurring event span comparison](../timezone-data.md)
 projects selected zoned occurrences that inherit the master span. It
