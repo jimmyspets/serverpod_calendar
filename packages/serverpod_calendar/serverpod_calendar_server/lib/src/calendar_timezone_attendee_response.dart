@@ -1,22 +1,33 @@
 part of 'calendar_module.dart';
 
 extension _TimezoneAttendeeResponse on CalendarService {
-  Future<void> _timezoneAttendeeResponse(
+  Future<void> _timezoneAttendeeProof(
     Transaction tx, {
     required UuidValue upgradeId,
     required int admittedGeneration,
     required int scopeId,
     required UuidValue deliveryId,
     required bool candidate,
-    required bool finiteSuffix,
+    required String family,
     required String reviewedDigest,
     required String hostAuthorityDigest,
   }) async {
     final gate = _runtime.timezoneActivation;
+    final followup = family == 'attendeeRefresh' || family == 'attendeeCounter';
     bool coordinated() =>
         _invitations.host.guarantee ==
             CalendarAuthorizationGuarantee.coordinated &&
-        _irRuntime.host.guarantee == CalendarAuthorizationGuarantee.coordinated;
+        switch (family) {
+          'attendeeRefresh' =>
+            _arRuntime.host.guarantee ==
+                CalendarAuthorizationGuarantee.coordinated,
+          'attendeeCounter' =>
+            _acRuntime.host.guarantee ==
+                CalendarAuthorizationGuarantee.coordinated,
+          _ =>
+            _irRuntime.host.guarantee ==
+                CalendarAuthorizationGuarantee.coordinated,
+        };
     if (gate == null ||
         gate.generation != admittedGeneration + (candidate ? 1 : 0) ||
         !coordinated()) {
@@ -34,10 +45,15 @@ extension _TimezoneAttendeeResponse on CalendarService {
       'generation': admittedGeneration,
       'scope': scopeId,
       'delivery': deliveryId.toString(),
-      'finiteSuffix': finiteSuffix,
+      if (followup)
+        'family': family
+      else
+        'finiteSuffix': family == 'attendeeSuffixResponse',
     };
     final result = await _session.db.unsafeQuery(
-      'SELECT public.serverpod_calendar_read_timezone_attendee_response($keys, @finiteSuffix)::text',
+      followup
+          ? 'SELECT public.serverpod_calendar_read_timezone_attendee_followup($keys, @family)::text'
+          : 'SELECT public.serverpod_calendar_read_timezone_attendee_response($keys, @finiteSuffix)::text',
       parameters: QueryParameters.named(parameters),
       transaction: tx,
     );
@@ -53,7 +69,15 @@ extension _TimezoneAttendeeResponse on CalendarService {
     }
 
     final List<String> identity;
-    if (finiteSuffix) {
+    if (followup) {
+      identity = await _timezoneAttendeeFollowupIdentity(
+        tx,
+        deliveryId,
+        family,
+        facts,
+        captured['payload'] as String,
+      );
+    } else if (family == 'attendeeSuffixResponse') {
       final response = await CalendarInvitationSuffixResponseRecord.db.findById(
         _session,
         deliveryId,
@@ -127,7 +151,7 @@ extension _TimezoneAttendeeResponse on CalendarService {
         'generation': admittedGeneration,
         'scope': scopeId,
         'delivery': parameters['delivery'],
-        'family': finiteSuffix ? 'attendeeSuffixResponse' : 'attendeeResponse',
+        'family': family,
         'side': side,
         'reviewed': reviewedDigest,
         'projection': projection,
@@ -135,5 +159,65 @@ extension _TimezoneAttendeeResponse on CalendarService {
       }),
       transaction: tx,
     );
+  }
+
+  Future<List<String>> _timezoneAttendeeFollowupIdentity(
+    Transaction tx,
+    UuidValue deliveryId,
+    String family,
+    Map facts,
+    String payload,
+  ) async {
+    const phase = CalendarAuthorizationPhase.finalWrite;
+    bool matches(
+      UuidValue entryId,
+      UuidValue sourceId,
+      String saved,
+      String digest,
+    ) =>
+        entryId.toString() == facts['entryId'] &&
+        sourceId.toString() == facts['sourceId'] &&
+        saved == payload &&
+        digest == facts['wireDigest'];
+    final CalendarInvitationResponseSubmission? submission;
+    if (family == 'attendeeRefresh') {
+      final worker = _AttendeeRefreshWorker(this);
+      final row = await worker._load(deliveryId, tx);
+      if (row == null ||
+          !matches(row.entryId, row.sourceId, row.payload, row.payloadDigest)) {
+        throw _failure(CalendarFailureCode.unavailable);
+      }
+      submission = await worker._authorizeExact(
+        row,
+        tx,
+        phase,
+        verifyPrivateSource: true,
+      );
+    } else {
+      final worker = _AttendeeCounterWorker(this);
+      final row = await worker._load(deliveryId, tx);
+      if (row == null ||
+          !matches(row.entryId, row.sourceId, row.payload, row.payloadDigest)) {
+        throw _failure(CalendarFailureCode.unavailable);
+      }
+      submission = await worker._authorizeExact(
+        row,
+        tx,
+        phase,
+        verifyPrivateSource: true,
+      );
+    }
+    if (submission == null || submission.payload != payload) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return [
+      family,
+      deliveryId.toString(),
+      submission.scopeKey,
+      submission.attendeeAddress,
+      submission.organizer.address,
+      submission.organizer.routeRef,
+      facts['sourceDigest'] as String,
+    ];
   }
 }

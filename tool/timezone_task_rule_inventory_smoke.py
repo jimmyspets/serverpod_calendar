@@ -4161,6 +4161,106 @@ def verify(database):
     """, expected_error="requires the current never-attempted delivery observation")
 
 
+    # Capture both attendee methods and require a current-side recheck in the
+    # transaction that will activate the candidate artifact.
+    attendee_refresh = "68000000-0000-4000-8000-000000000011"
+    attendee_counter = "68000000-0000-4000-8000-000000000012"
+    attendee_routes = [
+        ("attendeeRefresh", attendee_refresh, "refresh"),
+        ("attendeeCounter", attendee_counter, "counter"),
+    ]
+    attendee_setup = response_setup
+    for family, delivery_id, method in attendee_routes:
+        extra_columns = ", timing" if method == "counter" else ""
+        extra_values = """ , '{"kind":"zoned","zoneId":"Europe/Stockholm"}' """ if method == "counter" else ""
+        attendee_setup += f"""
+            INSERT INTO public.serverpod_calendar_attendee_{method}
+                (id, "scopeKey", "recipientKey", "entryId", "commandId", "actorId",
+                 "sourceId", "sourceRevision", "sourceDigest", "sourceSequence", "sourceStamp",
+                 "attendeeAddress", "organizerAddress", "authorityRef", "routeRef",
+                 payload, "payloadDigest", stamp, "createdAt", "expiresAt", "nextAttemptAt"{extra_columns})
+            VALUES ('{delivery_id}', 'synthetic-source-inventory', 'synthetic-private-recipient',
+                '{invitation}', '{delivery_id}', 'synthetic-private-actor',
+                '{invitation_source}', 1, repeat('b', 64), 0, '2026-01-01',
+                'mailto:attendee@example.test', 'mailto:organizer@example.test',
+                'synthetic-private-authority', 'synthetic-private-route', 'synthetic-{method}',
+                encode(sha256(convert_to('synthetic-{method}', 'UTF8')), 'hex'),
+                '2026-01-02', '2026-01-02', '2099-01-01', '2026-01-02'{extra_values});
+            {capture_delivery(family)}
+            INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
+            VALUES ('{upgrade}', 20, '{family}', true);
+        """
+
+    def attendee_read(family, delivery_id):
+        return f"""
+            SELECT public.serverpod_calendar_read_timezone_attendee_followup(
+                '{upgrade}', 1, 10, '{delivery_id}', '{family}');
+        """
+
+    attendee_authority = {"currentAuthorityDigest": "c" * 64, "candidateAuthorityDigest": "d" * 64}
+    attendee_approvals = {family: {delivery_id: attendee_authority} for family, delivery_id, _ in attendee_routes}
+    attendee_check = f"""
+        SELECT public.serverpod_calendar_check_timezone_followups(
+            '{upgrade}', 1, $authorities${json.dumps(attendee_approvals)}$authorities$,
+            ARRAY['attendeeRefresh', 'attendeeCounter']);
+    """
+    for original_setup in ("", f"""
+        UPDATE public.serverpod_calendar_invitation SET recurring = true, "targetKey" = 'synthetic-original',
+            "originalStart" = '{{"kind":"zoned","zoneId":"Europe/Stockholm"}}'
+        WHERE id = '{invitation}';
+    """):
+        fixture = attendee_setup + original_setup
+        current_proofs, candidate_proofs = [], []
+        for family, delivery_id, method in attendee_routes:
+            read = attendee_read(family, delivery_id)
+            captured = json.loads(sql(database, f"BEGIN; {fixture} {read} ROLLBACK;").splitlines()[-2])
+            assert captured["facts"]["family"] == family
+            assert captured["facts"]["sourceId"] == invitation_source
+            assert captured["facts"]["zones"] == (
+                ["Europe/Stockholm"] if method == "counter" or original_setup else []
+            )
+            assert captured["wires"] == ["synthetic-private-request", f"synthetic-{method}"]
+            assert "synthetic-private-route" not in json.dumps(captured["facts"])
+            current_proofs.append(followup_proof(family, delivery_id, captured, "current", "a", "c"))
+            candidate_proofs.append(followup_proof(family, delivery_id, captured, "candidate", "a", "d"))
+        current_checks = "".join(current_proofs)
+        proofs = current_checks + "".join(candidate_proofs)
+        verify_rows = "".join(f"""
+            SELECT state, "attemptCount", "leaseToken" IS NULL, "terminalAt" IS NULL
+            FROM public.serverpod_calendar_attendee_{method} WHERE id = '{delivery_id}';
+        """ for _, delivery_id, method in attendee_routes)
+        observed_attendee = sql(database, f"""
+            BEGIN; {fixture} {proofs} {attendee_check} {verify_rows} ROLLBACK;
+        """).splitlines()
+        assert observed_attendee[-3:-1] == ["queued|0|t|t", "queued|0|t|t"]
+        old_transaction = """
+            UPDATE public.serverpod_calendar_timezone_followup_proof
+            SET current_check_transaction = '3'::xid8 WHERE family = 'attendeeRefresh' AND side = 'current';
+        """
+        sql(database, f"BEGIN; {fixture} {proofs} {old_transaction} {attendee_check} ROLLBACK;",
+            expected_error="require equivalent artifact projections and current coordinated authority")
+        sql(database, f"BEGIN; {fixture} {proofs} {old_transaction} {current_checks} {attendee_check} ROLLBACK;")
+        sql(database, f"""
+            BEGIN; {fixture} {proofs}
+            UPDATE public.serverpod_calendar_attendee_counter SET "routeRef" = 'changed-route' WHERE id = '{attendee_counter}';
+            {attendee_check} ROLLBACK;
+        """, expected_error="require equivalent artifact projections and current coordinated authority")
+
+    sql(database, f"""
+        BEGIN; {attendee_setup}
+        UPDATE public.serverpod_calendar_invitation_source SET digest = repeat('d', 64) WHERE id = '{invitation_source}';
+        {attendee_read("attendeeRefresh", attendee_refresh)} ROLLBACK;
+    """, expected_error="requires its exact current pinned invitation source")
+    sql(database, f"""
+        BEGIN; {attendee_setup}
+        INSERT INTO public.serverpod_calendar_attendee_refresh_attempt
+            ("deliveryId", "attemptNumber", "leaseToken", "startedAt", outcome)
+        VALUES ('{attendee_refresh}', 1, gen_random_uuid(), now(), 'uncertain');
+        {attendee_read("attendeeRefresh", attendee_refresh)} ROLLBACK;
+    """, expected_error="requires an exact pending packet and empty attempt history")
+
+
+
     lose_session(database, valid_pair + stage_carry(), committed=False, function_name=stage_recorder)
     assert sql(database, f"SELECT count(*) FROM {stage_table};") == "0"
     cleaned = sql(database, f"""

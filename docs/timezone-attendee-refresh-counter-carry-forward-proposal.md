@@ -1,8 +1,7 @@
 # Timezone activation for unchanged attendee REFRESH and COUNTER
 
-This proposal extends [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md)
-to the existing outgoing attendee REFRESH and COUNTER delivery
-families. It covers never-attempted commands whose exact packet and
+PR #396 approved this extension of [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md)
+for outgoing attendee REFRESH and COUNTER deliveries. The implementation covers never-attempted commands whose exact packet and
 required invitation source can be validated under both builds.
 
 - Capture complete delivery inventories under the closed gate.
@@ -26,7 +25,31 @@ required invitation source can be validated under both builds.
   attempts, and unresolved handoffs remain blocked until a separate
   disposition is implemented.
 
-Validate ordinary and supported recurring originals, stale private
-source and current revisions, zone differences, unavailable authority,
-unrelated recipients, retained attempts, complete inventory and
-synthetic candidate transport.
+## Maintenance entry points
+
+The [capture SQL](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_attendee_response_inputs_v1.sql)
+binds the private retained row, selected invitation and source. Both builds
+call `CalendarModule.checkTimezoneAttendeeFollowup` in a trusted
+transaction under the closed gate. The host supplies the exact reviewed
+input digest and its coordinated authority digest for each side. Both
+sides load the invitation and route from the saved private command and
+repeat the existing worker checks. The extra source authorization uses an
+actor-free read-source decision under the same coordinated transaction.
+
+The owner calls the current build again in the same transaction that
+invokes the [activation procedure](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_activation_v1.sql).
+The `attendeeFollowups` input maps `attendeeRefresh` and `attendeeCounter`
+to exact delivery IDs and their current and candidate authority digests.
+The preflight compares both recorded projections and requires the current
+proof to have been checked in the activation transaction. It rejects
+unreviewed or extra entries. The regular workers continue using the same
+packet, delivery ID and expiry after reopen.
+
+## Validation scope
+
+The PostgreSQL fixtures cover ordinary and detached capture, an exact
+source pin, stale route or source, retained attempt history, transaction
+freshness and zero delivery writes. The existing worker integration tests
+cover ordinary and recurring eligibility, synthetic transport, retry and
+withdrawal. A live handoff of these queued rows during a two-host timezone
+switch remains open.

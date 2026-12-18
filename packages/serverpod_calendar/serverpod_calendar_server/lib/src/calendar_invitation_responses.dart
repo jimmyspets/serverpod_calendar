@@ -238,7 +238,7 @@ extension CalendarInvitationResponseOperations on CalendarService {
   }
 
   Future<void> _irSourceRead(
-    CalendarHostContext actor,
+    CalendarHostContext? actor,
     CalendarInvitationRecipient recipient,
     CalendarInvitationRecord entry,
     CalendarInvitationSourceRecord? source,
