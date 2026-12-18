@@ -25,6 +25,7 @@ DECLARE
     source_proofs record;
     baselines record;
     organizer jsonb;
+    organizer_refresh jsonb;
     freebusy jsonb;
     alarms jsonb;
     affected_scopes bigint[];
@@ -41,7 +42,7 @@ BEGIN
         OR jsonb_typeof(candidate_build) IS DISTINCT FROM 'object' OR octet_length(candidate_build::text) > 1024
         OR ((old_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
         OR ((candidate_build->>'profile') ~ '^[1-9][0-9]{0,8}$') IS NOT TRUE
-        OR approval_inputs - ARRAY['booking', 'bookingGroups', 'organizer', 'commands', 'dataFree', 'retries', 'acceptances', 'alarms'] <> '{}'::jsonb
+        OR approval_inputs - ARRAY['booking', 'bookingGroups', 'organizer', 'organizerRefresh', 'commands', 'dataFree', 'retries', 'acceptances', 'alarms'] <> '{}'::jsonb
     THEN
         RAISE EXCEPTION 'Invalid timezone activation inputs';
     END IF;
@@ -76,7 +77,7 @@ BEGIN
     IF EXISTS (
         SELECT FROM public.serverpod_calendar_timezone_scope_preparation AS prep
         CROSS JOIN (VALUES
-            ('organizerAdd'), ('organizerRefresh'), ('organizerCounterDecline'),
+            ('organizerAdd'), ('organizerCounterDecline'),
             ('attendeeResponse'), ('attendeeSuffixResponse'), ('attendeeRefresh'), ('attendeeCounter')
         ) AS family(name)
         LEFT JOIN public.serverpod_calendar_timezone_delivery_checkpoint AS checkpoint
@@ -88,7 +89,7 @@ BEGIN
     ) OR EXISTS (
         SELECT FROM public.serverpod_calendar_timezone_delivery_work AS work
         WHERE work.upgrade_id = requested_upgrade
-            AND work.family NOT IN ('organizerScheduling', 'freeBusy', 'alarmPlan', 'alarmFiring')
+            AND work.family NOT IN ('organizerScheduling', 'organizerRefresh', 'freeBusy', 'alarmPlan', 'alarmFiring')
     ) THEN
         RAISE EXCEPTION 'Timezone activation has incomplete or unsupported delivery reconciliation';
     END IF;
@@ -112,6 +113,9 @@ BEGIN
         current_release, current_digest, current_profile, candidate_release, candidate_digest, candidate_profile,
         coalesce(approval_inputs->'organizer', '{}'::jsonb)
     );
+    organizer_refresh := public.serverpod_calendar_plan_timezone_organizer_refresh_activation(
+        requested_upgrade, admitted_generation, coalesce(approval_inputs->'organizerRefresh', '{}'::jsonb)
+    );
     freebusy := public.serverpod_calendar_preflight_timezone_freebusy_command_bindings(
         requested_upgrade, admitted_generation, expected_preparation_revision, old_build, candidate_build,
         coalesce(approval_inputs->'commands', '{}'::jsonb), coalesce(approval_inputs->'dataFree', '{}'::jsonb),
@@ -132,6 +136,7 @@ BEGIN
         UNION SELECT unnest(source_proofs.changed_scopes)
         UNION SELECT unnest(booking.changed_scopes)
         UNION SELECT value::bigint FROM jsonb_array_elements_text(organizer->'changedScopes')
+        UNION SELECT value::bigint FROM jsonb_array_elements_text(organizer_refresh->'changedScopes')
         UNION SELECT value::bigint FROM jsonb_array_elements_text(freebusy->'changedScopes')
         UNION SELECT value::bigint FROM jsonb_array_elements_text(alarms->'changedScopes')
         ORDER BY 1
@@ -143,12 +148,12 @@ BEGIN
         RAISE EXCEPTION 'Timezone activation scope revision is exhausted';
     END IF;
     write_rows := 2 + cardinality(affected_scopes) + baselines.rewrite_rows
-        + (organizer->>'writeRows')::integer + (freebusy->>'writeRows')::integer + (alarms->>'writeRows')::integer;
+        + (organizer->>'writeRows')::integer + (organizer_refresh->>'writeRows')::integer + (freebusy->>'writeRows')::integer + (alarms->>'writeRows')::integer;
     -- The singleton and receipt rewrite fixed-width typed metadata and
     -- bounded artifact strings. Charge their typed scalar values and all
     -- proposed scope revision values in addition to the family budgets.
     rewrite_bytes := baselines.rewrite_bytes + (organizer->>'rewriteBytes')::bigint + (freebusy->>'rewriteBytes')::bigint
-        + (alarms->>'rewriteBytes')::bigint + 8 * cardinality(affected_scopes)
+        + (organizer_refresh->>'rewriteBytes')::bigint + (alarms->>'rewriteBytes')::bigint + 8 * cardinality(affected_scopes)
         + octet_length(current_release) + 2 * octet_length(candidate_release)
         + octet_length(current_digest) + 2 * octet_length(candidate_digest)
         + octet_length(locked->>'scopeInputDigest') + octet_length(activation_request_digest)
@@ -162,6 +167,7 @@ BEGIN
         RAISE EXCEPTION 'Timezone activation baseline scopes differed from preflight';
     END IF;
     PERFORM public.serverpod_calendar_apply_timezone_organizer_plan(requested_upgrade, admitted_generation, organizer);
+    PERFORM public.serverpod_calendar_apply_timezone_organizer_refresh_plan(requested_upgrade, admitted_generation, organizer_refresh);
     PERFORM public.serverpod_calendar_apply_timezone_freebusy_plan(requested_upgrade, admitted_generation, freebusy);
     PERFORM public.serverpod_calendar_apply_timezone_alarm_rebuilds(requested_upgrade, admitted_generation, alarms);
 

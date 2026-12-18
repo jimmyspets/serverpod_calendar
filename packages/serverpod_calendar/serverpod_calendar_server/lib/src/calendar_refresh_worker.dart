@@ -153,16 +153,7 @@ final class _RefreshWorker {
       return null;
     }
     try {
-      final meeting = await CalendarSchedulingMeetingRecord.db.findById(
-        session,
-        row.meetingId,
-        transaction: tx,
-      );
-      if (meeting == null ||
-          meeting.scopeKey != row.scopeKey ||
-          meeting.purpose != CalendarSchedulingBindingPurpose.invitation) {
-        throw _failure(CalendarFailureCode.accessDenied);
-      }
+      final meeting = await _meeting(row, tx);
       if (meeting.generation != row.generation ||
           meeting.latestPublicationId != row.publicationId) {
         await _closeAttempt(row, now, tx, 'superseded');
@@ -175,76 +166,7 @@ final class _RefreshWorker {
         );
         return null;
       }
-      final request = await service._refreshRequest(meeting, row.requestId, tx);
-      final event = await service._eventInScope(
-        row.scopeKey,
-        meeting.eventId,
-        tx,
-      );
-      final actual = await service._refreshMeeting(
-        event,
-        row.scopeKey,
-        tx,
-        allowRecurring: true,
-      );
-      await service._guardOrganizerAdd(actual, tx);
-      final publication = (await service._latest(actual, tx))!;
-      if (request.attendeeAddress != row.recipientAddress ||
-          publication.payloadDigest != row.payloadDigest ||
-          event.data.content.status == CalendarEventStatus.cancelled) {
-        throw _failure(CalendarFailureCode.accessDenied);
-      }
-      final checkpoint = service._refreshPublished(
-        event,
-        meeting,
-        publication,
-        row.recipientAddress,
-        allowRecurring: true,
-        original: request.originalStart,
-      );
-      final candidate = service._refreshCandidate(
-        publication,
-        checkpoint,
-        request.originalStart,
-        row.recipientAddress,
-        retained: row,
-      );
-      if (utf8.encode(candidate.payload).length > options.maxPayloadBytes) {
-        throw _failure(CalendarFailureCode.accessDenied);
-      }
-      final route = CalendarSchedulingRoute(row.recipientAddress, row.routeRef);
-      final authority = _schedulingAuthority(
-        CalendarSchedulingAuthority(
-          organizerAddress: meeting.organizerAddress,
-          authorityRef: meeting.authorityRef,
-          routes: [route],
-        ),
-        [row.recipientAddress],
-      );
-      final context = service._refreshContext(
-        event,
-        publication,
-        checkpoint,
-        authority,
-        candidate: candidate,
-      );
-      await service._refreshHostDecision(
-        () => service._refresh.authorizeResend(
-          session,
-          context,
-          request.originReference,
-          tx,
-          phase,
-        ),
-      );
-      return CalendarSchedulingSubmission(
-        deliveryKey: row.id!,
-        publicationId: row.publicationId,
-        scopeKey: row.scopeKey,
-        organizerAddress: meeting.organizerAddress,
-        recipient: route,
-        payload: candidate.payload,
-      );
+      return await _authorizedSubmission(row, meeting, tx, phase);
     } on CalendarException catch (error) {
       final retryable = error.code == CalendarFailureCode.unavailable;
       await _closeAttempt(row, now, tx, retryable ? 'unavailable' : 'blocked');
@@ -257,6 +179,103 @@ final class _RefreshWorker {
       );
       return null;
     }
+  }
+
+  Future<CalendarSchedulingMeetingRecord> _meeting(
+    CalendarRefreshResendRecord row,
+    Transaction tx,
+  ) async {
+    final meeting = await CalendarSchedulingMeetingRecord.db.findById(
+      session,
+      row.meetingId,
+      transaction: tx,
+    );
+    if (meeting == null ||
+        meeting.scopeKey != row.scopeKey ||
+        meeting.purpose != CalendarSchedulingBindingPurpose.invitation) {
+      throw _failure(CalendarFailureCode.accessDenied);
+    }
+    return meeting;
+  }
+
+  /// Prepare the exact worker submission and authorize its source and route
+  /// without mutating state, claiming delivery or invoking transport.
+  Future<CalendarSchedulingSubmission> _authorizedSubmission(
+    CalendarRefreshResendRecord row,
+    CalendarSchedulingMeetingRecord meeting,
+    Transaction tx,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    final request = await service._refreshRequest(meeting, row.requestId, tx);
+    final event = await service._eventInScope(
+      row.scopeKey,
+      meeting.eventId,
+      tx,
+    );
+    final actual = await service._refreshMeeting(
+      event,
+      row.scopeKey,
+      tx,
+      allowRecurring: true,
+    );
+    await service._guardOrganizerAdd(actual, tx);
+    final publication = (await service._latest(actual, tx))!;
+    if (request.attendeeAddress != row.recipientAddress ||
+        publication.payloadDigest != row.payloadDigest ||
+        event.data.content.status == CalendarEventStatus.cancelled) {
+      throw _failure(CalendarFailureCode.accessDenied);
+    }
+    final checkpoint = service._refreshPublished(
+      event,
+      meeting,
+      publication,
+      row.recipientAddress,
+      allowRecurring: true,
+      original: request.originalStart,
+    );
+    final candidate = service._refreshCandidate(
+      publication,
+      checkpoint,
+      request.originalStart,
+      row.recipientAddress,
+      retained: row,
+    );
+    if (utf8.encode(candidate.payload).length > options.maxPayloadBytes) {
+      throw _failure(CalendarFailureCode.accessDenied);
+    }
+    final route = CalendarSchedulingRoute(row.recipientAddress, row.routeRef);
+    final authority = _schedulingAuthority(
+      CalendarSchedulingAuthority(
+        organizerAddress: meeting.organizerAddress,
+        authorityRef: meeting.authorityRef,
+        routes: [route],
+      ),
+      [row.recipientAddress],
+    );
+    final context = service._refreshContext(
+      event,
+      publication,
+      checkpoint,
+      authority,
+      candidate: candidate,
+    );
+    await service._refreshHostDecision(
+      () => service._refresh.authorizeResend(
+        session,
+        context,
+        request.originReference,
+        tx,
+        phase,
+      ),
+    );
+    return CalendarSchedulingSubmission(
+      deliveryKey: row.id!,
+      publicationId: row.publicationId,
+      scopeKey: row.scopeKey,
+      organizerAddress: meeting.organizerAddress,
+      recipient: route,
+      payload: candidate.payload,
+    );
   }
 
   Future<void> _closeAttempt(
