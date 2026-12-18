@@ -169,18 +169,15 @@ _MembershipProof _recurringMembership(
       start: sortedInstants.first,
       end: sortedInstants.last.add(const Duration(seconds: 1)),
     );
-    final generated = rule == null
-        ? [master]
-        : expandTimedRecurrenceForArtifact(
-            start: master,
-            rule: rule,
-            window: window,
-            resolver: resolver,
-            maxCandidateWork: work.maxWork,
-            maxResults: 10000,
-            sharedWorkBudget: work,
-          );
-    final members = {...generated, ...explicit}..removeAll(removed);
+    final members = _expandZonedMembers(
+      master,
+      rule,
+      explicit,
+      removed,
+      window,
+      resolver,
+      work,
+    );
     return (
       status: 'projected',
       instants: [
@@ -195,6 +192,29 @@ _MembershipProof _recurringMembership(
   } on ArgumentError {
     return (status: 'invalidRecurrence', instants: null);
   }
+}
+
+Set<TimedValue> _expandZonedMembers(
+  TimedValue master,
+  TimedRecurrenceRule? rule,
+  List<TimedValue> additions,
+  Set<TimedValue> exclusions,
+  UtcWindow window,
+  NamedZoneResolver resolver,
+  RecurrenceWorkBudget work,
+) {
+  final generated = rule == null
+      ? [master]
+      : expandTimedRecurrenceForArtifact(
+          start: master,
+          rule: rule,
+          window: window,
+          resolver: resolver,
+          maxCandidateWork: work.maxWork,
+          maxResults: 10000,
+          sharedWorkBudget: work,
+        );
+  return {...generated, ...additions}..removeAll(exclusions);
 }
 
 Map<String, Object> _membershipJson(

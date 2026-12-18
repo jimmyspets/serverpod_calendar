@@ -225,10 +225,23 @@ def verify(database):
         ("2030-01-03T09:00:00", "2030-01-03T08:00:00.000Z", "2030-01-04T08:00:00.000Z"),
         ("2030-01-02T09:00:00", "2030-01-02T08:00:00.000Z", "2030-01-02T09:00:00.000Z"),
     ]
+    horizon_proof = proof_cli(spans_input, mode="--event-horizon")
+    if horizon_proof.returncode:
+        raise RuntimeError(horizon_proof.stderr)
+    horizon_report = json.loads(horizon_proof.stdout)
+    assert horizon_report["proofKind"] == "recurringEventHorizon"
+    [horizon_entry] = horizon_report["entries"]
+    assert horizon_entry["inputDigest"] == span_item["inputDigest"]
+    assert horizon_entry["outcome"] == "unchanged"
+    assert horizon_entry["horizon"]["current"] == horizon_entry["horizon"]["candidate"]
+    assert horizon_entry["horizon"]["current"]["occurrences"] == 8
+    assert len(horizon_entry["horizon"]["current"]["spanDigest"]) == 64
+
     def record_spans(report=spans_report):
         return f"SELECT * FROM {RECORD_SPANS}('{upgrade}', 1, 10, NULL, $report${json.dumps(report)}$report$);"
 
     sql(database, record_spans(original_report), expected_error="does not match the current page")
+    sql(database, record_spans(horizon_report), expected_error="does not match the current page")
     missing = deepcopy(spans_report)
     missing["entries"][0]["effectiveGeometry"]["candidate"]["originals"].pop()
     sql(database, record_spans(missing), expected_error="Invalid recurring event span proof")

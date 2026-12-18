@@ -741,6 +741,62 @@ void main() {
     });
   });
 
+  test('compares the complete zoned recurrence or reports a blocker', () {
+    final old = _artifact([
+      _zone('Test/Changed', [_offset(1), _offset(1)]),
+    ]);
+    final next = _artifact([
+      _zone('Test/Changed', [
+        _offset(1),
+        _offset(2),
+      ], change: DateTime.utc(2030, 1, 3, 2).millisecondsSinceEpoch),
+    ]);
+    final unknown = _artifact([
+      _zone('Test/Changed', [_offset(1), _offset(0, label: '-00')]),
+    ]);
+    CivilDateTime local(int day) => CivilDateTime(
+      date: CalendarDate(year: 2030, month: 1, day: day),
+      hour: 3,
+      minute: 30,
+    );
+    Map<String, Object> compare(
+      Uint8List candidate, {
+      List<CivilDateTime> retained = const [],
+      int? count = 3,
+    }) => compareZonedRecurringHorizon(
+      currentBytes: old,
+      currentToolchain: _manifest(old),
+      candidateBytes: candidate,
+      candidateToolchain: _manifest(candidate, release: '2026f'),
+      zoneId: 'Test/Changed',
+      start: local(2),
+      masterGeometry: (endExclusive: null, duration: null),
+      rule: TimedRecurrenceRule(
+        frequency: TimedRecurrenceFrequency.daily,
+        count: count,
+      ),
+      retainedOriginals: retained,
+    );
+    final different = compare(next);
+    expect(different['outcome'], 'changed');
+    expect(different['removedOriginals'], 1);
+    expect(different['addedOriginals'], 1);
+    expect(different['changedSpans'], 1);
+    expect((different['candidate'] as Map)['occurrences'], 3);
+    final same = compare(old);
+    expect(same['outcome'], 'unchanged');
+    expect(same['current'], same['candidate']);
+    final retained = compare(next, retained: [local(3)]);
+    expect(retained['outcome'], 'blocked');
+    expect(retained['candidate'], {'status': 'originalMissing'});
+    expect(retained, isNot(contains('removedOriginals')));
+    expect(compare(unknown)['candidate'], {'status': 'unknown'});
+    final limited = compare(next, count: null);
+    expect(limited['current'], {'status': 'workLimit'});
+    expect(limited['candidate'], {'status': 'workLimit'});
+    expect(limited, isNot(contains('addedOriginals')));
+  });
+
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
       _zone('Test/A', [_offset(1), _offset(1)]),

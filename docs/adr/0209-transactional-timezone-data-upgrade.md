@@ -313,8 +313,14 @@ retains geometry for cancelled originals without contributing busy time.
 The [owner-only span recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_recurring_event_spans_v1.sql)
 rereads the revision-bound timing and ordered originals, validates both
 projections and the reported outcome, and accepts exact retries.
-Bounded abort removes its results. Full recurring-horizon proof
-remains open.
+Bounded abort removes its results. The
+[offline zoned horizon comparison](../timezone-data.md) proves complete
+expansion and retained span geometry under both artifacts when the
+whole series fits the work limit. It reports changed occurrences and
+blocks on incomplete coverage, lost retained originals or exhaustion.
+The offline command with `--event-horizon` reads the same
+revision-bound timing page and emits a distinct horizon report.
+Recording horizon results remains open.
 
 The [owner-only task timing reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_task_inputs_v1.sql)
 supplies bounded pages after a scope's task inventory completes. Each

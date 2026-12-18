@@ -5,8 +5,9 @@ Map<String, Object?> _proveStoredEventSpans(
   Object? decoded,
   _EventOriginalSeries? series,
   String? inputBlocker,
-  List<String> paths,
-) {
+  List<String> paths, {
+  required bool horizon,
+}) {
   Map<String, Object?> blocked(String reason) {
     _requireRecurringArtifacts(page, compareTimezoneArtifactFiles(paths));
     return {'outcome': 'blocked', 'reason': reason};
@@ -17,6 +18,33 @@ Map<String, Object?> _proveStoredEventSpans(
   final geometry = _storedEventGeometry(input, series);
   if (geometry == null) return blocked('invalidRecurringEventGeometry');
 
+  if (horizon) {
+    final result = compareZonedRecurringHorizonFiles(
+      paths,
+      zoneId: series.zone,
+      start: series.start,
+      retainedOriginals: series.originals,
+      rule: series.rule,
+      additions: series.additions,
+      exclusions: series.exclusions,
+      masterGeometry: geometry.master,
+      timingChanges: geometry.changes,
+    );
+    _requireRecurringArtifacts(page, result);
+    return {
+      'outcome': result['outcome'],
+      'horizon': {
+        for (final key in [
+          'current',
+          'candidate',
+          'addedOriginals',
+          'removedOriginals',
+          'changedSpans',
+        ])
+          if (result.containsKey(key)) key: result[key],
+      },
+    };
+  }
   final result = compareZonedRecurrenceMembershipFiles(
     paths,
     zoneId: series.zone,

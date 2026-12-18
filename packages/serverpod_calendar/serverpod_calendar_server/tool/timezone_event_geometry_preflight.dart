@@ -15,6 +15,7 @@ import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
     show
         compareTimezoneArtifactFiles,
         compareZonedRecurrenceMembershipFiles,
+        compareZonedRecurringHorizonFiles,
         ZonedRecurringMasterGeometry,
         ZonedRecurringSpan,
         ZonedRecurringTimingChanges;
@@ -34,7 +35,8 @@ final _digest = RegExp(r'^[0-9a-f]{64}$');
 void main(List<String> args) {
   final tasks = args.firstOrNull == '--tasks';
   final availability = args.firstOrNull == '--availability';
-  final eventSpans = args.firstOrNull == '--event-spans';
+  final horizon = args.firstOrNull == '--event-horizon';
+  final eventSpans = args.firstOrNull == '--event-spans' || horizon;
   final eventOriginals = args.firstOrNull == '--event-originals';
   final taskOriginals = args.firstOrNull == '--task-originals';
   if (tasks || availability || eventOriginals || taskOriginals || eventSpans) {
@@ -43,7 +45,7 @@ void main(List<String> args) {
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--event-originals|--task-originals|--event-spans] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--event-originals|--task-originals|--event-spans|--event-horizon] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
@@ -71,6 +73,7 @@ void main(List<String> args) {
             paths,
             tasks: taskOriginals,
             spans: eventSpans,
+            horizon: horizon,
           )
         : availability
         ? _proveAvailabilityPage(
