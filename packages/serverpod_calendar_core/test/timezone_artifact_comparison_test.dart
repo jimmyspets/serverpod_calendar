@@ -1365,6 +1365,102 @@ void main() {
     expect(blocked.containsKey('current'), isFalse);
   });
 
+  test(
+    'compares DATE and timed booking coverage with cancellation and status',
+    () {
+      final old = _artifact([
+        _zone('Test/Changed', [_offset(1), _offset(1)]),
+      ]);
+      final next = _artifact([
+        _zone('Test/Changed', [_offset(2), _offset(2)]),
+      ]);
+      CalendarDate date(int day) =>
+          CalendarDate(year: 2030, month: 1, day: day);
+      CivilDateTime local(int day, int hour) =>
+          CivilDateTime(date: date(day), hour: hour, minute: 0);
+      final dateBooking = DateBookingHorizon(
+        availabilityZone: 'Test/Changed',
+        master: DateEventSpan(start: date(3)),
+        recurrence: DateRecurrenceSet(start: date(3), maxExplicitDates: 0),
+      );
+      final timed = TimedBookingHorizon(
+        start: local(3, 9),
+        geometry: (endExclusive: null, duration: CalendarDuration(hours: 2)),
+        rule: TimedRecurrenceRule(
+          frequency: TimedRecurrenceFrequency.daily,
+          count: 4,
+        ),
+        status: BookingHorizonStatus.tentative,
+        cancelledOriginals: {local(4, 9)},
+        cancelledFrom: local(6, 9),
+      );
+      Map<String, Object> compare(Map<String, BookingHorizon> events) =>
+          compareCalendarBookingCoverage(
+            currentBytes: old,
+            currentToolchain: _manifest(old),
+            candidateBytes: next,
+            candidateToolchain: _manifest(next, release: '2026f'),
+            events: events,
+          );
+      final events = {
+        'date': dateBooking,
+        'series': timed,
+        'transparent': TimedBookingHorizon(
+          start: local(4, 9),
+          geometry: timed.geometry,
+          transparent: true,
+          zoneId: 'Test/Missing',
+        ),
+        'cancelled': TimedBookingHorizon(
+          start: local(4, 9),
+          geometry: timed.geometry,
+          status: BookingHorizonStatus.cancelled,
+          zoneId: 'Test/Missing',
+        ),
+        'point': TimedBookingHorizon(
+          start: local(4, 9),
+          geometry: (endExclusive: null, duration: null),
+        ),
+      };
+      final result = compare(events);
+      expect(result['outcome'], 'changed');
+      expect(result['changedBookingEvents'], ['date']);
+      final expectedCandidate = [
+        ['1969-12-30T00:00:00.000Z', '2030-01-02T22:00:00.000Z', 'free'],
+        ['2030-01-02T22:00:00.000Z', '2030-01-03T22:00:00.000Z', 'busy'],
+        ['2030-01-03T22:00:00.000Z', '2030-01-05T09:00:00.000Z', 'free'],
+        ['2030-01-05T09:00:00.000Z', '2030-01-05T11:00:00.000Z', 'tentative'],
+        ['2030-01-05T11:00:00.000Z', '2100-01-03T00:00:00.000Z', 'free'],
+      ];
+      expect(result['candidate'], {
+        'intervals': 5,
+        'digest': sha256
+            .convert(utf8.encode(jsonEncode(expectedCandidate)))
+            .toString(),
+      });
+      final masked = compare({
+        ...events,
+        'cover': TimedBookingHorizon(
+          start: local(2, 0),
+          geometry: (endExclusive: local(4, 0), duration: null),
+        ),
+      });
+      expect(masked['outcome'], 'unchanged');
+      expect(masked['changedBookingEvents'], ['date']);
+      final blocked = compare({
+        ...events,
+        'orphan': TimedBookingHorizon(
+          start: local(3, 9),
+          geometry: timed.geometry,
+          cancelledOriginals: {local(4, 9)},
+        ),
+      });
+      expect(blocked['outcome'], 'blocked');
+      expect(blocked['blockedEvent'], 'orphan');
+      expect(blocked.containsKey('current'), isFalse);
+    },
+  );
+
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
       _zone('Test/A', [_offset(1), _offset(1)]),

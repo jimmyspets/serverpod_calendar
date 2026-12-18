@@ -4,52 +4,14 @@ Map<String, Object?> _proveCalendarAvailability(
   Object? page,
   List<String> paths,
 ) {
-  const identity = [
-    'upgradeId',
-    'generation',
-    'scopeId',
-    'scopeRevision',
-    'preparationRevision',
-    'profile',
-    'current',
-    'candidate',
-  ];
-  if (page is! Map ||
-      !_isUuid(page['upgradeId']) ||
-      !identity.sublist(1, 5).every((key) => _validCounter(page[key])) ||
-      !_isDigest(page['inputDigest'])) {
-    throw const FormatException(
-      'Invalid calendar availability proof identity.',
-    );
-  }
-  final encoded = page['calendarInputJson'];
-  if (encoded is! String || encoded.length > 66560) {
-    throw const FormatException('Invalid calendar availability input.');
-  }
-  final bytes = utf8.encode(encoded);
-  if (bytes.length > 66560 ||
-      sha256.convert(bytes).toString() != page['inputDigest']) {
-    throw const FormatException(
-      'Calendar availability input digest does not match.',
-    );
-  }
-  final input = jsonDecode(encoded);
-  if (input is! Map ||
-      !_isUuid(input['calendarId']) ||
-      !_validCounter(input['calendarRevision']) ||
-      !{'free', 'unavailable'}.contains(input['fallback']) ||
+  final (request, input, report) = _decodeCalendarProofPage(page);
+  if (!{'free', 'unavailable'}.contains(input['fallback']) ||
       input['rules'] is! List) {
     throw const FormatException('Invalid calendar availability input.');
   }
 
-  final report = {
-    for (final key in identity) key: page[key],
-    'calendarId': input['calendarId'],
-    'calendarRevision': input['calendarRevision'],
-    'inputDigest': page['inputDigest'],
-  };
   Map<String, Object?> blocked(String reason, {String? rule}) {
-    _requireRecurringArtifacts(page, compareTimezoneArtifactFiles(paths));
+    _requireRecurringArtifacts(request, compareTimezoneArtifactFiles(paths));
     return {
       ...report,
       'outcome': 'blocked',
@@ -101,7 +63,7 @@ Map<String, Object?> _proveCalendarAvailability(
     rules: decoded,
     fallbackUnavailable: input['fallback'] == 'unavailable',
   );
-  _requireRecurringArtifacts(page, result);
+  _requireRecurringArtifacts(request, result);
   return {
     ...report,
     for (final key in ['outcome', 'reason', 'blockedRule'])
@@ -112,4 +74,50 @@ Map<String, Object?> _proveCalendarAvailability(
         'candidate': result['candidate'],
       },
   };
+}
+
+(Map, Map, Map<String, Object?>) _decodeCalendarProofPage(Object? page) {
+  const identity = [
+    'upgradeId',
+    'generation',
+    'scopeId',
+    'scopeRevision',
+    'preparationRevision',
+    'profile',
+    'current',
+    'candidate',
+  ];
+  if (page is! Map ||
+      !_isUuid(page['upgradeId']) ||
+      !identity.sublist(1, 5).every((key) => _validCounter(page[key])) ||
+      !_isDigest(page['inputDigest'])) {
+    throw const FormatException(
+      'Invalid calendar proof identity.',
+    );
+  }
+  final encoded = page['calendarInputJson'];
+  if (encoded is! String || encoded.length > 66560) {
+    throw const FormatException('Invalid calendar proof input.');
+  }
+  final bytes = utf8.encode(encoded);
+  if (bytes.length > 66560 ||
+      sha256.convert(bytes).toString() != page['inputDigest']) {
+    throw const FormatException(
+      'Calendar proof input digest does not match.',
+    );
+  }
+  final input = jsonDecode(encoded);
+  if (input is! Map ||
+      !_isUuid(input['calendarId']) ||
+      !_validCounter(input['calendarRevision'])) {
+    throw const FormatException('Invalid calendar proof input.');
+  }
+
+  final report = {
+    for (final key in identity) key: page[key],
+    'calendarId': input['calendarId'],
+    'calendarRevision': input['calendarRevision'],
+    'inputDigest': page['inputDigest'],
+  };
+  return (page, input, report);
 }

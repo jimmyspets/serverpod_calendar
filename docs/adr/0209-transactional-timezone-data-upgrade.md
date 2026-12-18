@@ -302,8 +302,21 @@ equal-priority union, closed-time precedence and fallback. Both artifacts
 share the proof budget. The
 [owner-only calendar availability recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_calendar_availability_v1.sql)
 rereads the input under the gate, stores the bounded partition summary or
-blocker, and supports exact retries and abort cleanup. Booking coverage
-and host review of changed or unresolved cases remain open.
+blocker, and supports exact retries and abort cleanup.
+
+The [owner-only booking reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_calendar_booking_inputs_v1.sql)
+captures live event revisions, effective timing and native booking flags
+for one calendar and binds DATE events to its availability zone. The
+`--calendar-bookings` preflight reuses the event geometry proofs and
+runtime booking partition. Transparent and cancelled events and point
+occurrences contribute no occupied interval. Suppression uses verified
+individual cancellation identities and the stored cutoff. The report
+identifies events with changed occupancy even where overlaps preserve
+the same calendar partition. The
+[owner-only booking recorder](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_calendar_booking_results_v1.sql)
+rereads the input under the gate, validates the summary and changed IDs,
+and supports exact retries and abort cleanup. Combining booking coverage
+with background rules and reviewing resource conflicts remain open.
 
 The [paired-artifact recurring membership comparison](../timezone-data.md)
 checks explicit original wall identities against one zoned rule and its

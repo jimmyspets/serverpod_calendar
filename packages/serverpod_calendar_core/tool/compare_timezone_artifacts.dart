@@ -34,6 +34,7 @@ import 'package:serverpod_calendar_core/src/utc_arithmetic.dart'
 part 'availability_geometry_proof.dart';
 part 'availability_horizon_proof.dart';
 part 'calendar_availability_coverage_proof.dart';
+part 'calendar_booking_coverage_proof.dart';
 part 'recurring_date_horizon_proof.dart';
 part 'recurring_date_task_horizon_proof.dart';
 part 'recurring_horizon_proof.dart';

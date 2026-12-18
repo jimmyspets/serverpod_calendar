@@ -28,6 +28,9 @@ RECURRING_SPANS = "public.serverpod_calendar_timezone_recurring_event_spans"
 RECORD_SPANS = "public.serverpod_calendar_record_timezone_recurring_event_spans"
 MEMBERSHIP = "public.serverpod_calendar_timezone_event_membership"
 RECORD_ORIGINALS = "public.serverpod_calendar_record_timezone_event_original_results"
+BOOKING_COVERAGE = "public.serverpod_calendar_timezone_calendar_booking_coverage"
+RECORD_BOOKINGS = "public.serverpod_calendar_record_timezone_calendar_booking_coverage"
+READ_BOOKINGS = "public.serverpod_calendar_read_timezone_calendar_bookings"
 READ_ORIGINALS = "public.serverpod_calendar_read_timezone_event_originals"
 RECORD_GEOMETRY = "public.serverpod_calendar_record_timezone_geometry_results"
 
@@ -212,6 +215,58 @@ def verify(database):
     assert sql(database, page) == "6|f"
     assert sql(database, page) == "7|f"
     assert sql(database, page) == "7|t"
+
+    booking_read = f"SELECT {READ_BOOKINGS}('{upgrade}', 1, 10, '{calendar}');"
+    blocked_bookings = json.loads(sql(database, booking_read))
+    assert json.loads(blocked_bookings["calendarInputJson"])["inputBlocker"] == "unavailableEvent"
+    result = proof_cli(blocked_bookings, mode="--calendar-bookings")
+    assert result.returncode == 0, result.stderr
+    blocked_booking_report = json.loads(result.stdout)
+    assert blocked_booking_report["reason"] == "unavailableEvent"
+    clean_bookings = '''
+        UPDATE public.serverpod_calendar_event SET "deletedAt" = now()
+        WHERE id IN ('20000000-0000-4000-8000-000000000004',
+                     '20000000-0000-4000-8000-000000000007');
+    '''
+    page_with_bookings = json.loads(sql(database, f'''
+        BEGIN;
+        {clean_bookings}
+        {booking_read}
+        ROLLBACK;
+    ''').splitlines()[-2])
+    booking_input = json.loads(page_with_bookings["calendarInputJson"])
+    assert booking_input["availabilityZone"] == "Etc/UTC" and len(booking_input["events"]) == 5
+    assert "Private recurring event text" not in page_with_bookings["calendarInputJson"]
+    result = proof_cli(page_with_bookings, mode="--calendar-bookings")
+    assert result.returncode == 0, result.stderr
+    booking_report = json.loads(result.stdout)
+    assert booking_report["outcome"] == "unchanged", booking_report
+    assert booking_report["changedBookingEvents"] == []
+    assert booking_report["partition"]["current"] == booking_report["partition"]["candidate"]
+    assert booking_report["partition"]["current"]["intervals"] == 5
+    assert booking_report["inputDigest"] == page_with_bookings["inputDigest"]
+
+    def submit_booking(value):
+        return f'''
+            SELECT * FROM {RECORD_BOOKINGS}(
+                '{upgrade}', 1, 10, '{calendar}', $booking${json.dumps(value)}$booking$
+            );
+        '''
+
+    statement = submit_booking(booking_report)
+    recorded = sql(database, f"BEGIN; {clean_bookings} {statement} {statement} ROLLBACK;")
+    assert recorded.splitlines()[-3:-1] == ["1", "0"]
+    bad_booking = deepcopy(booking_report)
+    bad_booking["changedBookingEvents"] = ["20000000-0000-4000-8000-000000000099"]
+    sql(database, f"BEGIN; {clean_bookings} {submit_booking(bad_booking)} ROLLBACK;",
+        expected_error="Invalid changed calendar booking event")
+    sql(database, statement, expected_error="does not match the current page")
+    blocked_stmt = submit_booking(blocked_booking_report)
+    lose_session(database, blocked_stmt, committed=False, function_name=RECORD_BOOKINGS)
+    assert sql(database, f"SELECT count(*) FROM {BOOKING_COVERAGE};") == "0"
+    lose_session(database, blocked_stmt, committed=True, function_name=RECORD_BOOKINGS)
+    assert sql(database, blocked_stmt) == "0"
+
     original_inputs = json.loads(sql(database, recurring))
     [event_input] = original_inputs["items"]
     assert original_inputs["nextAfter"] is None
@@ -446,7 +501,9 @@ def verify(database):
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "2|t|2"
+    assert sql(database, abort) == "2|f|1"
+    assert sql(database, abort) == "1|t|2"
+    assert sql(database, f"SELECT count(*) FROM {BOOKING_COVERAGE};") == "0"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
     assert sql(database, f"SELECT count(*) FROM {MEMBERSHIP};") == "0"
@@ -466,7 +523,7 @@ def main():
                 "timezone_event_inventory_v1.sql",
                 "timezone_event_date_inputs_v1.sql",
                 "timezone_event_date_results_v1.sql",
-                "timezone_event_originals_v1.sql", "timezone_event_original_results_v1.sql",
+                "timezone_calendar_booking_inputs_v1.sql", "timezone_calendar_booking_results_v1.sql", "timezone_event_originals_v1.sql", "timezone_event_original_results_v1.sql",
                 "timezone_recurring_event_spans_v1.sql", "timezone_recurring_event_horizon_v1.sql",
             )
         )):
