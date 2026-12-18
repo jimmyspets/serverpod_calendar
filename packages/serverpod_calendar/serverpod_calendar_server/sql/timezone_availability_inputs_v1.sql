@@ -110,7 +110,7 @@ BEGIN
             )
         );
         IF full_horizon THEN
-            geometry := geometry || jsonb_build_object('proofKind', 'availabilityHorizon');
+            geometry := geometry || jsonb_build_object('proofKind', 'availabilityHorizonCoverage');
         END IF;
         IF full_horizon AND geometry->'hasOverrides' = 'true'::jsonb THEN
             -- Only project opening identities, recurrence anchors, timing,

@@ -34,6 +34,9 @@ DECLARE
     horizon jsonb;
     envelope_result text;
     blocked_opening text;
+    coverage jsonb;
+    coverage_projection jsonb;
+    coverage_result text;
     summaries jsonb;
     before_projection jsonb;
     after_projection jsonb;
@@ -181,9 +184,39 @@ BEGIN
             result := CASE WHEN added + removed + changed = 0 AND envelope_result = 'unchanged'
                 THEN 'unchanged' ELSE 'changed' END;
         END IF;
+        coverage := proof->'openingCoverage';
+        IF result <> 'blocked' THEN
+            FOREACH coverage_projection IN ARRAY ARRAY[coverage->'current', coverage->'candidate'] LOOP
+                IF jsonb_typeof(coverage_projection->'intervals') IS DISTINCT FROM 'number'
+                    OR coalesce(coverage_projection->>'intervals', '') !~ '^(0|[1-9][0-9]{0,4})$'
+                    OR coalesce(coverage_projection->>'digest', '') !~ '^[0-9a-f]{64}$'
+                    OR coverage_projection IS DISTINCT FROM jsonb_build_object(
+                        'intervals', coverage_projection->'intervals', 'digest', coverage_projection->'digest'
+                    )
+                THEN
+                    RAISE EXCEPTION 'Invalid availability opening coverage summary';
+                END IF;
+            END LOOP;
+            IF (coverage #>> '{current,intervals}')::integer > (before_projection->>'occurrences')::integer
+                OR (coverage #>> '{candidate,intervals}')::integer > (after_projection->>'occurrences')::integer
+                OR (coverage #>> '{current,digest}' = coverage #>> '{candidate,digest}'
+                    AND coverage->'current' IS DISTINCT FROM coverage->'candidate')
+            THEN
+                RAISE EXCEPTION 'Inconsistent availability opening coverage summary';
+            END IF;
+            coverage_result := CASE WHEN coverage->'current' = coverage->'candidate' THEN 'unchanged' ELSE 'changed' END;
+            IF coverage IS DISTINCT FROM jsonb_build_object(
+                'current', coverage->'current', 'candidate', coverage->'candidate', 'outcome', coverage_result
+            ) OR (result = 'unchanged' AND coverage_result = 'changed') THEN
+                RAISE EXCEPTION 'Inconsistent availability opening coverage outcome';
+            END IF;
+        ELSIF proof ? 'openingCoverage' THEN
+            RAISE EXCEPTION 'Blocked availability horizon cannot include opening coverage';
+        END IF;
         IF proof IS DISTINCT FROM (jsonb_build_object(
             'outcome', result, 'horizon', horizon, 'envelope', proof->'envelope'
-        ) || CASE WHEN blocked_opening IS NULL THEN '{}'::jsonb
+        ) || CASE WHEN result = 'blocked' THEN '{}'::jsonb ELSE jsonb_build_object('openingCoverage', coverage) END
+            || CASE WHEN blocked_opening IS NULL THEN '{}'::jsonb
             ELSE jsonb_build_object('blockedOpening', blocked_opening) END) THEN
             RAISE EXCEPTION 'Inconsistent availability horizon outcome';
         END IF;

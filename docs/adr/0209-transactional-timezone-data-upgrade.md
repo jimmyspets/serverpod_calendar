@@ -289,8 +289,12 @@ single and future timing changes and individual cancellation anchors to
 their opening UIDs. It exposes timing and cancellation fields and withholds
 dependent content. The comparator verifies membership under both artifacts
 and uses the stored replacement precedence. Cancelled originals retain
-their spans in the proof. Availability contribution after cancellation,
-envelope clipping and rule precedence remains open.
+their spans in the proof. The separate opening coverage summary suppresses
+cancelled originals, clips surviving spans to the projected envelope and
+merges overlapping or adjacent openings using the runtime composer. The
+recorder binds the interval count and digest for each artifact to the same
+input. Calendar-wide rule precedence, fallback and booking coverage remain
+open.
 
 The [paired-artifact recurring membership comparison](../timezone-data.md)
 checks explicit original wall identities against one zoned rule and its

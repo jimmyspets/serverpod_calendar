@@ -131,8 +131,12 @@ The report includes retained spans for cancelled originals. Unsupported
 override state blocks the rule. The separate
 `serverpod_calendar_record_timezone_availability_horizon` function records
 the horizon report after rebinding it to the current page under the gate.
-Horizon evidence describes geometry before envelope clipping and rule
-precedence.
+The separate `openingCoverage` summary compares the union of surviving
+openings after clipping to the projected validity envelope. Its count and
+digest describe one rule. Calendar-wide precedence, fallback and booking
+effects require additional evidence. Use fresh horizon input pages with
+the coverage preflight and recorder because the input digest includes
+the proof kind.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
