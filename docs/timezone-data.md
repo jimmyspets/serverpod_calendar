@@ -93,6 +93,16 @@ The comparator reports the two UTC geometries, including calendar-first
 duration behavior and blocked coverage. DATE and zoned inputs share a
 64-item budget. Use empty arrays for preceding lists when they are unused.
 
+An eighth argument can supply non-recurring task timing as a JSON array
+and shares the 64-item budget with event proofs. Omit `zone` for DATE
+milestones in `YYYYMMDD` form, or supply an exact zone key and local
+milestones in `YYYYMMDDTHHMMSS` form. Supply `start`, `due`, or both.
+A positive `duration` may replace `due` when `start` is present. DATE
+results remain civil dates. Zoned results give UTC milestones for each
+artifact and block on missing coverage or invalid bounds. Task milestones
+carry no occupied-time meaning. The offline inputs do not read retained
+task rows or prove relative alarms or recurring task timing.
+
 ## Imported definition comparison
 
 The first [VEVENT/VTIMEZONE adapter](icalendar-event-adapter.md) under [ADR 0065](adr/0065-first-vevent-wire-adapter.md) compares entire normalized offset functions through NamedZoneResolver.calendarProfileSnapshot over fixed UTC [1969-12-31, 2100-01-02). This is calculation-only edge padding; ordinary event dates stay [1970-01-01, 2100-01-01), with the existing explicit endpoint exception. Validation-only earlier seeds do not widen storage. Unknown rules still fail, and a correct modern/event-date-limited definition may reject because full-history agreement is required. Metadata labels do not determine offsets; imported rules never update the database automatically.
