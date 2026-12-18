@@ -11,6 +11,7 @@ from timezone_activation_smoke import BASELINE, PSQL, ROOT, SERVER, sql
 
 PREPARATION = BASELINE.with_name("timezone_scope_preparation_v1.sql")
 FINAL_GUARDS = BASELINE.with_name("timezone_final_activation_guards_v1.sql")
+FINAL_RECEIPT = BASELINE.with_name("timezone_final_activation_receipt_v1.sql")
 CAPTURE = "public.serverpod_calendar_capture_timezone_scopes"
 SCOPES = "public.serverpod_calendar_scope"
 ACTIVATION = "public.serverpod_calendar_timezone_activation"
@@ -147,12 +148,51 @@ def verify(database):
     )
 
 
+    # Simulate the future atomic switch using only this disposable database.
+    receipt_reader = "public.serverpod_calendar_read_timezone_activation_receipt"
+    receipts = "public.serverpod_calendar_timezone_activation_receipt"
+    read_receipt = f'''
+        SELECT * FROM {receipt_reader}(
+            '{upgrade}', 1, 1, '{timezone["iana"]}', '{timezone["tzfSha256"]}', 2,
+            '2026f', repeat('a',64), 2
+        );
+    '''
+    receipt_fixture = f'''
+        UPDATE {ACTIVATION} SET "activeIanaRelease" = '2026f', "activeArtifactDigest" = repeat('a',64),
+            generation = 2, preparation_revision = 2,
+            "pendingUpgradeId" = NULL, "candidateIanaRelease" = NULL,
+            "candidateArtifactDigest" = NULL, "candidateCalculationProfile" = NULL WHERE id = 1;
+        INSERT INTO {receipts} (
+            id, upgrade_id, preparation_revision, old_generation, new_generation,
+            old_release, old_digest, candidate_release, candidate_digest, calculation_profile,
+            scope_count, scope_input_digest, write_rows, rewrite_bytes
+        ) VALUES (1, '{upgrade}', 1, 1, 2, '{timezone["iana"]}', '{timezone["tzfSha256"]}',
+            '2026f', repeat('a',64), 2, 3, '{ready["scopeInputDigest"]}', 5, 800);
+    '''
+    sql(database, read_receipt, expected_error="does not match the requested activation")
+    lose_session(database, receipt_fixture + read_receipt, committed=False, function_name=receipt_reader)
+    assert sql(database, f"SELECT count(*) FROM {receipts};") == "0"
+    assert sql(database, f"SELECT generation FROM {ACTIVATION};") == "1"
+    lose_session(database, receipt_fixture + read_receipt, committed=True, function_name=receipt_reader)
+    replayed = json.loads(sql(database, read_receipt))
+    assert replayed["upgradeId"] == upgrade
+    assert replayed["oldGeneration"] == 1 and replayed["newGeneration"] == 2
+    assert replayed["scopeInputDigest"] == ready["scopeInputDigest"]
+    assert replayed["writeRows"] == 5 and replayed["rewriteBytes"] == 800
+    assert replayed == json.loads(sql(database, read_receipt))
+    sql(database, read_receipt.replace("'2026f'", "'2026g'"), expected_error="does not match the requested activation")
+    sql(database, f"BEGIN; UPDATE {ACTIVATION} SET preparation_revision = 3 WHERE id = 1; {read_receipt} ROLLBACK;",
+        expected_error="stale for the current gate")
+    sql(database, f"UPDATE {ACTIVATION} SET mode = 'active' WHERE id = 1;")
+    assert replayed == json.loads(sql(database, read_receipt))
+
+
 def main():
     database = f"calendar_tz_scope_{uuid4().hex}"
     sql("postgres", f'CREATE DATABASE "{database}";')
     try:
         definition = sorted((SERVER / "migrations").glob("*/definition.sql"))[-1]
-        for path in (definition, BASELINE, PREPARATION, FINAL_GUARDS):
+        for path in (definition, BASELINE, PREPARATION, FINAL_GUARDS, FINAL_RECEIPT):
             sql(database, path.read_text(encoding="utf-8"))
         verify(database)
     finally:

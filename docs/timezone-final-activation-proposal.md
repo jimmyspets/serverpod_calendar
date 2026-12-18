@@ -79,6 +79,10 @@ The [activation guards](../packages/serverpod_calendar/serverpod_calendar_server
 lock the exact gate and all captured scopes, then verify both directions
 of the scope set and each revision. They also validate the overall write
 totals supplied by the future typed accounting step. These checks are
-available under the closed gate. The activation transaction, receipt,
-cleanup and reopen still need implementation. Each delivery, booking
-and alarm action requires its own typed reconciliation and evidence.
+available under the closed gate. The [completion receipt reader](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_activation_receipt_v1.sql)
+checks the exact request against the currently committed gate and
+returns the same receipt before and after reopen. The disposable scope
+fixture exercises loss before and after a synthetic commit. The final
+activation writer, cleanup and reopen still need implementation. Each
+delivery, booking and alarm action requires its own typed reconciliation
+and evidence.
