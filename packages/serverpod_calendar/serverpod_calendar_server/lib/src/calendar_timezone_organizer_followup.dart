@@ -1,6 +1,92 @@
 part of 'calendar_module.dart';
 
 extension _TimezoneOrganizerFollowup on CalendarService {
+  Future<void> _timezoneFollowupWithdrawalCandidate(
+    Transaction tx, {
+    required UuidValue upgradeId,
+    required int admittedGeneration,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required String family,
+    required String reviewedDigest,
+  }) async {
+    final gate = _runtime.timezoneActivation;
+    if (gate == null || gate.generation != admittedGeneration + 1) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    await _session.db.unsafeQuery(
+      'SELECT id FROM public.serverpod_calendar_timezone_activation WHERE id = 1 FOR UPDATE',
+      transaction: tx,
+    );
+    final parameters = {
+      'upgrade': upgradeId.toString(),
+      'generation': admittedGeneration,
+      'scope': scopeId,
+      'family': family,
+      'delivery': deliveryId.toString(),
+    };
+    final result = await _session.db.unsafeQuery(
+      'SELECT public.serverpod_calendar_read_timezone_scheduling_followup($_timezoneFollowupKeys)::text',
+      parameters: QueryParameters.named(parameters),
+      transaction: tx,
+    );
+    final capture = jsonDecode(result.single.single as String) as Map;
+    final facts = capture['facts'] as Map;
+    final artifact = facts['candidateArtifact'] as Map;
+    if (capture['inputDigest'] != reviewedDigest ||
+        artifact['iana'] != gate.identity.iana ||
+        artifact['sha256'] != gate.identity.digest ||
+        facts['profile'] != gate.identity.profile) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    final projection = _timezoneFollowupWithdrawalProjection(
+      reviewedDigest,
+      capture,
+    );
+    await _session.db.unsafeQuery(
+      'SELECT public.serverpod_calendar_record_timezone_followup_proof('
+      "$_timezoneFollowupKeys, 'candidateChange', @reviewed, @projection, @reviewed)",
+      parameters: QueryParameters.named({
+        ...parameters,
+        'reviewed': reviewedDigest,
+        'projection': projection,
+      }),
+      transaction: tx,
+    );
+  }
+
+  Future<void> _timezoneBindFollowupWithdrawal(
+    Transaction tx, {
+    required UuidValue upgradeId,
+    required int admittedGeneration,
+    required int scopeId,
+    required UuidValue deliveryId,
+    required String family,
+    required String reviewedDigest,
+    required String auditDigest,
+    required Map capture,
+  }) async {
+    final projection = _timezoneFollowupWithdrawalProjection(
+      reviewedDigest,
+      capture,
+    );
+    await _session.db.unsafeQuery(
+      'SELECT public.serverpod_calendar_bind_timezone_followup_withdrawal('
+      '$_timezoneFollowupKeys, @reviewed, @projection, @audit)',
+      parameters: QueryParameters.named({
+        'upgrade': upgradeId.toString(),
+        'generation': admittedGeneration,
+        'scope': scopeId,
+        'family': family,
+        'delivery': deliveryId.toString(),
+        'reviewed': reviewedDigest,
+        'projection': projection,
+        'audit': auditDigest,
+      }),
+      transaction: tx,
+    );
+  }
+
   Future<void> _timezoneOrganizerFollowup(
     Transaction tx, {
     required UuidValue upgradeId,
@@ -11,11 +97,13 @@ extension _TimezoneOrganizerFollowup on CalendarService {
     required bool candidate,
     required String reviewedDigest,
     required String hostAuthorityDigest,
+    required String? withdrawalAuditDigest,
   }) async {
     final gate = _runtime.timezoneActivation;
     CalendarAuthorizationGuarantee guarantee() =>
         organizerAdd ? _scheduling.host.guarantee : _counters.host.guarantee;
-    if (gate == null ||
+    if ((candidate && withdrawalAuditDigest != null) ||
+        gate == null ||
         gate.generation != admittedGeneration + (candidate ? 1 : 0) ||
         guarantee() != CalendarAuthorizationGuarantee.coordinated) {
       throw _failure(CalendarFailureCode.unavailable);
@@ -27,11 +115,12 @@ extension _TimezoneOrganizerFollowup on CalendarService {
     );
     const keys =
         'CAST(@upgrade AS uuid), @generation, @scope, @family, CAST(@delivery AS uuid)';
+    final family = organizerAdd ? 'organizerAdd' : 'organizerCounterDecline';
     final parameters = {
       'upgrade': upgradeId.toString(),
       'generation': admittedGeneration,
       'scope': scopeId,
-      'family': organizerAdd ? 'organizerAdd' : 'organizerCounterDecline',
+      'family': family,
       'delivery': deliveryId.toString(),
     };
     final result = await _session.db.unsafeQuery(
@@ -112,8 +201,35 @@ extension _TimezoneOrganizerFollowup on CalendarService {
       }),
       transaction: tx,
     );
+    if (withdrawalAuditDigest != null) {
+      await _timezoneBindFollowupWithdrawal(
+        tx,
+        upgradeId: upgradeId,
+        admittedGeneration: admittedGeneration,
+        scopeId: scopeId,
+        deliveryId: deliveryId,
+        family: family,
+        reviewedDigest: reviewedDigest,
+        auditDigest: withdrawalAuditDigest,
+        capture: captured,
+      );
+    }
   }
 }
+
+const _timezoneFollowupKeys =
+    'CAST(@upgrade AS uuid), @generation, @scope, @family, CAST(@delivery AS uuid)';
+
+String _timezoneFollowupWithdrawalProjection(
+  String reviewedDigest,
+  Map capture,
+) => _schedulingValue(
+  () => _timezoneDeliveryProjection(
+    [reviewedDigest],
+    ((capture['facts'] as Map)['zones'] as List).cast<String>(),
+    (capture['wires'] as List).cast<String>(),
+  ),
+);
 
 String _timezoneDeliveryProjection(
   List<String> identity,

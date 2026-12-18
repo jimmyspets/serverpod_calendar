@@ -1,6 +1,6 @@
 # Timezone activation withdrawal for changed scheduling follow-ups
 
-Proposed under [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md).
+Approved in PR #398 under [ADR 0209](adr/0209-transactional-timezone-data-upgrade.md).
 This applies to organizer ADD and DECLINECOUNTER and attendee ordinary
 and finite-suffix REPLY, REFRESH and COUNTER. Existing [organizer
 publication withdrawal](timezone-organizer-changed-withdrawal-proposal.md)
@@ -54,3 +54,29 @@ route changes, interrupted activation, atomic write limits and exact
 receipt retry. Rehearse a candidate worker after reopen and verify that
 the withdrawn packet has no transport attempt while independent work can
 still dispatch.
+
+## Implementation entry points
+
+Install the [follow-up proof and write procedures](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_followup_proof_v1.sql)
+after the organizer and attendee capture SQL and before final activation.
+Call `CalendarModule.checkTimezoneFollowupWithdrawalCandidate` on the
+exact candidate build. It reads the stored wire, source, and relevant
+zone keys and computes their candidate fingerprint. This result cannot
+authorize an unchanged delivery. A failed parse or unresolved named zone
+provides no positive proof.
+
+In the owner activation transaction call the appropriate current-build
+`CalendarModule.checkTimezoneOrganizerFollowup`,
+`CalendarModule.checkTimezoneAttendeeResponse`, or
+`CalendarModule.checkTimezoneAttendeeFollowup` with the reviewed input,
+the coordinated authority digest, and the explicit `withdrawalAuditDigest`.
+The digest identifies the host's approval and no-handoff evidence for the
+exact reviewed delivery. Supply the same case in `followupWithdrawals`,
+keyed by family and delivery ID with `currentAuthorityDigest` and
+`noHandoffAuditDigest`. The current check must be from the same
+transaction. The locked planner requires an exact unequal artifact
+projection, consumes each pending disposition once, and counts delivery
+and current response-state writes. A successful write leaves the
+original command, attempt history and packet available to existing
+retention rules. The committed activation receipt binds all withdrawal
+decisions through the request digest.

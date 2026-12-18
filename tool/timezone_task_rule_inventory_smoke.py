@@ -4261,6 +4261,85 @@ def verify(database):
 
 
 
+    # Withdraw each family only after fresh current proof, independent
+    # candidate change, and exact no-handoff evidence. Check retained rows
+    # and response state before rolling back the transaction.
+    def exercise_followup_withdrawal(fixture, cases):
+        current_checks, changed_checks, equal_checks = "", "", ""
+        decisions = {}
+        reads = ""
+        expected_rows = []
+        expected_writes = 0
+        for family, delivery_id, table, capture, personal_count in cases:
+            current_checks += followup_proof(family, delivery_id, capture, "current", "a", "c")
+            current_checks += f"""
+                SELECT public.serverpod_calendar_bind_timezone_followup_withdrawal(
+                    {followup_args(family, delivery_id)}, '{capture["inputDigest"]}', repeat('a',64), repeat('e',64));
+            """
+            changed_checks += followup_proof(family, delivery_id, capture, "candidateChange", "f", "b")
+            equal_checks += followup_proof(family, delivery_id, capture, "candidateChange", "a", "b")
+            decisions[family] = {
+                delivery_id: {"currentAuthorityDigest": "c" * 64, "noHandoffAuditDigest": "e" * 64},
+            }
+            reads += f"""
+                SELECT state, "attemptCount", "terminalAt" IS NOT NULL, "leaseToken" IS NULL, "resultCode"
+                FROM {table} WHERE id = '{delivery_id}';
+            """
+            terminal = "superseded" if family.startswith("organizer") else "withdrawn"
+            expected_rows.append(f"{terminal}|0|t|t|timezoneChanged")
+            if personal_count:
+                reads += f"""
+                    SELECT count(*) FROM {response_state} WHERE "latestResponseId" = '{delivery_id}'
+                        AND choice = 'accepted' AND revision = 1 AND "lastStamp" = '2026-01-02' AND outcome = 'withdrawn';
+                """
+                expected_rows.append(str(personal_count))
+            expected_writes += 1 + personal_count
+        families = ', '.join(f"'{family}'" for family in decisions)
+        plan = f"""
+            public.serverpod_calendar_plan_timezone_followups(
+                '{upgrade}', 1, '{{}}', $dispositions${json.dumps(decisions)}$dispositions$, ARRAY[{families}])
+        """
+        preflight = f"SELECT ({plan})->>'writeRows';"
+        apply = f"SELECT public.serverpod_calendar_apply_timezone_followup_withdrawals('{upgrade}', 1, ({plan})->'actions');"
+        effect = sql(database, f"BEGIN; {fixture} {current_checks} {changed_checks} {preflight} {apply} {reads} ROLLBACK;").splitlines()
+        assert effect[-1 - len(expected_rows):-1] == expected_rows, effect
+        assert effect[-3 - len(expected_rows)] == str(expected_writes), effect
+        sql(database, f"BEGIN; {fixture} {current_checks} {equal_checks} {preflight} ROLLBACK;",
+            expected_error="requires positive artifact change and fresh no-handoff evidence")
+        sql(database, f"BEGIN; {fixture} {changed_checks} {preflight} ROLLBACK;",
+            expected_error="requires positive artifact change and fresh no-handoff evidence")
+        sql(database, f"""
+            BEGIN; {fixture} {current_checks} {changed_checks}
+            UPDATE public.serverpod_calendar_timezone_followup_proof
+            SET current_check_transaction = '3'::xid8 WHERE side = 'current';
+            {preflight} ROLLBACK;
+        """, expected_error="requires positive artifact change and fresh no-handoff evidence")
+        sql(database, f"""
+            BEGIN; {fixture} {current_checks} {changed_checks}
+            {preflight.replace("e" * 64, "d" * 64)} ROLLBACK;
+        """, expected_error="requires positive artifact change and fresh no-handoff evidence")
+
+    exercise_followup_withdrawal(followup_setup, [
+        ("organizerAdd", add_delivery, "public.serverpod_calendar_organizer_add_delivery", add_page, 0),
+        ("organizerCounterDecline", decline, "public.serverpod_calendar_counter_decline", decline_page, 0),
+    ])
+    attendee_cases = []
+    for family, delivery_id, table, personal_count in [
+        ("attendeeResponse", reply, response_table, 1),
+        ("attendeeRefresh", attendee_refresh, "public.serverpod_calendar_attendee_refresh", 0),
+        ("attendeeCounter", attendee_counter, "public.serverpod_calendar_attendee_counter", 0),
+    ]:
+        read = f"SELECT public.serverpod_calendar_read_timezone_scheduling_followup({followup_args(family, delivery_id)});"
+        capture = json.loads(sql(database, f"BEGIN; {attendee_setup} {read} ROLLBACK;").splitlines()[-2])
+        attendee_cases.append((family, delivery_id, table, capture, personal_count))
+    exercise_followup_withdrawal(attendee_setup, attendee_cases)
+    suffix_capture = json.loads(sql(database, f"BEGIN; {response_setup} {suffix_setup} {suffix_read} ROLLBACK;").splitlines()[-2])
+    exercise_followup_withdrawal(response_setup + suffix_setup, [
+        ("attendeeSuffixResponse", suffix, suffix_table, suffix_capture, 2),
+    ])
+
+
+
     lose_session(database, valid_pair + stage_carry(), committed=False, function_name=stage_recorder)
     assert sql(database, f"SELECT count(*) FROM {stage_table};") == "0"
     cleaned = sql(database, f"""
