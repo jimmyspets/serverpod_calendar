@@ -5,19 +5,47 @@ Map<String, Object?> _proveCalendarAvailability(
   List<String> paths,
 ) {
   final (request, input, report) = _decodeCalendarProofPage(page);
-  if (!{'free', 'unavailable'}.contains(input['fallback']) ||
-      input['rules'] is! List) {
-    throw const FormatException('Invalid calendar availability input.');
+  final (decoded, failure) = _decodeCalendarAvailabilityInputs(input);
+  if (failure != null) {
+    _requireRecurringArtifacts(request, compareTimezoneArtifactFiles(paths));
+    return {...report, ...failure};
   }
 
-  Map<String, Object?> blocked(String reason, {String? rule}) {
-    _requireRecurringArtifacts(request, compareTimezoneArtifactFiles(paths));
-    return {
-      ...report,
+  final result = compareCalendarAvailabilityCoverageFiles(
+    paths,
+    rules: decoded,
+    fallbackUnavailable: input['fallback'] == 'unavailable',
+  );
+  _requireRecurringArtifacts(request, result);
+  return {
+    ...report,
+    for (final key in ['outcome', 'reason', 'blockedRule'])
+      if (result.containsKey(key)) key: result[key],
+    if (result['outcome'] != 'blocked')
+      'partition': {
+        'current': result['current'],
+        'candidate': result['candidate'],
+      },
+  };
+}
+
+(Map<String, AvailabilityRuleHorizon>, Map<String, Object>?)
+_decodeCalendarAvailabilityInputs(Map input) {
+  (Map<String, AvailabilityRuleHorizon>, Map<String, Object>) blocked(
+    String reason, {
+    String? rule,
+  }) => (
+    {},
+    {
       'outcome': 'blocked',
       'reason': reason,
       'blockedRule': ?rule,
-    };
+    },
+  );
+
+  if (!{'free', 'unavailable'}.contains(input['fallback']) ||
+      input['rules'] is! List) {
+    throw const FormatException('Invalid calendar availability input.');
   }
 
   final rules = input['rules'] as List;
@@ -58,22 +86,7 @@ Map<String, Object?> _proveCalendarAvailability(
     }
   }
 
-  final result = compareCalendarAvailabilityCoverageFiles(
-    paths,
-    rules: decoded,
-    fallbackUnavailable: input['fallback'] == 'unavailable',
-  );
-  _requireRecurringArtifacts(request, result);
-  return {
-    ...report,
-    for (final key in ['outcome', 'reason', 'blockedRule'])
-      if (result.containsKey(key)) key: result[key],
-    if (result['outcome'] != 'blocked')
-      'partition': {
-        'current': result['current'],
-        'candidate': result['candidate'],
-      },
-  };
+  return (decoded, null);
 }
 
 (Map, Map, Map<String, Object?>) _decodeCalendarProofPage(Object? page) {

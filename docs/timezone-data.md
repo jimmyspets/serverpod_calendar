@@ -157,8 +157,15 @@ includes changed event IDs even if overlapping bookings mask a change
 in the partition. One 200,000-unit expansion budget covers both artifacts
 and the entire page. The limits are 256 events and 5,000 occupied intervals
 per artifact. The recorder rechecks the input and stores the result or
-blocker. Composed rule and booking coverage, host conflict decisions and
-authorized free/busy remain separate.
+blocker.
+
+For combined background and booking coverage, pass the paired page from
+`serverpod_calendar_read_timezone_combined_coverage` to
+`--calendar-coverage`. Both source sets share the 200,000-unit expansion
+budget. The proof uses the runtime overlay order, produces no partition
+when either source set is blocked, and keeps changed booking identities
+for review. The recorder rechecks both input digests under the closed
+gate. Host conflict decisions and authorized free/busy remain separate.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.

@@ -1461,6 +1461,82 @@ void main() {
     },
   );
 
+  test('overlays calendar closures and bookings under both artifacts', () {
+    final old = _artifact([
+      _zone('Test/Changed', [_offset(1), _offset(1)]),
+    ]);
+    final next = _artifact([
+      _zone('Test/Changed', [_offset(2), _offset(2)]),
+    ]);
+    CivilDateTime local(int hour) => CivilDateTime(
+      date: CalendarDate(year: 2030, month: 1, day: 3),
+      hour: hour,
+      minute: 0,
+    );
+    final span = (endExclusive: null, duration: CalendarDuration(hours: 1));
+    final events = <String, BookingHorizon>{
+      'moves': TimedBookingHorizon(
+        start: local(9),
+        geometry: span,
+        zoneId: 'Test/Changed',
+      ),
+      'fixed': TimedBookingHorizon(
+        start: local(11),
+        geometry: span,
+        status: BookingHorizonStatus.tentative,
+      ),
+    };
+    final closure = AvailabilityRuleHorizon(
+      envelopeBounds: {
+        'start': {'local': '20300103T070000'},
+        'endExclusive': {'local': '20300103T100000'},
+      },
+      openings: {},
+    );
+    Map<String, Object> compare(Map<String, AvailabilityRuleHorizon> rules) =>
+        compareCombinedCalendarCoverage(
+          currentBytes: old,
+          currentToolchain: _manifest(old),
+          candidateBytes: next,
+          candidateToolchain: _manifest(next, release: '2026f'),
+          events: events,
+          rules: rules,
+          fallbackUnavailable: false,
+        );
+    expect(compare({})['outcome'], 'changed');
+    final combined = compare({'closure': closure});
+    expect(combined['outcome'], 'unchanged');
+    expect(combined['changedBookingEvents'], ['moves']);
+    final expected = [
+      ['1969-12-30T00:00:00.000Z', '2030-01-03T07:00:00.000Z', 'free'],
+      ['2030-01-03T07:00:00.000Z', '2030-01-03T10:00:00.000Z', 'unavailable'],
+      ['2030-01-03T10:00:00.000Z', '2030-01-03T11:00:00.000Z', 'free'],
+      ['2030-01-03T11:00:00.000Z', '2030-01-03T12:00:00.000Z', 'tentative'],
+      ['2030-01-03T12:00:00.000Z', '2100-01-03T00:00:00.000Z', 'free'],
+    ];
+    expect(combined['candidate'], {
+      'intervals': 5,
+      'digest': sha256.convert(utf8.encode(jsonEncode(expected))).toString(),
+    });
+    final invalid = compare({
+      'closure': closure,
+      'missing': AvailabilityRuleHorizon(
+        openings: {
+          'missing': AvailabilityOpeningHorizon(
+            start: local(11),
+            geometry: span,
+            zoneId: 'Test/Missing',
+          ),
+        },
+      ),
+    });
+    expect(invalid['outcome'], 'blocked');
+    expect(invalid['blockedFamily'], 'availability');
+    expect(invalid['blockedRule'], 'missing');
+    expect(invalid.containsKey('current'), isFalse);
+    expect(invalid.containsKey('changedBookingEvents'), isFalse);
+  });
+
   test('rejects corrupt artifacts and missing supported boundaries', () {
     final good = _artifact([
       _zone('Test/A', [_offset(1), _offset(1)]),
