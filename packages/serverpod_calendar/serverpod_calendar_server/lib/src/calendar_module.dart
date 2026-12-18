@@ -487,8 +487,9 @@ abstract final class CalendarModule {
     );
   }
 
-  /// Rechecks unchanged alarm work under coordinated authority. The trusted
-  /// host supplies an audit proving no downstream handoff for each firing.
+  /// Rechecks alarm work under coordinated authority. The trusted host
+  /// supplies proof of no downstream handoff for each firing and an
+  /// explicit approval digest when the changed plan needs rebuilding.
   static Future<Map<String, Object?>> reviewTimezoneAlarmCarryForward(
     Session session,
     Transaction transaction, {
@@ -497,6 +498,7 @@ abstract final class CalendarModule {
     required UuidValue planId,
     required Map<UuidValue, String> handoffAuditDigests,
     required String hostAuthorityDigest,
+    String? rebuildApprovalDigest,
   }) {
     final runtime = _installed[session.serverpod];
     if (runtime?.alarms == null) {
@@ -512,6 +514,7 @@ abstract final class CalendarModule {
       planId: planId,
       handoffAuditDigests: handoffAuditDigests,
       hostAuthorityDigest: hostAuthorityDigest,
+      rebuildApprovalDigest: rebuildApprovalDigest,
     );
   }
 

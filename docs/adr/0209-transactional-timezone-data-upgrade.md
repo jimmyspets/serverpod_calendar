@@ -192,7 +192,10 @@ those checks. The maintainer approved it in PR #369. The
 [owner preflight](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_alarm_carry_forward_v1.sql)
 rechecks complete inventories, unchanged timing and the exact host audit
 binding. It accounts for verified carry-forward without queue writes.
-Changed plans and unresolved deliveries still require separate actions.
+The maintainer approved the [changed relative plan rebuild](../timezone-alarm-rebuild-proposal.md)
+in PR #371. The preflight accounts for alarm generation, plan and pending
+firing writes, and the owner write step applies the checked changes.
+Pending fixed work and unresolved transport require separate actions.
 
 An immutable scheduling or free/busy command with a changed or
 unprovable source projection cannot submit or retry under the old
