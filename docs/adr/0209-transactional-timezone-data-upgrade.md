@@ -129,6 +129,16 @@ delivery can keep its identity. A changed intended UTC firing or
 payload must use a replacement delivery identity and may not bypass
 accepted or uncertain history.
 
+The [alarm firing evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_alarm_firing_evidence_v1.sql)
+rechecks unresolved firings against completed inventory. It binds the
+alarm definition, plan, exact firing and personal action using digests,
+and summarizes bounded history for the same original across generations.
+It reports relative, absolute or snooze timing proof requirements
+independently from transport review. A prior claim or accepted sibling
+requires review. An empty local history gives no evidence about external
+acceptance. Timing proof, current authority and eventual disposition
+remain open.
+
 An immutable scheduling or free/busy command with a changed or
 unprovable source projection cannot submit or retry under the old
 identity. Withdraw it with an auditable reason and require a new explicit

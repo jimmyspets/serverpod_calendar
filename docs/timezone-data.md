@@ -284,6 +284,12 @@ gate to recheck the stages, count unresolved evidence, and confirm complete
 baseline staging for a scope. Applying these stages requires the final
 activation transaction.
 
+Use `serverpod_calendar_read_timezone_alarm_firing_evidence` after
+the alarm firing checkpoint is complete. It binds the firing to its
+alarm, plan, personal action and bounded same-original history.
+The result gives timing and transport review requirements independently.
+It omits recipient identities, original keys and lease owners.
+
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
 It applies the runtime recurrence rule to each artifact with a shared

@@ -679,6 +679,80 @@ def verify(database):
     sql(database, initial_delivery_page, expected_error="checkpoint revision does not match")
     assert sql(database, capture_delivery("freeBusy", revision=2)) == "3|6|5|t"
     assert sql(database, capture_delivery("freeBusy", revision=3)) == "3|6|5|t"
+    alarm_firing = "64000000-0000-4000-8000-000000000001"
+    alarm_id = "64000000-0000-4000-8000-000000000002"
+    alarm_setup = f'''
+        INSERT INTO public.serverpod_calendar_alarm
+            (id, "scopeKey", "calendarId", "parentKind", "parentId", "recipientNamespace", "recipientKey",
+             revision, armed, generation, definition, "createdAt", "updatedAt")
+        VALUES ('{alarm_id}', 'synthetic-source-inventory', '{calendar}', 'event',
+            '50000000-0000-4000-8000-000000000001', 'synthetic-private-namespace', 'synthetic-private-recipient',
+            1, true, 2, '{{"relativeDuration":{{"sign":-1,"minutes":10}},"anchor":"start"}}', now(), now());
+        INSERT INTO public.serverpod_calendar_alarm_plan
+            ("alarmId", "scopeKey", generation, "timingDigest", status, dirty, "nextScanAt")
+        VALUES ('{alarm_id}', 'synthetic-source-inventory', 2, repeat('a',64), 'ready', false, now());
+        INSERT INTO public.serverpod_calendar_alarm_firing
+            (id, "alarmId", generation, "originalKey", kind, "repeatOrdinal", "dueAt", "expiresAt",
+             "nextAttemptAt", "createdAt", "updatedAt")
+        VALUES ('{alarm_firing}', '{alarm_id}', 2, 'synthetic-private-original', 'automatic', 0,
+            '2030-01-04 08:50:00', '2030-01-04 09:00:00', '2030-01-04 08:50:00', now(), now());
+    '''
+    alarm_read = f'''
+        SELECT public.serverpod_calendar_read_timezone_alarm_firing_evidence(
+            '{upgrade}', 1, 10, '{alarm_firing}'
+        );
+    '''
+    alarm_checkpoint = capture_delivery("alarmFiring")
+
+    def alarm_evidence(extra="", before_checkpoint=""):
+        result = sql(database,
+            f"BEGIN; {alarm_setup} {before_checkpoint} {alarm_checkpoint} {extra} {alarm_read} ROLLBACK;")
+        assert "synthetic-private" not in result
+        return json.loads(result.splitlines()[-2])
+
+    sql(database, f"BEGIN; {alarm_setup} {alarm_read} ROLLBACK;",
+        expected_error="requires captured unresolved work in a completed inventory")
+    alarm_report = alarm_evidence()
+    assert alarm_report["timingRequirement"] == "relativeTriggerProofRequired"
+    assert alarm_report["transportRequirement"] == "noLocalHandoffEvidence" and alarm_report["siblingCount"] == 0
+    assert len(alarm_report["firingInputDigest"]) == len(alarm_report["planInputDigest"]) == 64
+    old_accepted = f'''
+        INSERT INTO public.serverpod_calendar_alarm_firing
+            ("alarmId", generation, "originalKey", kind, "repeatOrdinal", "dueAt", "expiresAt",
+             state, "acceptedAt", "terminalAt", "nextAttemptAt", "createdAt", "updatedAt")
+        VALUES ('{alarm_id}', 1, 'synthetic-private-original', 'automatic', 0,
+            '2030-01-04 08:50:00', '2030-01-04 09:00:00', 'accepted',
+            now(), now(), now(), now(), now());
+    '''
+    alarm_history = alarm_evidence(old_accepted)
+    assert alarm_history["timingRequirement"] == "relativeTriggerProofRequired"
+    assert alarm_history["transportRequirement"] == "requiresReview" and alarm_history["acceptedSiblingCount"] == 1
+    assert alarm_history["historyDigest"] != alarm_report["historyDigest"]
+    prior_claim = alarm_evidence(before_checkpoint=f'''
+        UPDATE public.serverpod_calendar_alarm_firing SET "leaseFence" = 1 WHERE id = '{alarm_firing}';
+    ''')
+    assert prior_claim["transportRequirement"] == "requiresReview" and prior_claim["siblingCount"] == 0
+
+    staged_snooze = f'''
+        UPDATE public.serverpod_calendar_alarm_firing SET kind = 'snooze', "snoozeRevision" = 1
+        WHERE id = '{alarm_firing}';
+    '''
+    assert alarm_evidence(staged_snooze)["timingRequirement"] == "personalActionReviewRequired"
+    current_snooze = f'''
+        INSERT INTO public.serverpod_calendar_alarm_action
+            ("alarmId", "originalKey", revision, "pendingSnoozeAt", "snoozeRevision", "createdAt", "updatedAt")
+        VALUES ('{alarm_id}', 'synthetic-private-original', 1, '2030-01-04 08:50:00', 1, now(), now());
+    '''
+    snooze_report = alarm_evidence(staged_snooze + current_snooze)
+    assert snooze_report["timingRequirement"] == "fixedSnoozeProofRequired"
+    assert len(snooze_report["actionInputDigest"]) == 64
+    assert alarm_evidence("UPDATE public.serverpod_calendar_alarm_plan SET dirty = true;")[
+        "timingRequirement"] == "planReviewRequired"
+    sql(database, f"""BEGIN; {alarm_setup} {alarm_checkpoint}
+        UPDATE public.serverpod_calendar_alarm_firing SET "attemptCount" = 1
+        WHERE id = '{alarm_firing}'; {alarm_read} ROLLBACK;
+        """, expected_error="observation changed")
+
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, capture_delivery("alarmFiring")) == "1|0|0|t"
     assert sql(database, f"SELECT classification FROM {delivery_work} ORDER BY delivery_id;") == (
@@ -1567,6 +1641,7 @@ def main():
                 "timezone_calendar_booking_inputs_v1.sql", "timezone_combined_coverage_v1.sql",
                 "timezone_retained_source_inputs_v1.sql", "timezone_retained_source_results_v1.sql",
                 "timezone_baseline_staging_v1.sql", "timezone_baseline_stage_status_v1.sql",
+                "timezone_alarm_firing_evidence_v1.sql",
                 "timezone_delivery_inventory_v1.sql", "timezone_delivery_checkpoint_v1.sql",
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
