@@ -71,3 +71,7 @@ and uses the configured retry limit. Activation preflight matches each
 audit to the checked command stage and counts the command validation
 identity rewrite and delivery lease reset independently. The final
 writer must apply both plans in the activation transaction.
+
+The [sibling disposition proposal](timezone-freebusy-sibling-composition-proposal.md)
+covers commands with both a verified acceptance and a separately eligible
+pending delivery.
