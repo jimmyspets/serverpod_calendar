@@ -1745,6 +1745,56 @@ def verify(database):
             """)
             assert cleaned.splitlines()[-2] == "0"
 
+
+            preflight_function = "public.serverpod_calendar_preflight_timezone_freebusy_command_bindings"
+
+            def preflight(authority):
+                return f"""
+                    SELECT * FROM {preflight_function}('{upgrade}', 1, 1,
+                        $old${json.dumps(old_build)}$old$, $new${json.dumps(candidate_build)}$new$,
+                        $approved${json.dumps(authority)}$approved$);
+                """
+
+            preflight_call = preflight({carry_command_id: authorized})
+            sql(database, f"BEGIN; {isolated} {staged} {preflight_call} ROLLBACK;",
+                expected_error="requires complete delivery inventory")
+            # Scope 20 has no eligible free/busy work in this synthetic activation.
+            # Remove fixture-only rows from the inventory for the positive case.
+            empty_other_scope = f"""
+                DELETE FROM public.{deliveries} WHERE id = '{delivery_prefix}7';
+                INSERT INTO {checkpoint_table} (upgrade_id, scope_id, family, inventory_complete)
+                VALUES ('{upgrade}', 20, 'freeBusy', true);
+            """
+            sql(database, f"BEGIN; {isolated} {staged} {empty_other_scope} {preflight_call} ROLLBACK;",
+                expected_error="unresolved or unstaged delivery work")
+            complete_freebusy_inventory = f"""
+                {empty_other_scope}
+                DELETE FROM {delivery_work}
+                WHERE upgrade_id = '{upgrade}' AND scope_id = 10 AND family = 'freeBusy'
+                    AND delivery_id <> '{carry_delivery_id}';
+                UPDATE {checkpoint_table} SET review_required = 1
+                WHERE upgrade_id = '{upgrade}' AND scope_id = 10 AND family = 'freeBusy';
+            """
+            sql(database, f"BEGIN; {isolated} {complete_freebusy_inventory} {preflight_call} ROLLBACK;",
+                expected_error="unresolved or unstaged delivery work")
+            preflight_result = sql(database,
+                f"BEGIN; {isolated} {staged} {complete_freebusy_inventory} {preflight_call} {identity_query} ROLLBACK;").splitlines()
+            account = json.loads(preflight_result[-3])
+            assert account == {
+                "writeRows": 1, "rewriteBytes": 64, "changedScopes": [10],
+                "commandRewrites": [{"scopeId": 10, "commandId": carry_command_id,
+                                     "oldIdentity": "a" * 64, "targetIdentity": "b" * 64}],
+            }
+            assert preflight_result[-2] == "a" * 64
+            sql(database, f"""
+                BEGIN; {isolated} {staged} {complete_freebusy_inventory}
+                {preflight(dict([(carry_command_id, authorized), ('extra', authorized)]))} ROLLBACK;
+            """, expected_error="requires exact staged command coverage")
+            sql(database, f"""
+                BEGIN; {isolated} {staged} {complete_freebusy_inventory} {changed_route}
+                {preflight_call} ROLLBACK;
+            """, expected_error="sibling evidence changed")
+
             new_attempt = add_first.replace(delivery_prefix + "2", carry_delivery_id)
             sql(database, f"BEGIN; {setup} {new_attempt} {carry_forward} ROLLBACK;",
                 expected_error="requires an unattempted delivery")
@@ -2390,6 +2440,7 @@ def main():
                 "timezone_organizer_wire_inputs_v1.sql", "timezone_organizer_wire_results_v1.sql",
                 "timezone_freebusy_carry_forward_inputs_v1.sql",
                 "timezone_freebusy_command_binding_stage_v1.sql",
+                "timezone_freebusy_command_activation_preflight_v1.sql",
                 "timezone_organizer_checkpoint_inputs_v1.sql", "timezone_organizer_checkpoint_results_v1.sql",
                 "timezone_organizer_carry_forward_inputs_v1.sql",
                 "timezone_organizer_carry_forward_stage_v1.sql",

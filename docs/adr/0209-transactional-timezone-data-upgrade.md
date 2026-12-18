@@ -263,8 +263,12 @@ across distinct artifacts uses the
 [command binding design](../timezone-freebusy-command-binding-proposal.md)
 approved by the maintainer in PR #351. The [staging and recheck procedures](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_command_binding_stage_v1.sql)
 require exact builds and complete pending sibling evidence, retain one
-stage per command, and measure its proposed rewrite. The final activation
-writer must apply the checked binding in its atomic switch.
+stage per command, and measure its proposed rewrite. The
+[activation-wide preflight](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_command_activation_preflight_v1.sql)
+requires completed inventory in every captured scope, rejects unresolved
+or unstaged work, and returns each required command rewrite and affected
+scope once. The final activation writer must apply the checked bindings
+in its atomic switch.
 
 The [organizer delivery evidence reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_organizer_delivery_evidence_v1.sql)
 rechecks captured organizer invitation and information deliveries
