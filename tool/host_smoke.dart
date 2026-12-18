@@ -404,7 +404,7 @@ Future<void> main(List<String> args) async {
         '--driver=test_driver/integration_test.dart',
         '--target=$browserTarget',
         '--driver-port=$driverPort',
-        '--web-port=${apiPort + 200}',
+        '--web-port=0',
         '--web-hostname=localhost',
         '--headless',
         '--dart-define-from-file=$root/.local/test_defines.json',
@@ -998,6 +998,16 @@ final class _RecurringInvitationSmoke {
         'PASS: single occurrence COUNTER acceptance and detached Apply across two authenticated synthetic hosts.',
       );
       return;
+    }
+    final deadline = DateTime.now().add(const Duration(seconds: 15));
+    while ((await events.listEventCounters(eventId))
+            .singleWhere((row) => row.proposalId == review.proposalId)
+            .declineState !=
+        cal.CalendarSchedulingDeliveryState.accepted) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw StateError('Occurrence COUNTER decline was not accepted');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     final correlated = await attendee.schedulingDemo
         .receiveCorrelatedDeclineForDemo(

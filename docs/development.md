@@ -175,7 +175,7 @@ The full Flutter journey has a six-minute outer process guard, including compila
 
 ## Alarm worker process check
 
-`dart run tool/alarm_work_smoke.dart` starts two real isolated Serverpod test hosts on ports 18380–18382 and 18480–18482. Each verifies `calendar_example_test` before applying generated migrations. The harness creates only synthetic namespaced rows, races committed leases, kills the winning owned process, waits for its short test lease, and verifies takeover/stale fencing before cleanup. Test-control files/logs stay under ignored `.local/`; file communication is only harness control, never work ownership. Root `tool/check.ps1` runs this once per broad batch after database checks. Keep these ports free and do not run competing local check harnesses against the same synthetic database.
+`dart run tool/alarm_work_smoke.dart` starts two real isolated Serverpod test hosts with OS-assigned listener ports. Each verifies `calendar_example_test` before applying generated migrations. The harness creates only synthetic namespaced rows, races committed leases, kills the winning owned process, waits for its short test lease, and verifies takeover/stale fencing before cleanup. Test-control files/logs stay under ignored `.local/`; file communication is only harness control, never work ownership. Root `tool/check.ps1` runs this once per broad batch after database checks. Run harnesses that use the same synthetic database serially.
 
 
 ## Reusable live notification increment, 2026-10-25

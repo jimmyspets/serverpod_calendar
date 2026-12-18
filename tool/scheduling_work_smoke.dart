@@ -55,7 +55,9 @@ Future<void> main(List<String> args) async {
   final counter = args.contains('--counter') || instanceCounter;
   final organizerAdd = args.contains('--organizer-add');
   final replyBatch = args.contains('--reply-batch');
+  // Avoid recompiling the probe on each Windows process restart.
   final compiled =
+      Platform.isWindows ||
       informationOccurrences ||
       args.contains('--compiled') ||
       refresh ||

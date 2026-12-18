@@ -62,9 +62,9 @@ Future<void> main() async {
       workingDirectory:
           '$root/example/calendar_example/calendar_example_server',
       environment: {
-        'SERVERPOD_API_SERVER_PORT': name == 'a' ? '18380' : '18480',
-        'SERVERPOD_INSIGHTS_SERVER_PORT': name == 'a' ? '18381' : '18481',
-        'SERVERPOD_WEB_SERVER_PORT': name == 'a' ? '18382' : '18482',
+        'SERVERPOD_API_SERVER_PORT': '0',
+        'SERVERPOD_INSIGHTS_SERVER_PORT': '0',
+        'SERVERPOD_WEB_SERVER_PORT': '0',
       },
     );
     final log = File('$root/.local/notification-worker-$name.err.log')

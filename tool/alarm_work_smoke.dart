@@ -65,15 +65,9 @@ Future<void> main(List<String> args) async {
       workingDirectory:
           '$root/example/calendar_example/calendar_example_server',
       environment: {
-        'SERVERPOD_API_SERVER_PORT': managedProbe
-            ? (name == 'a' ? '20380' : '20480')
-            : (name == 'a' ? '18380' : '18480'),
-        'SERVERPOD_INSIGHTS_SERVER_PORT': managedProbe
-            ? (name == 'a' ? '20381' : '20481')
-            : (name == 'a' ? '18381' : '18481'),
-        'SERVERPOD_WEB_SERVER_PORT': managedProbe
-            ? (name == 'a' ? '20382' : '20482')
-            : (name == 'a' ? '18382' : '18482'),
+        'SERVERPOD_API_SERVER_PORT': '0',
+        'SERVERPOD_INSIGHTS_SERVER_PORT': '0',
+        'SERVERPOD_WEB_SERVER_PORT': '0',
       },
     );
     final log = File('$root/.local/alarm-worker-$name.err.log').openWrite();
