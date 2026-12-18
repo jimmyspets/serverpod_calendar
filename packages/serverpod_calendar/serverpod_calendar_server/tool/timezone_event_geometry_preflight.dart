@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:serverpod/serverpod.dart' show UuidValue;
 import 'package:serverpod_calendar_core/serverpod_calendar_core.dart';
 import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart'
     show
@@ -14,6 +15,8 @@ import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart'
         parseIcalendarFreeBusyMessage,
         parseIcalendarSchedulingMessage;
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
+import 'package:serverpod_calendar_server/src/calendar_module.dart'
+    show verifyRetainedOrganizerCheckpoint;
 // The offline command uses the same canonical DATE decoder as event storage.
 import 'package:serverpod_calendar_server/src/event_values.dart'
     show
@@ -67,6 +70,7 @@ part 'timezone_calendar_combined_preflight.dart';
 part 'timezone_freebusy_snapshot_preflight.dart';
 part 'timezone_freebusy_source_refs_preflight.dart';
 part 'timezone_organizer_wire_preflight.dart';
+part 'timezone_organizer_checkpoint_preflight.dart';
 part 'timezone_date_event_horizon_preflight.dart';
 part 'timezone_date_task_horizon_preflight.dart';
 part 'timezone_event_originals_preflight.dart';
@@ -88,6 +92,7 @@ void main(List<String> args) {
       args.firstOrNull == '--calendar-bookings' || bookingOverlaps;
   final calendarCombined = args.firstOrNull == '--calendar-coverage';
   final freeBusySnapshot = args.firstOrNull == '--freebusy-snapshot';
+  final organizerCheckpoint = args.firstOrNull == '--organizer-checkpoint';
   final organizerWire = args.firstOrNull == '--organizer-wire';
   final freeBusySourceRefs = args.firstOrNull == '--freebusy-source-refs';
   final tasks = args.firstOrNull == '--tasks';
@@ -99,7 +104,8 @@ void main(List<String> args) {
   final eventSpans = args.firstOrNull == '--event-spans' || horizon;
   final eventOriginals = args.firstOrNull == '--event-originals';
   final taskOriginals = args.firstOrNull == '--task-originals';
-  if (organizerWire ||
+  if (organizerCheckpoint ||
+      organizerWire ||
       freeBusySourceRefs ||
       freeBusySnapshot ||
       calendarCombined ||
@@ -115,14 +121,16 @@ void main(List<String> args) {
   if (args.length != 5) {
     stderr.writeln(
       'Usage: dart run packages/serverpod_calendar/serverpod_calendar_server/'
-      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--organizer-wire|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
+      'tool/timezone_event_geometry_preflight.dart [--tasks|--availability|--availability-horizon|--calendar-availability|--calendar-bookings|--calendar-booking-overlaps|--calendar-coverage|--freebusy-snapshot|--freebusy-source-refs|--organizer-wire|--organizer-checkpoint|--event-originals|--task-originals|--event-spans|--event-horizon|--task-horizon] '
       'OLD.tzf OLD_TOOLCHAIN.json CANDIDATE.tzf CANDIDATE_TOOLCHAIN.json PAGE.json',
     );
     exitCode = 64;
     return;
   }
   try {
-    final pageLimit = freeBusySourceRefs
+    final pageLimit = organizerCheckpoint
+        ? 7 * 1024 * 1024
+        : freeBusySourceRefs
         ? 5 * 1024 * 1024
         : organizerWire
         ? 3 * 1024 * 1024
@@ -149,7 +157,9 @@ void main(List<String> args) {
     }
     final page = jsonDecode(utf8.decode(encoded));
     final paths = args.take(4).toList();
-    final result = organizerWire
+    final result = organizerCheckpoint
+        ? _proveOrganizerCheckpoint(page, paths)
+        : organizerWire
         ? _proveOrganizerWire(page, paths)
         : freeBusySourceRefs
         ? _proveFreeBusySourceRefs(page, paths)

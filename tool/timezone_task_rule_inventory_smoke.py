@@ -785,6 +785,25 @@ def verify(database):
     assert invalid_wire.returncode == 0, invalid_wire.stderr
     assert json.loads(invalid_wire.stdout)["reason"] == "invalidPublicationWire"
 
+    organizer_checkpoint_read = f'''
+        SELECT public.serverpod_calendar_read_timezone_organizer_checkpoint(
+            '{upgrade}', 1, 10, '{organizer_delivery}'
+        );
+    '''
+    checkpoint_capture = sql(database,
+        f"BEGIN; {organizer_wire_setup(organizer_wire)} {organizer_checkpoint_read} ROLLBACK;")
+    checkpoint_page = json.loads(checkpoint_capture.splitlines()[-2])
+    private_checkpoint = json.loads(checkpoint_page["checkpointInputJson"])
+    assert private_checkpoint["publication"]["stamp"].endswith("Z")
+    assert private_checkpoint["publication"]["payload"] == organizer_wire
+    bad_checkpoint = proof_cli(checkpoint_page, mode="--organizer-checkpoint")
+    assert bad_checkpoint.returncode == 0, bad_checkpoint.stderr
+    checkpoint_result = json.loads(bad_checkpoint.stdout)
+    assert checkpoint_result["outcome"] == "blocked"
+    assert checkpoint_result["reason"] == "invalidRetainedCheckpoint"
+    assert checkpoint_result["checkpointInputDigest"] == checkpoint_page["checkpointInputDigest"]
+    assert "private" not in bad_checkpoint.stdout and "@example.test" not in bad_checkpoint.stdout
+
     refs_read = f'''
         SELECT public.serverpod_calendar_read_timezone_freebusy_source_refs(
             '{upgrade}', 1, 10, '{delivery_prefix}1'
@@ -1356,6 +1375,7 @@ def main():
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
                 "timezone_organizer_wire_inputs_v1.sql", "timezone_organizer_wire_results_v1.sql",
+                "timezone_organizer_checkpoint_inputs_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))

@@ -255,8 +255,14 @@ and checks its named zones across both artifacts. Keep the captured page
 out of logs and version control. Submit the result to
 `serverpod_calendar_record_timezone_organizer_wire`. It rechecks the
 capture and stores an idempotent wire result that abort can remove.
-The saved checkpoint and current event still need their own projection
-proof before any delivery disposition.
+Use `serverpod_calendar_read_timezone_organizer_checkpoint` and
+`--organizer-checkpoint` for the private retained publication and
+meeting capture. The check runs the same checkpoint readers as the
+worker under the exact old build and verifies the saved binding. Its
+output contains digests and the publication kind or a blocker. Keep
+the capture out of logs and version control. The candidate checkpoint
+projection and current event still need proof before any delivery
+disposition.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
