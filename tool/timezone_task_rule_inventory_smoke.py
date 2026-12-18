@@ -751,16 +751,19 @@ def verify(database):
         "ATTENDEE:mailto:synthetic-recipient@example.test", "END:VEVENT", "END:VCALENDAR", "",
     ])
 
-    def captured_organizer_wire(payload, uid="synthetic-private-uid"):
+
+    def organizer_wire_setup(payload, uid="synthetic-private-uid"):
         payload_bytes = payload.encode()
         digest = sha256(payload_bytes).hexdigest()
-        result = sql(database, f'''
-            BEGIN; {organizer_setup} {organizer_capture}
+        return f'''
+            {organizer_setup} {organizer_capture}
             UPDATE public.serverpod_calendar_scheduling_publication
             SET payload = convert_from(decode('{payload_bytes.hex()}', 'hex'), 'UTF8'), "payloadDigest" = '{digest}', "protocolUid" = '{uid}'
             WHERE id = '{organizer_publication}';
-            {organizer_wire_read} ROLLBACK;
-        ''')
+        '''
+
+    def captured_organizer_wire(payload, uid="synthetic-private-uid"):
+        result = sql(database, f"BEGIN; {organizer_wire_setup(payload, uid)} {organizer_wire_read} ROLLBACK;")
         return json.loads(result.splitlines()[-2])
 
     wire_page = captured_organizer_wire(organizer_wire)
@@ -1265,6 +1268,36 @@ def verify(database):
     assert sql(database, f"SELECT outcome FROM {refs_evidence_table};") == "blocked"
     assert sql(database, f"SELECT state FROM public.{deliveries} WHERE id = '{delivery_prefix}1';") == "queued"
 
+
+    # Record against a committed capture so process-loss retries see the same inputs.
+    sql(database, f"BEGIN; {organizer_wire_setup(organizer_wire)} COMMIT;")
+    organizer_record = "public.serverpod_calendar_record_timezone_organizer_wire"
+    organizer_evidence_table = "public.serverpod_calendar_timezone_organizer_wire_evidence"
+
+    def record_organizer_wire(report):
+        return f"SELECT * FROM {organizer_record}('{upgrade}', 1, 10, '{organizer_delivery}', $report${json.dumps(report)}$report$);"
+
+    captured_wire = json.loads(sql(database, organizer_wire_read))
+    parsed_wire = proof_cli(captured_wire, mode="--organizer-wire")
+    assert parsed_wire.returncode == 0, parsed_wire.stderr
+    organizer_report = json.loads(parsed_wire.stdout)
+    assert organizer_report["outcome"] == "wireEquivalent"
+    organizer_stmt = record_organizer_wire(organizer_report)
+    sql(database, record_organizer_wire({**organizer_report, "zoneCount": 65}),
+        expected_error="zone count exceeds its bound")
+    sql(database, record_organizer_wire({**organizer_report, "payload": "private text"}),
+        expected_error="Invalid organizer wire zone count")
+    sql(database, f"BEGIN; {organizer_attempt} {organizer_stmt} ROLLBACK;",
+        expected_error="does not match the current capture")
+    lose_session(database, organizer_stmt, committed=False, function_name=organizer_record)
+    assert sql(database, f"SELECT count(*) FROM {organizer_evidence_table};") == "0"
+    lose_session(database, organizer_stmt, committed=True, function_name=organizer_record)
+    assert sql(database, organizer_stmt) == "0"
+    assert sql(database, f"SELECT outcome FROM {organizer_evidence_table};") == "wireEquivalent"
+    sql(database, record_organizer_wire({**organizer_report, "zoneCount": 0}),
+        expected_error="conflicts with its recorded result")
+    assert sql(database, f"SELECT state FROM public.serverpod_calendar_scheduling_delivery WHERE id = '{organizer_delivery}';") == "pending"
+
     sql(database, f"UPDATE {SCOPES} SET revision = 10 WHERE id = 10;")
     sql(database, page("task"), expected_error="scope revision changed")
     sql(database, task_inputs("zoned"), expected_error="scope revision changed")
@@ -1276,10 +1309,11 @@ def verify(database):
     assert sql(database, abort) == "2|f|1"
     sql(database, page("availability"), expected_error="matching closed activation gate")
     sql(database, task_inputs("zoned"), expected_error="matching closed activation gate")
-    for _ in range(15):
+    for _ in range(17):
         assert sql(database, abort) == "2|f|1"
     assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "2|t|2"
+    assert sql(database, abort) == "1|t|2"
+    assert sql(database, f"SELECT count(*) FROM {organizer_evidence_table};") == "0"
     assert sql(database, f"SELECT count(*) FROM {refs_evidence_table};") == "0"
     assert sql(database, f"SELECT count(*) FROM {snapshot_evidence_table};") == "0"
     assert sql(database, f"SELECT count(*) FROM {checkpoint_table};") == "0"
@@ -1321,7 +1355,7 @@ def main():
                 "timezone_freebusy_delivery_evidence_v1.sql", "timezone_freebusy_snapshot_inputs_v1.sql",
                 "timezone_freebusy_snapshot_results_v1.sql", "timezone_freebusy_source_refs_v1.sql",
                 "timezone_freebusy_source_ref_results_v1.sql", "timezone_organizer_delivery_evidence_v1.sql",
-                "timezone_organizer_wire_inputs_v1.sql",
+                "timezone_organizer_wire_inputs_v1.sql", "timezone_organizer_wire_results_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))

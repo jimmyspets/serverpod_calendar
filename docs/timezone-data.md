@@ -252,8 +252,11 @@ Pass the private page from
 `--organizer-wire` to check the saved scheduling packet using the old
 build. The result binds the wire, publication and delivery evidence
 and checks its named zones across both artifacts. Keep the captured page
-out of logs and version control. The saved checkpoint and current event
-still need their own projection proof before any delivery disposition.
+out of logs and version control. Submit the result to
+`serverpod_calendar_record_timezone_organizer_wire`. It rechecks the
+capture and stores an idempotent wire result that abort can remove.
+The saved checkpoint and current event still need their own projection
+proof before any delivery disposition.
 
 The typed `compareZonedRecurrenceMembership` tool entry point checks up
 to 128 requested original wall identities for one exact named-zone series.
