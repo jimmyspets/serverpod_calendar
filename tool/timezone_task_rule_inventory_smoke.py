@@ -20,6 +20,8 @@ EVENTS = "public.serverpod_calendar_capture_timezone_events"
 READ = "public.serverpod_calendar_read_timezone_task_inputs"
 RECORD_RULE = "public.serverpod_calendar_record_timezone_availability_results"
 GEOMETRY = "public.serverpod_calendar_timezone_availability_geometry"
+TASK_MEMBERSHIP = "public.serverpod_calendar_timezone_task_membership"
+RECORD_TASK_ORIGINALS = "public.serverpod_calendar_record_timezone_task_original_results"
 READ_TASK_ORIGINALS = "public.serverpod_calendar_read_timezone_task_originals"
 READ_RULE = "public.serverpod_calendar_read_timezone_availability_inputs"
 RECORD = "public.serverpod_calendar_record_timezone_task_results"
@@ -355,11 +357,29 @@ def verify(database):
     proved = proof_cli(history_page, mode="--task-originals")
     if proved.returncode:
         raise RuntimeError(proved.stderr)
-    [proof] = json.loads(proved.stdout)["entries"]
+    history_report = json.loads(proved.stdout)
+    [proof] = history_report["entries"]
     assert proof["outcome"] == "unchanged" and proof["inputDigest"] == task_entry["inputDigest"]
     assert [row["instant"] for row in proof["membership"]["candidate"]["originals"]] == [
         "2030-01-05T08:00:00.000Z", "2030-01-04T08:00:00.000Z",
     ]
+    def record_history(report=history_report):
+        return f"SELECT * FROM {RECORD_TASK_ORIGINALS}('{upgrade}', 1, 10, NULL, $report${json.dumps(report)}$report$);"
+
+    shifted = deepcopy(history_report)
+    shifted["entries"][0]["membership"]["candidate"]["originals"].reverse()
+    sql(database, record_history(shifted), expected_error="Invalid recurring task membership proof")
+    stale_history = deepcopy(history_report)
+    stale_history["entries"][0]["taskRevision"] = 7
+    sql(database, record_history(stale_history), expected_error="membership input changed")
+    lose_session(database, record_history(), committed=False, function_name=RECORD_TASK_ORIGINALS)
+    assert sql(database, f"SELECT count(*) FROM {TASK_MEMBERSHIP};") == "0"
+    lose_session(database, record_history(), committed=True, function_name=RECORD_TASK_ORIGINALS)
+    assert sql(database, record_history()) == "0"
+    shifted = deepcopy(history_report)
+    shifted["entries"][0]["membership"]["candidate"]["originals"][0]["instant"] = "2030-01-05T08:01:00.000Z"
+    shifted["entries"][0]["outcome"] = "changed"
+    sql(database, record_history(shifted), expected_error="conflicts with its recorded result")
     broken = deepcopy(history_page)
     raw["dependencies"][1]["key"] = "mismatched-history-key"
     altered = json.dumps(raw)
@@ -378,6 +398,7 @@ def verify(database):
     """)
     [limited] = json.loads(sql(database, history_read))["items"]
     assert json.loads(limited["recurrenceJson"]) == {"overLimit": True}
+    sql(database, record_history(), expected_error="membership input changed")
     assert sql(database, f"SELECT count(*) FROM {TIMING} WHERE outcome = 'blocked';") == "1"
     sql(database, f"UPDATE {SCOPES} SET revision = 10 WHERE id = 10;")
     sql(database, page("task"), expected_error="scope revision changed")
@@ -389,8 +410,9 @@ def verify(database):
     sql(database, task_inputs("zoned"), expected_error="matching closed activation gate")
     for _ in range(7):
         assert sql(database, abort) == "2|f|1"
-    assert sql(database, abort) == "1|t|2"
+    assert sql(database, abort) == "2|t|2"
     assert sql(database, f"SELECT count(*) FROM {TIMING};") == "0"
+    assert sql(database, f"SELECT count(*) FROM {TASK_MEMBERSHIP};") == "0"
     assert sql(database, f"SELECT count(*) FROM {GEOMETRY};") == "0"
     assert sql(database, f"SELECT count(*) FROM {WORK};") == "0"
     assert sql(database, f"SELECT count(*) FROM {CURSORS};") == "0"
@@ -409,7 +431,9 @@ def main():
                 "timezone_event_inventory_v1.sql", "timezone_task_rule_inventory_v1.sql",
                 "timezone_task_inputs_v1.sql", "timezone_task_results_v1.sql",
                 "timezone_availability_inputs_v1.sql", "timezone_availability_results_v1.sql",
-                "timezone_task_originals_v1.sql",
+                "timezone_task_originals_v1.sql", "timezone_event_date_inputs_v1.sql",
+                "timezone_event_date_results_v1.sql", "timezone_event_originals_v1.sql",
+                "timezone_event_original_results_v1.sql", "timezone_task_original_results_v1.sql",
             )
         )):
             sql(database, path.read_text(encoding="utf-8"))
