@@ -120,6 +120,22 @@ Map<String, Object> compareRecurringEventHorizon({
   final after = zoneId == null
       ? before
       : project(candidate.locations[zoneId], candidate.zones[zoneId]);
+  return _recurringHorizonReport(
+    current: (iana: current.iana, sha256: current.digest),
+    candidate: (iana: candidate.iana, sha256: candidate.digest),
+    zoneId: zoneId,
+    before: before,
+    after: after,
+  );
+}
+
+Map<String, Object> _recurringHorizonReport({
+  required ({String iana, String sha256}) current,
+  required ({String iana, String sha256}) candidate,
+  required String? zoneId,
+  required _RecurringSpanProjection before,
+  required _RecurringSpanProjection after,
+}) {
   final oldSpans = before.spans;
   final newSpans = after.spans;
   final blocked = oldSpans == null || newSpans == null;
@@ -136,8 +152,8 @@ Map<String, Object> compareRecurringEventHorizon({
           return replacement != null && replacement != entry.value;
         }).length;
   return {
-    'currentArtifact': {'iana': current.iana, 'sha256': current.digest},
-    'candidateArtifact': {'iana': candidate.iana, 'sha256': candidate.digest},
+    'currentArtifact': {'iana': current.iana, 'sha256': current.sha256},
+    'candidateArtifact': {'iana': candidate.iana, 'sha256': candidate.sha256},
     'profile': 2,
     'zone': ?zoneId,
     'current': _horizonSummary(before),

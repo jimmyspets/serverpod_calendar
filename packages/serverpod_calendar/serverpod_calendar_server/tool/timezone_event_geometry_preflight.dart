@@ -6,13 +6,14 @@ import 'package:serverpod_calendar_core/serverpod_calendar_core.dart';
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 // The offline command uses the same canonical DATE decoder as event storage.
 import 'package:serverpod_calendar_server/src/event_values.dart'
-    show eventTimedRule, validateEventTiming;
+    show eventDateRule, eventTimedRule, validateEventTiming;
 
 import 'package:serverpod_calendar_server/src/task_recurrence_values.dart'
     show encodeTaskOriginalKey;
 
 import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
     show
+        compareDateRecurringHorizonFiles,
         compareTimezoneArtifactFiles,
         compareZonedRecurrenceMembershipFiles,
         compareRecurringEventHorizonFiles,
@@ -21,6 +22,7 @@ import '../../../serverpod_calendar_core/tool/compare_timezone_artifacts.dart'
         ZonedRecurringTimingChanges;
 
 part 'timezone_availability_geometry_preflight.dart';
+part 'timezone_date_event_horizon_preflight.dart';
 part 'timezone_event_originals_preflight.dart';
 part 'timezone_event_spans_preflight.dart';
 

@@ -49,7 +49,7 @@ Map<String, Object> _recurringGeometryProof(
           for (final entry in spans.entries)
             {
               'original': entry.key,
-              'start': entry.value.start,
+              'start': entry.value.start!,
               'endExclusive': ?entry.value.endExclusive,
             },
         ],
@@ -71,7 +71,7 @@ Map<String, Object> _recurringGeometryProof(
   };
 }
 
-typedef _RecurringUtcSpan = ({String start, String? endExclusive});
+typedef _RecurringUtcSpan = ({String? start, String? endExclusive});
 typedef _RecurringSpanProjection = ({
   String status,
   Map<String, _RecurringUtcSpan>? spans,
