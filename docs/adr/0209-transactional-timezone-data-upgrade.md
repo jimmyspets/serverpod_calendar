@@ -119,7 +119,7 @@ any claimed baseline profile and digest, and records the equivalent result
 or blocker. Exact retries are idempotent and abort removes the evidence
 within the shared cleanup budget. Per-family status counts distinguish
 missing results from blockers and equivalent results after the inventories
-are complete. Baseline staging and application remain open.
+are complete. Baseline staging is implemented. Application remains part of final activation.
 
 Relative reminders tied to affected originals are reconciled on the
 candidate timing. Preserve personal actions, already accepted firings
@@ -627,9 +627,10 @@ detects both changes. Also verify wrong artifacts, budget exhaustion,
 blocked findings, and abort preserve the original active identity and
 calendar rows.
 
-### Retained baseline staging proposal
+### Retained baseline staging
 
-Review this first action independently. It covers the event, task and
+The maintainer approved the first baseline staging action in PR #321.
+It covers the event, task and
 availability import profiles that already yield an equivalent retained
 source result. A missing result or blocker prevents scope readiness.
 
@@ -653,7 +654,7 @@ source result. A missing result or blocker prevents scope readiness.
   and to the recaptured source. An exact replay returns the prior result.
   Conflicting or stale evidence rejects the page. Bounded abort deletes
   stages before the retained evidence they reference.
-- Propose a per-upgrade baseline action cap of 256 rows and 32 MiB total
+- Enforce the approved per-upgrade baseline action cap of 256 rows and 32 MiB total
   stored baseline JSON measured before application. Charge the complete
   JSON column size, because updating even one field rewrites that value.
   A same-profile action uses a verification slot and spends zero rewrite
@@ -676,6 +677,12 @@ source result. A missing result or blocker prevents scope readiness.
   when final activation fails. After a successful switch, verify that the
   same imported state remains usable through a candidate host and that an
   old-generation host stays fenced.
+
+The [owner staging procedure](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_baseline_staging_v1.sql)
+implements the page, equivalence and budget checks. The
+[candidate proof mode](../../packages/serverpod_calendar/serverpod_calendar_server/tool/timezone_retained_import_source_proof.dart)
+validates an in-memory copy with the candidate profile under the exact
+compiled candidate build. Neither operation changes the live baseline.
 
 ## Alternatives and rollback
 
