@@ -174,6 +174,11 @@ try {
   if (-not $SkipBrowser) { $smokeArgs += '--flutter' }
   if (-not $SkipBrowser) { & "$PSScriptRoot/setup-webdriver.ps1" }
   Invoke-Checked dart $smokeArgs
+  $previousHttpAdapter = $env:SERVERPOD_HTTP_ADAPTER
+  try {
+    $env:SERVERPOD_HTTP_ADAPTER = 'io'
+    Invoke-Checked dart @('run', 'tool/host_smoke.dart', '--feeds-only')
+  } finally { $env:SERVERPOD_HTTP_ADAPTER = $previousHttpAdapter }
   Push-Location $ExampleFlutter
   try { Invoke-Checked flutter @('build', 'web', '--no-pub') }
   finally { Pop-Location }

@@ -4,11 +4,11 @@ Status: **scoped native calendar/event/availability implementation plus pure iCa
 
 ## Pinned tools and packages
 
-Use Flutter **3.50.1 stable**, bundled Dart **3.14.0**, and Serverpod CLI/runtime/auth/client/test packages **4.1.2**. Pins are recorded in `toolchain.json`, `.flutter-version`, SDK constraints and package manifests; `pubspec.lock` locks the workspace resolution. Docker/Compose are required; the initial local checks used Docker **29.8.2** and Compose **v5.6.0**. Compose images are pinned by digest in the Compose file and toolchain.json. Chrome, a matching ChromeDriver and PowerShell 7 are used by the local scripts. The browser setup helper downloads a matching official Windows ChromeDriver into ignored .local/webdriver when absent or when its build no longer matches installed Chrome; CHROMEDRIVER can point to an existing driver. Transitive dependencies can include prerelease dependencies selected by the stable Serverpod release; the lockfile records actual resolution.
+Use Flutter **3.50.1 stable**, bundled Dart **3.14.0**, and Serverpod CLI/runtime/auth/client/test packages **4.2.0**. Pins are recorded in `toolchain.json`, `.flutter-version`, SDK constraints and package manifests; `pubspec.lock` locks the workspace resolution. Docker/Compose are required; the initial local checks used Docker **29.8.2** and Compose **v5.6.0**. Compose images are pinned by digest in the Compose file and toolchain.json. Chrome, a matching ChromeDriver and PowerShell 7 are used by the local scripts. The browser setup helper downloads a matching official Windows ChromeDriver into ignored .local/webdriver when absent or when its build no longer matches installed Chrome; CHROMEDRIVER can point to an existing driver. Transitive dependencies can include prerelease dependencies selected by the stable Serverpod release; the lockfile records actual resolution.
 
 The Flutter example and its tests import standalone `material_ui` after Flutter 3.50 deprecated the SDK Material library. [Flutter migration guide](https://docs.flutter.dev/release/breaking-changes/material-ui-and-cupertino-ui)
 
-The two-host feed smoke test accepts the known 304 zero Content-Length only for the locked Serverpod 4.1.2 and relic_io 2.0.1 pair. [Calendar issue #209](https://github.com/jimmyspets/serverpod_calendar/issues/209)
+The two-host feed smoke test requires conditional GET and HEAD to preserve the ETag and report the correct representation length whenever Content-Length is present. See the [feed validation record](feed-304-compatibility.md).
 
 The connected host smoke test uses ChromeDriver port 18444 by default. Set
 `CALENDAR_TEST_CHROMEDRIVER_PORT` to an available port when another application
@@ -338,7 +338,7 @@ ADR 0167 adds `test/integration/restoration_single_application_test.dart` to the
 
 See [the approved implementation](restoration-range-applications.md). Grouped checks include restoration_range_application_test.dart, the --restored-ranges two-host recovery profile, generated-client/feed coverage and the connected --range-applications Flutter journey. Actual conclusions are recorded separately in [validation](scaffold-validation.md).
 
-Current Serverpod dependency alignment is documented in [the 4.1.2 upgrade record](serverpod-4.1.2-upgrade.md); earlier tool observations retain their original dates and versions.
+Current Serverpod dependency alignment is documented in [the 4.2.0 upgrade record](serverpod-4.2-upgrade.md); earlier tool observations retain their original dates and versions.
 
 The approved [pure re-cancellation batch](range-recancellation-projection.md) uses focused module test/unit/invitation_range_recancellation_values_test.dart plus complete module VM/Chrome checks. The selected native guard regressions assert that pure success does not enable durable repeated cycles. No model/endpoint generation or Flutter journey change is required by this pure helper.
 

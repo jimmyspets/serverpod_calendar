@@ -505,17 +505,22 @@ Future<void> feedSmoke(
       (await _fetch(otherUrl.replace(port: 18282))).code == 200,
       'Transport failure stopped the host',
     );
-    var redacted = false;
-    final deadline = DateTime.now().add(const Duration(seconds: 3));
-    while (!redacted && DateTime.now().isBefore(deadline)) {
-      redacted = (await File(
-        '.local/host-smoke-b.log',
-      ).readAsString()).contains('[calendar feed request redacted]');
-      if (!redacted) {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
+    // The I/O adapter logs this fault with the request URI. The native
+    // adapter closes the response without logging it. Both paths are
+    // checked for bearer credentials before the probe completes.
+    if (Platform.environment['SERVERPOD_HTTP_ADAPTER'] == 'io') {
+      var redacted = false;
+      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      while (!redacted && DateTime.now().isBefore(deadline)) {
+        redacted = (await File(
+          '.local/host-smoke-b.log',
+        ).readAsString()).contains('[calendar feed request redacted]');
+        if (!redacted) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
       }
+      _require(redacted, 'Framework transport diagnostics were not redacted');
     }
-    _require(redacted, 'Framework transport diagnostics were not redacted');
     Future<Object?> attempt(Future<Object?> request) async {
       try {
         return await request;
