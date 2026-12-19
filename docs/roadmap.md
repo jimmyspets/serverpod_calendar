@@ -458,7 +458,7 @@ Local runtime evidence exists for the implemented native slices under [scaffold 
 
 - [x] Record local SDK pins, executable setup/check instructions and passing scoped unit/database/two-host/Flutter evidence through ADR 0056. This is the current baseline, not complete FR/NFR acceptance.
 - [x] Verify the connected Flutter browser target against independently started hosts and fresh synthetic storage with the corrected timeout. The browser-only check covers the connected invitation and live-reminder journeys.
-- [ ] A clean checkout starts the pinned Serverpod/Flutter host with fresh migrations, synthetic host identities/resources and verified setup. Demonstrate calendars, recurring tasks/events, scheduling, rules/search, secret feeds and connected Flutter notifications through generated clients.
+- [x] A clean checkout starts the pinned Serverpod/Flutter host with fresh migrations, synthetic host identities/resources and verified setup. Demonstrate calendars, recurring tasks/events, scheduling, rules/search, secret feeds and connected Flutter notifications through generated clients.
 - [ ] Gather evidence for FR-01 through FR-31 and NFR-01 through NFR-15, including authorization, stale revisions, restart/rollback, protocol/negative fixtures, cache isolation and alarm/mail crash recovery. Automated real-host/Flutter journeys and multiple-active-instance failure/recovery checks are required; feed-subset compatibility and connected notification example evidence remain independent release checks.
 - [x] Prepare package-level licenses, descriptions, READMEs and changelogs for the eight reusable packages at 0.1.0. See the [package release record](first-version-packaging.md).
 - [ ] Record versions, directions, fixtures, known gaps, operational limits and best-effort delivery/refresh/downloaded-copy limitations. Finish publication dry runs in dependency order after package availability and version constraints are verified. Publication is a separate decision. Reuse existing local native evidence and supply the missing protocol, worker/recovery, CI and external-client evidence.
@@ -1223,7 +1223,7 @@ Accepted [ADR 0182](adr/0182-native-event-information-publication.md) authorizes
 - [x] Verify the 4.1.2 upgrade PR's inspection and runtime jobs with the approved test exception.
 - [x] Validate a narrow Relic I/O patch against the strict two-host feed smoke in an isolated checkout. See [the candidate and actual result](feed-304-compatibility.md#adapter-candidate-and-local-validation).
 - [x] Verify full hosted inspection and runtime on the merged stack at `f6c2994` with the approved feed exception. [Run 46131904608](https://github.com/jimmyspets/serverpod_calendar/actions/runs/46131904608)
-- [ ] Adopt a compatible fix for [Relic issue #454](https://github.com/serverpod/relic/issues/454), remove the exception and pass the strict two-host smoke test and full repository checks.
+- [x] Adopt a compatible fix for [Relic issue #454](https://github.com/serverpod/relic/issues/454), remove the exception and pass the strict two-host smoke test and full repository checks.
 
 ## Whole-series lifecycle with a published cutoff
 

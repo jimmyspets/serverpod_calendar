@@ -75,3 +75,11 @@ locked package resolution, compiled host build and
 `dart run tool/host_smoke.dart --feeds-only` passed on two synthetic hosts
 with a fresh PostgreSQL test database. The test also verified HEAD 200,
 revocation, publication withdrawal and competing writes.
+
+The full pinned `tool/check.ps1` run passed using the 2.1.1 lockfile
+from commit `b393949b`. It covered clean-checkout setup, generated
+code stability, VM and browser tests, fresh and populated migrations,
+two-host process loss and recovery, generated clients and feeds,
+connected Flutter and the JavaScript Flutter Web build. The Web build
+reported a WebAssembly compatibility diagnostic from the Google
+Identity Services dependency. Hosted repository checks were paused.
