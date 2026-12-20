@@ -36,6 +36,26 @@ These were archive checks with a staged dependency graph. Public registry
 resolution of the five downstream packages and runtime compatibility across
 the candidate ranges still need verification.
 
+### Serverpod 4.2.0 archive rehearsal
+
+The 2026-12-20 audit extracted the eight reusable packages from main at
+`89b4fad6` into a disposable Git index. It repeated
+`dart pub publish --dry-run` with pinned Dart 3.14.0. In those copies,
+the Serverpod constraints were `>=4.2.0 <4.3.0`, timezone was
+`^0.11.2`, crypto was `^3.0.7` and sibling constraints were
+`^0.1.0`. The workspace manifests remain private.
+
+The core and notification package archives passed with zero warnings
+using public dependencies. The five packages that depend on unpublished
+siblings passed with zero warnings using local overrides. Pub reported
+the expected override hints. Archive listings for the calendar, feed and
+notification servers included their migration registries and SQL
+migrations. The audit uploaded no packages.
+
+This rehearsal tests the package archives. Public resolution of the
+downstream packages still requires published siblings, and the
+candidate dependency ranges still need runtime compatibility evidence.
+
 For a public registry, the dependency order is the calendar core and the two
 notification packages, followed by the iCalendar package and calendar client,
 then the calendar server, then the feed client and server. Later steps may run
