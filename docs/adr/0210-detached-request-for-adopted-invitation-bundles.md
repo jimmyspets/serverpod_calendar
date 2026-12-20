@@ -1,6 +1,8 @@
 # ADR 0210 — Detached REQUEST updates for adopted invitation bundles
 
-**Proposed** · 2026-12-20
+**Scope accepted by explicit maintainer agreement** · 2026-12-20
+
+The checkpoint storage amendment below is proposed for separate review.
 
 ## Context
 
@@ -16,7 +18,7 @@ occurrence even if the organizer changes its scheduled time.
 Ordering uses the component identity and its own SEQUENCE and DTSTAMP.
 [RFC 5546 sections 2.1.5 and 3.7.1](https://www.rfc-editor.org/rfc/rfc5546.html#section-2.1.5)
 
-## Proposed scope
+## Accepted scope
 
 Accept one detached VEVENT REQUEST for an existing single-instance
 component of an active, adopted complete bundle. The accepted bundle
@@ -65,7 +67,7 @@ and final application against the actual packet, verified identities,
 current graph, complete proposed graph and current native state under
 the declared policy guarantee.
 
-Propose a distinct detached-bundle source and checkpoint kind, using
+Use a distinct detached-bundle source and checkpoint kind, using
 the existing bounded source rows, private import baseline and latest
 application result. On Apply, bind the latest source descriptor and
 command to the retained effective baseline digest, target and actual
@@ -94,6 +96,40 @@ The existing count, byte and shared work limits apply to the actual
 source and the complete effective graph. Application updates feed,
 booking and alarm planning through the existing event invalidation
 path. It sends no scheduling message and arms no imported alarm.
+
+## Proposed checkpoint storage amendment
+
+The existing application row retains the applied source ID, digest and
+version after the packet expires. The import baseline retains the
+effective graph and every component version. Two occurrences can have
+the same SEQUENCE and DTSTAMP, and the graph cannot identify which one
+came from the last detached packet. The inbox entry identifies the
+series. The target must survive independently of the source row.
+
+Add a nullable, server-only `targetOriginal: CalendarEventTiming?` to
+the existing latest application row. Require it for the detached bundle
+checkpoint and require null for every other kind. Existing rows need no
+backfill. Store only the exact original DATE, UTC or named-zone start,
+with the same start-only validation used for ordinary occurrence
+application. The detached row's sequence and stamp identify that
+component. The master version comes from the effective baseline.
+
+In the Apply transaction, write the target, detached source descriptor
+and command fingerprint together with the effective baseline. Bind the
+command fingerprint to the target, link, recipient and effective
+baseline digest. Check that the retained target resolves to exactly one
+supported component in the baseline and that its version matches,
+including SEQUENCE presence. While the source remains available, also
+check the packet digest, actual original and component projection.
+After expiry, use the checkpoint for effective graph comparison and
+retain the existing source-expiry behavior for packet retries and proof.
+The next complete Apply clears the target. No new history table,
+retention expansion or change to wire data is required.
+
+Verify migration on fresh and upgraded storage. Include two originals
+with identical source versions, a checkpoint read after source pruning,
+rejection of a missing or inconsistent target, and a complete Apply
+that clears the target.
 
 ## Alternatives and acceptance
 
