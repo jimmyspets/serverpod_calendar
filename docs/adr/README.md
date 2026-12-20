@@ -250,5 +250,9 @@ Use the next consecutive number for a new ADR covering a material decision. Incl
   publication, with separate group and correlated request/reply batches.
 
 - [ADR 0209](0209-transactional-timezone-data-upgrade.md) records the
-  approved offline timezone-upgrade design. The database activation
-  model remains under review.
+  approved offline timezone-upgrade design and transactional
+  activation. See the [merged validation](../timezone-coordinated-host-rehearsal-proposal.md#release-evidence).
+
+- [ADR 0210](0210-detached-request-for-adopted-invitation-bundles.md)
+  proposes private review and explicit application of one known
+  detached REQUEST to an adopted invitation bundle.
