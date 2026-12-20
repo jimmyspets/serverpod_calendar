@@ -7,7 +7,6 @@ import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
     as cal;
 import 'package:serverpod_calendar_feed_client/serverpod_calendar_feed_client.dart'
     as feed;
-import 'package:yaml/yaml.dart';
 
 final class _Fetched {
   const _Fetched(this.code, this.headers, this.bytes);
@@ -185,16 +184,25 @@ Future<void> feedSmoke(
           head.headers['content-length'] == '${get.bytes.length}',
       'HEAD differs from GET',
     );
-    final unchanged = await _fetch(
-      survivorUrl,
-      headers: {'If-None-Match': '"unmatched", W/${get.etag}'},
-    );
-    _require(
-      unchanged.code == 304 &&
-          unchanged.bytes.isEmpty &&
-          unchanged.etag == get.etag,
-      'Weak conditional subscription failed',
-    );
+    for (final method in ['GET', 'HEAD']) {
+      final unchanged = await _fetch(
+        survivorUrl,
+        method: method,
+        headers: {'If-None-Match': '"unmatched", W/${get.etag}'},
+      );
+      _require(
+        unchanged.code == 304 &&
+            unchanged.bytes.isEmpty &&
+            unchanged.etag == get.etag,
+        'Weak conditional $method subscription failed',
+      );
+      final contentLength = unchanged.headers['content-length'];
+      _require(
+        contentLength == null || contentLength == '${get.bytes.length}',
+        '$method 304 reported an incorrect representation length: '
+        '$contentLength for ${get.bytes.length} bytes',
+      );
+    }
     if (setTimezoneMaintenance != null) {
       try {
         await setTimezoneMaintenance(true);
@@ -235,31 +243,6 @@ Future<void> feedSmoke(
         'PASS: closed timezone gate rejected both hosts and conditional GET/HEAD.',
       );
     }
-    final contentLength = unchanged.headers['content-length'];
-    var knownRelicZeroLength = false;
-    if (contentLength == '0' && get.bytes.isNotEmpty) {
-      // Remove this exception when the fix in Relic is adopted.
-      // https://github.com/jimmyspets/serverpod_calendar/issues/209
-      final lock =
-          loadYaml(await File('pubspec.lock').readAsString()) as YamlMap;
-      final packages = lock['packages'] as YamlMap;
-      knownRelicZeroLength =
-          packages['serverpod']?['version'] == '4.1.2' &&
-          packages['relic_io']?['version'] == '2.0.1' &&
-          packages['relic_io']?['source'] == 'hosted';
-      if (knownRelicZeroLength) {
-        stdout.writeln(
-          'Known Relic 304 Content-Length exception (calendar issue #209).',
-        );
-      }
-    }
-    _require(
-      contentLength == null ||
-          contentLength == '${get.bytes.length}' ||
-          knownRelicZeroLength,
-      '304 reported an incorrect representation length: '
-      '$contentLength for ${get.bytes.length} bytes',
-    );
     final precondition = await _fetch(
       url,
       headers: {'If-Match': 'W/${get.etag}', 'If-None-Match': get.etag!},
@@ -394,7 +377,10 @@ Future<void> feedSmoke(
       url: 'https://example.invalid/info',
       classification: 'PRIVATE',
       categoryGroups: [
-        cal.CalendarItemCategoryGroup(values: ['Å 🧰', 'Å 🧰'], language: 'sv'),
+        cal.CalendarItemCategoryGroup(
+          values: ['Ã… ðŸ§°', 'Ã… ðŸ§°'],
+          language: 'sv',
+        ),
       ],
       comments: [
         cal.CalendarItemComment(
@@ -437,7 +423,7 @@ Future<void> feedSmoke(
     _require(
       textChanged.code == 200 &&
           textChanged.etag != changed.etag &&
-          textMetadata.contains('CATEGORIES;LANGUAGE=sv:Å 🧰,Å 🧰') &&
+          textMetadata.contains('CATEGORIES;LANGUAGE=sv:Ã… ðŸ§°,Ã… ðŸ§°') &&
           textMetadata.contains('URL:https://example.invalid/info') &&
           textMetadata.contains(
             'COMMENT;LANGUAGE=en;ALTREP="cid:note@example.invalid":First\\nSecond',

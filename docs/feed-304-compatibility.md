@@ -15,7 +15,7 @@ but the Relic 2.0.0 adapter consumes rather than writes a body on 304. Relic's
 response framing also excludes application-supplied Content-Length for 304,
 so setting that header in the existing route does not fix the problem.
 
-The two-host feed smoke test now accepts this specific zero length for
+The two-host feed smoke test temporarily accepted this specific zero length for
 Serverpod 4.1.2 with `relic_io` 2.0.1 under
 [calendar issue #209](https://github.com/jimmyspets/serverpod_calendar/issues/209).
 The wire behavior is tracked in
@@ -60,12 +60,26 @@ dedicated test ports and a fresh synthetic database. The test exception
 applies only to the hosted 2.0.1 artifact, so this run enforced the strict 304
 assertion alongside HEAD, ETags, revocation and publisher withdrawal.
 
-The normal dependency resolution still uses the hosted artifact. Adopt the
-compatible release and rerun the strict test on the normal package graph.
+## Published release validation
 
-After adopting a compatible fix, remove the version-specific test exception
-and run `dart run tool/host_smoke.dart --feeds-only` on the two synthetic hosts.
-The smoke test requires the matching ETag, no body and either an absent
-Content-Length or the length of the corresponding 200 response. Run the full
-repository checks on the same revision. The [current upgrade record](serverpod-4.1-upgrade.md#serverpod-412)
-lists the results obtained with the exception.
+On 2026-12-18, the workspace resolved the published Relic IO, Core and
+Headers packages at 2.1.1 with the existing Serverpod 4.1.2 and Flutter
+3.50.1/Dart 3.14.0 pins. The three Relic packages were the only lockfile
+changes. The 2.1 release includes the upstream 304 fix.
+[Relic IO changelog](https://pub.dev/packages/relic_io/changelog#210)
+
+The version-specific exception was removed. The smoke test now checks
+conditional GET and HEAD for an empty 304 response, the matching ETag and
+either an absent Content-Length or the corresponding 200 length. The
+locked package resolution, compiled host build and
+`dart run tool/host_smoke.dart --feeds-only` passed on two synthetic hosts
+with a fresh PostgreSQL test database. The test also verified HEAD 200,
+revocation, publication withdrawal and competing writes.
+
+The full pinned `tool/check.ps1` run passed using the 2.1.1 lockfile
+from commit `b393949b`. It covered clean-checkout setup, generated
+code stability, VM and browser tests, fresh and populated migrations,
+two-host process loss and recovery, generated clients and feeds,
+connected Flutter and the JavaScript Flutter Web build. The Web build
+reported a WebAssembly compatibility diagnostic from the Google
+Identity Services dependency. Hosted repository checks were paused.
