@@ -45,7 +45,7 @@ with the approved feed-test exception. See the [upgrade validation
 record](serverpod-4.1-upgrade.md#serverpod-412).
 The normal dependency graph now uses published Relic IO 2.1.1 and passes the strict two-host conditional GET and HEAD checks. See the [feed 304 validation](feed-304-compatibility.md#published-release-validation).
 
-The Serverpod 4.2.0 maintenance branch aligns the package and CLI pins, regeneration and the upstream future-call schema. See the [4.2.0 upgrade record](serverpod-4.2-upgrade.md).
+The Serverpod 4.2.0 maintenance branch passed the complete pinned local checks, including the upstream future-call migration, two-host recovery, connected Flutter and strict feeds on both HTTP adapters. See the [4.2.0 upgrade record](serverpod-4.2-upgrade.md).
 
 ADR 0187's approved exceptional-anchor durable implementation is merged through
 [PR #205](https://github.com/jimmyspets/serverpod_calendar/pull/205).

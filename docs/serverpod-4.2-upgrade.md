@@ -36,7 +36,15 @@ timed out once before the second transport checkpoint and passed on
 retry with additional checkpoint diagnostics. Standalone compiled
 worker probes used the I/O fallback because their artifacts do not
 bundle the native library. The compiled example host used the native
-adapter. Full pinned repository validation is tracked in the upgrade PR.
+adapter.
+
+The full pinned repository check passed at `b71c4c054dce`. It covered
+generated-code stability, formatting and analysis, VM and Chrome tests,
+fresh and populated migrations, two-host process loss and recovery,
+authenticated clients, the connected Flutter journey and strict feed
+checks on both HTTP adapters. The JavaScript Flutter Web build passed
+with a WebAssembly compatibility diagnostic from the Google Identity
+Services dependency. Hosted repository checks were paused.
 
 The [4.1 upgrade record](serverpod-4.1-upgrade.md) and
 [Relic compatibility record](feed-304-compatibility.md) retain
