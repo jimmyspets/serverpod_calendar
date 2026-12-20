@@ -1,8 +1,8 @@
 # ADR 0210 — Detached REQUEST updates for adopted invitation bundles
 
-**Scope accepted by explicit maintainer agreement** · 2026-12-20
+**Accepted by explicit maintainer agreement** · 2026-12-20
 
-The checkpoint storage amendment below is proposed for separate review.
+The maintainer approved the checkpoint storage amendment for PR #406.
 
 ## Context
 
@@ -97,7 +97,7 @@ source and the complete effective graph. Application updates feed,
 booking and alarm planning through the existing event invalidation
 path. It sends no scheduling message and arms no imported alarm.
 
-## Proposed checkpoint storage amendment
+## Accepted checkpoint storage amendment
 
 The existing application row retains the applied source ID, digest and
 version after the packet expires. The import baseline retains the

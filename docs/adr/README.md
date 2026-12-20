@@ -255,5 +255,5 @@ Use the next consecutive number for a new ADR covering a material decision. Incl
 
 - [ADR 0210](0210-detached-request-for-adopted-invitation-bundles.md)
   records accepted private review and explicit application scope for
-  one known detached REQUEST to an adopted invitation bundle. The
-  checkpoint storage amendment is proposed.
+  one known detached REQUEST to an adopted invitation bundle with an
+  accepted checkpoint storage amendment.
