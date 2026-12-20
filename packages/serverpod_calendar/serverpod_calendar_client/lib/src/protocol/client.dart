@@ -1958,38 +1958,33 @@ class EndpointCalendarTask extends _isc.EndpointRef {
 }
 
 class Caller extends _isc.ModuleEndpointCaller {
-  Caller(_isc.ServerpodClientShared client) : super(client) {
-    calendarAlarm = EndpointCalendarAlarm(this);
-    calendarAvailability = EndpointCalendarAvailability(this);
-    calendarAvailabilitySearch = EndpointCalendarAvailabilitySearch(this);
-    calendarDiagnostics = EndpointCalendarDiagnostics(this);
-    calendar = EndpointCalendar(this);
-    calendarEvent = EndpointCalendarEvent(this);
-    calendarFreeBusyExchange = EndpointCalendarFreeBusyExchange(this);
-    calendarIncomingPublication = EndpointCalendarIncomingPublication(this);
-    calendarInvitation = EndpointCalendarInvitation(this);
-    calendarTask = EndpointCalendarTask(this);
-  }
+  Caller(_isc.ServerpodClientShared client) : super(client);
 
-  late final EndpointCalendarAlarm calendarAlarm;
+  late final EndpointCalendarAlarm calendarAlarm = EndpointCalendarAlarm(this);
 
-  late final EndpointCalendarAvailability calendarAvailability;
+  late final EndpointCalendarAvailability calendarAvailability =
+      EndpointCalendarAvailability(this);
 
-  late final EndpointCalendarAvailabilitySearch calendarAvailabilitySearch;
+  late final EndpointCalendarAvailabilitySearch calendarAvailabilitySearch =
+      EndpointCalendarAvailabilitySearch(this);
 
-  late final EndpointCalendarDiagnostics calendarDiagnostics;
+  late final EndpointCalendarDiagnostics calendarDiagnostics =
+      EndpointCalendarDiagnostics(this);
 
-  late final EndpointCalendar calendar;
+  late final EndpointCalendar calendar = EndpointCalendar(this);
 
-  late final EndpointCalendarEvent calendarEvent;
+  late final EndpointCalendarEvent calendarEvent = EndpointCalendarEvent(this);
 
-  late final EndpointCalendarFreeBusyExchange calendarFreeBusyExchange;
+  late final EndpointCalendarFreeBusyExchange calendarFreeBusyExchange =
+      EndpointCalendarFreeBusyExchange(this);
 
-  late final EndpointCalendarIncomingPublication calendarIncomingPublication;
+  late final EndpointCalendarIncomingPublication calendarIncomingPublication =
+      EndpointCalendarIncomingPublication(this);
 
-  late final EndpointCalendarInvitation calendarInvitation;
+  late final EndpointCalendarInvitation calendarInvitation =
+      EndpointCalendarInvitation(this);
 
-  late final EndpointCalendarTask calendarTask;
+  late final EndpointCalendarTask calendarTask = EndpointCalendarTask(this);
 
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {

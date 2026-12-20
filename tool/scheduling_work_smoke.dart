@@ -622,13 +622,20 @@ Future<void> main(List<String> args) async {
         );
       }
       Future<void> lose(String name, Map<String, Object?> command) async {
-        a.submitted = Completer<void>();
-        final lost = a
-            .command(command)
-            .then<void>((_) {}, onError: (Object _, StackTrace _) {});
-        await a.submitted!.future.timeout(const Duration(seconds: 30));
+        final submitted = a.submitted = Completer<void>();
+        final pending = a.command(command);
+        await Future.any<void>([
+          submitted.future,
+          pending.then<void>((_) {
+            if (!submitted.isCompleted) {
+              throw StateError(
+                'REFRESH $name returned before the crash boundary',
+              );
+            }
+          }),
+        ]).timeout(const Duration(seconds: 30));
         await a.stop();
-        await lost;
+        await pending.then<void>((_) {}, onError: (Object _, StackTrace _) {});
         a = await start('refresh-$name');
       }
 
@@ -648,11 +655,18 @@ Future<void> main(List<String> args) async {
             'REFRESH resend receipt did not recover across hosts',
           );
         }
-        await lose('transport-$pause', {'command': 'work', 'pause': pause});
         final inspect = {
           'command': 'inspect-refresh',
           'resendId': receipt['id'],
         };
+        try {
+          await lose('transport-$pause', {'command': 'work', 'pause': pause});
+        } catch (error) {
+          final state = await b.command(inspect);
+          throw StateError(
+            'REFRESH transport $pause failed with $state: $error',
+          );
+        }
         final interrupted =
             (await b.command({...inspect, 'expireLease': true})) as Map;
         if (interrupted['state'] != 'claimed') {

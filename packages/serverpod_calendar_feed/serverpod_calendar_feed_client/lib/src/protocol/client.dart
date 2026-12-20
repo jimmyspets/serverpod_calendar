@@ -117,11 +117,9 @@ class EndpointCalendarFeed extends _isc.EndpointRef {
 }
 
 class Caller extends _isc.ModuleEndpointCaller {
-  Caller(_isc.ServerpodClientShared client) : super(client) {
-    calendarFeed = EndpointCalendarFeed(this);
-  }
+  Caller(_isc.ServerpodClientShared client) : super(client);
 
-  late final EndpointCalendarFeed calendarFeed;
+  late final EndpointCalendarFeed calendarFeed = EndpointCalendarFeed(this);
 
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {

@@ -912,10 +912,10 @@ packages:
     dependency: transitive
     description:
       name: relic
-      sha256: e0e296037aca90e34cebf0f76dd2bd9f177a966893f06c562b3034e568097761
+      sha256: "4e5fda3ea4d7ee73c1111cd51281b9a0a01a94f1dea9a35312596716a7634963"
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.0-rc.4"
+    version: "2.0.0"
   relic_core:
     dependency: transitive
     description:
@@ -940,6 +940,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.1"
+  relic_native:
+    dependency: transitive
+    description:
+      name: relic_native
+      sha256: "22a109337f811e73828997300d5ccf8d059a38d6acbbdbfe74548b98aa4de340"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.0.0"
   rfc_6901:
     dependency: transitive
     description:
@@ -952,10 +960,10 @@ packages:
     dependency: transitive
     description:
       name: serverpod
-      sha256: "01b3083863d75317992e501411c3bc9567709b1a43ce8b3e4821285dae9ba0de"
+      sha256: f2835916a9f316b931ab29d7260bc6996bba3282c8bb81d8d1084dfb1f792daf
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_argon2:
     dependency: transitive
     description:
@@ -968,90 +976,90 @@ packages:
     dependency: "direct dev"
     description:
       name: serverpod_auth_core_client
-      sha256: "03eb3cea85142dad3ff737bdf878c359e9f3905751d1e2e9d55fc646334f5ce0"
+      sha256: "9afc96b7aca2fbc1c4592624736ed56d2f6a9683bc0d2e21bef4637e7b5939d7"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_auth_core_flutter:
     dependency: transitive
     description:
       name: serverpod_auth_core_flutter
-      sha256: "31353560a2b63e56ef90e7fdfcd23fb4e217969f0fd736fb25de864f202730ca"
+      sha256: "74cc8cc6592d7faf4d8028b42c3faf3258dbf8c3089a1bd36ecfe6dc1317aad8"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_auth_core_server:
     dependency: transitive
     description:
       name: serverpod_auth_core_server
-      sha256: eee6d37030b2929a0341e0b9d308a133682164340c84f8483e59ddd7fb4de0d0
+      sha256: "2ddcab5c0628878fbb0e26efd04f1080b6391eac546a211eb832ce3b70e807bc"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_auth_idp_client:
     dependency: transitive
     description:
       name: serverpod_auth_idp_client
-      sha256: "6fbaaf41e7614db4ef9cbc7fc820a1235fc2d5352118b596f3e6dd8c21f6e2ce"
+      sha256: "52e00cd6ece2ee7285bf39b2efa93cfa5732fde66bb63cde6fd8c8a2e32fcf09"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_auth_idp_flutter:
     dependency: transitive
     description:
       name: serverpod_auth_idp_flutter
-      sha256: "3f8f3fe49f2120ce57a6a8cbf0268122a21bbc34d2e4f44557b615d1dd7f242b"
+      sha256: "20fa2dde862c2aae4db315986ac65348d4b1f7e9113b2555662bfa2683004176"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_auth_idp_server:
     dependency: transitive
     description:
       name: serverpod_auth_idp_server
-      sha256: a926fc057c62ade9436acd0ff1aadd22746f84550b3166c3935de2d0152926dc
+      sha256: "698737cad5086295b931f277b3fd3f59d2cf74761a84bc56e41fa4d0119099e1"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_client:
     dependency: transitive
     description:
       name: serverpod_client
-      sha256: "9063849ad41b29d1ee7db248b5e316e16eca97761a2790b70aca417fc3dab919"
+      sha256: a68459c844cb2e6b46c33c2980fbab1ab000fe0df14c870467e45981c918a18d
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_database:
     dependency: transitive
     description:
       name: serverpod_database
-      sha256: b1909fc8492f6d34d521541a2518882b872885d3a004e4a67879b247d70e3ce8
+      sha256: f89b7393b862c4608c2e5427b3b1ae5aafbe5cc10c64bd019da31a7a69ac7392
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_embedded_postgres:
     dependency: transitive
     description:
       name: serverpod_embedded_postgres
-      sha256: "25bf07868dea8cbc26a463bcc59cd42711d4c24ce9e4376701b44778032a011b"
+      sha256: "7cbb0045ca119d6140ec0f0094e5fe77a1bc35f5afad7220f8a948c780b3cf86"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_flutter:
     dependency: transitive
     description:
       name: serverpod_flutter
-      sha256: "8c270a43c9b003cae3ae067ef50de0dfa95a7f2cede2054d3e86b8cf99577252"
+      sha256: "8d137ef543f0fda20842101dd1445c0fbb1cfdfc316a989e792ae4117c097cb2"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_lints:
     dependency: transitive
     description:
       name: serverpod_lints
-      sha256: c9eea365ae2552f5559fcacd413f3bcbfb5bbd65879890744bc6fb41a62cad7f
+      sha256: "6e23633df1a0100a46a0fdfd3874a2cecea900f705a4f12d99c4dfb5baf098b7"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_logging:
     dependency: transitive
     description:
@@ -1064,26 +1072,26 @@ packages:
     dependency: transitive
     description:
       name: serverpod_serialization
-      sha256: "80962ee80a7f316b4a4d85e41be222f769862997e5ccdf870d408c015526462f"
+      sha256: de812e8dae9824056e4cc8d7bd2906022546776c47eeb32d15b19570423201c5
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_shared:
     dependency: transitive
     description:
       name: serverpod_shared
-      sha256: "80a44cd13f89278fd989d8c138fcde51fddb0e3b99a66e82884d7515e29caf7e"
+      sha256: f3c52d5dcf27ecff08b8ae6c3ca616a7a05dd295f142c5f16804f078722a1207
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   serverpod_test:
     dependency: transitive
     description:
       name: serverpod_test
-      sha256: "81f7c652ca360556ff1f7ee5bdda6cecec2550183766053c34d62d15160a094b"
+      sha256: "8b72fe76dbc4f1e2aa1f724c70db33d20e68ca091a7477fa711e4989ef593ca1"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.2.0"
   shelf:
     dependency: transitive
     description:

@@ -66,9 +66,14 @@ class EndpointEmailIdp extends _iaic.EndpointEmailIdpBase {
   /// sent to [email] with a verification link, which the user must open to
   /// complete the registration.
   ///
-  /// Always returns a account request ID, which can be used to complete the
+  /// Returns an account request ID, which can be used to complete the
   /// registration. If the email is already registered, the returned ID will not
   /// be valid.
+  ///
+  /// Throws an [EmailAccountRequestException] with reason
+  /// [EmailAccountRequestExceptionReason.tooManyAttempts] if too many
+  /// registrations have been started for [email] within the configured
+  /// timeframe.
   @override
   _ida.Future<_isc.UuidValue> startRegistration({required String email}) =>
       caller.callServerEndpoint<_isc.UuidValue>(
@@ -642,23 +647,23 @@ class EndpointSmoke extends _isc.EndpointRef {
 }
 
 class Modules {
-  Modules(Client client) {
-    serverpod_auth_idp = _iaic.Caller(client);
-    serverpod_calendar = _imrxcdin.Caller(client);
-    serverpod_calendar_feed = _ithfap9s.Caller(client);
-    serverpod_notifications = _i9wvmat7.Caller(client);
-    serverpod_auth_core = _iacc.Caller(client);
-  }
+  Modules(Client client) : _client = client;
 
-  late final _iaic.Caller serverpod_auth_idp;
+  final Client _client;
 
-  late final _imrxcdin.Caller serverpod_calendar;
+  late final _iaic.Caller serverpod_auth_idp = _iaic.Caller(_client);
 
-  late final _ithfap9s.Caller serverpod_calendar_feed;
+  late final _imrxcdin.Caller serverpod_calendar = _imrxcdin.Caller(_client);
 
-  late final _i9wvmat7.Caller serverpod_notifications;
+  late final _ithfap9s.Caller serverpod_calendar_feed = _ithfap9s.Caller(
+    _client,
+  );
 
-  late final _iacc.Caller serverpod_auth_core;
+  late final _i9wvmat7.Caller serverpod_notifications = _i9wvmat7.Caller(
+    _client,
+  );
+
+  late final _iacc.Caller serverpod_auth_core = _iacc.Caller(_client);
 }
 
 class Client extends _isc.ServerpodClientShared {
@@ -687,35 +692,33 @@ class Client extends _isc.ServerpodClientShared {
          disconnectStreamsOnLostInternetConnection:
              disconnectStreamsOnLostInternetConnection,
          httpClientOverride: httpClientOverride,
-       ) {
-    emailIdp = EndpointEmailIdp(this);
-    refreshJwtTokens = EndpointRefreshJwtTokens(this);
-    freeBusyDemo = EndpointFreeBusyDemo(this);
-    invitationDemo = EndpointInvitationDemo(this);
-    notificationStream = EndpointNotificationStream(this);
-    publicationDemo = EndpointPublicationDemo(this);
-    schedulingDemo = EndpointSchedulingDemo(this);
-    smoke = EndpointSmoke(this);
-    modules = Modules(this);
-  }
+       );
 
-  late final EndpointEmailIdp emailIdp;
+  late final EndpointEmailIdp emailIdp = EndpointEmailIdp(this);
 
-  late final EndpointRefreshJwtTokens refreshJwtTokens;
+  late final EndpointRefreshJwtTokens refreshJwtTokens =
+      EndpointRefreshJwtTokens(this);
 
-  late final EndpointFreeBusyDemo freeBusyDemo;
+  late final EndpointFreeBusyDemo freeBusyDemo = EndpointFreeBusyDemo(this);
 
-  late final EndpointInvitationDemo invitationDemo;
+  late final EndpointInvitationDemo invitationDemo = EndpointInvitationDemo(
+    this,
+  );
 
-  late final EndpointNotificationStream notificationStream;
+  late final EndpointNotificationStream notificationStream =
+      EndpointNotificationStream(this);
 
-  late final EndpointPublicationDemo publicationDemo;
+  late final EndpointPublicationDemo publicationDemo = EndpointPublicationDemo(
+    this,
+  );
 
-  late final EndpointSchedulingDemo schedulingDemo;
+  late final EndpointSchedulingDemo schedulingDemo = EndpointSchedulingDemo(
+    this,
+  );
 
-  late final EndpointSmoke smoke;
+  late final EndpointSmoke smoke = EndpointSmoke(this);
 
-  late final Modules modules;
+  late final Modules modules = Modules(this);
 
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {

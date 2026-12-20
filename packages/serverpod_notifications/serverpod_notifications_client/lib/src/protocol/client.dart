@@ -52,14 +52,12 @@ class EndpointNotificationDiagnostics extends _isc.EndpointRef {
 }
 
 class Caller extends _isc.ModuleEndpointCaller {
-  Caller(_isc.ServerpodClientShared client) : super(client) {
-    notification = EndpointNotification(this);
-    notificationDiagnostics = EndpointNotificationDiagnostics(this);
-  }
+  Caller(_isc.ServerpodClientShared client) : super(client);
 
-  late final EndpointNotification notification;
+  late final EndpointNotification notification = EndpointNotification(this);
 
-  late final EndpointNotificationDiagnostics notificationDiagnostics;
+  late final EndpointNotificationDiagnostics notificationDiagnostics =
+      EndpointNotificationDiagnostics(this);
 
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
