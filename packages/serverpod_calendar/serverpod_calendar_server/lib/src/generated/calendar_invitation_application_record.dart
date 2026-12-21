@@ -13,7 +13,10 @@
 import 'dart:async' as _ida;
 
 import 'package:serverpod/serverpod.dart' as _is;
+import 'package:serverpod_calendar_server/src/generated/protocol.dart'
+    as _ix00hwbf;
 
+import 'calendar_event_timing.dart' as _ieswiaty;
 import 'calendar_invitation_source_kind.dart' as _ilccsff7;
 
 abstract class CalendarInvitationApplicationRecord
@@ -21,6 +24,7 @@ abstract class CalendarInvitationApplicationRecord
   CalendarInvitationApplicationRecord._({
     this.id,
     _ilccsff7.CalendarInvitationSourceKind? kind,
+    this.targetOriginal,
     required this.scopeKey,
     required this.recipientKey,
     required this.linkId,
@@ -42,6 +46,7 @@ abstract class CalendarInvitationApplicationRecord
   factory CalendarInvitationApplicationRecord({
     _is.UuidValue? id,
     _ilccsff7.CalendarInvitationSourceKind? kind,
+    _ieswiaty.CalendarEventTiming? targetOriginal,
     required String scopeKey,
     required String recipientKey,
     required _is.UuidValue linkId,
@@ -71,6 +76,11 @@ abstract class CalendarInvitationApplicationRecord
           ? null
           : _ilccsff7.CalendarInvitationSourceKind.fromJson(
               (jsonSerialization['kind'] as String),
+            ),
+      targetOriginal: jsonSerialization['targetOriginal'] == null
+          ? null
+          : _ix00hwbf.Protocol().deserialize<_ieswiaty.CalendarEventTiming>(
+              jsonSerialization['targetOriginal'],
             ),
       scopeKey: jsonSerialization['scopeKey'] as String,
       recipientKey: jsonSerialization['recipientKey'] as String,
@@ -107,6 +117,8 @@ abstract class CalendarInvitationApplicationRecord
   _is.UuidValue? id;
 
   _ilccsff7.CalendarInvitationSourceKind kind;
+
+  _ieswiaty.CalendarEventTiming? targetOriginal;
 
   String scopeKey;
 
@@ -149,6 +161,8 @@ abstract class CalendarInvitationApplicationRecord
   CalendarInvitationApplicationRecord copyWith({
     _is.UuidValue? id = const _is.$UndefinedUuidValue(),
     _ilccsff7.CalendarInvitationSourceKind? kind,
+    _ieswiaty.CalendarEventTiming? targetOriginal =
+        const _UndefinedCalendarInvitationApplicationRecord$targetOriginal(),
     String? scopeKey,
     String? recipientKey,
     _is.UuidValue? linkId,
@@ -172,6 +186,7 @@ abstract class CalendarInvitationApplicationRecord
       '__className__': 'serverpod_calendar.CalendarInvitationApplicationRecord',
       if (id != null) 'id': id?.toJson(),
       'kind': kind.toJson(),
+      if (targetOriginal != null) 'targetOriginal': targetOriginal?.toJson(),
       'scopeKey': scopeKey,
       'recipientKey': recipientKey,
       'linkId': linkId.toJson(),
@@ -227,11 +242,18 @@ abstract class CalendarInvitationApplicationRecord
 
 class _Undefined {}
 
+class _UndefinedCalendarInvitationApplicationRecord$targetOriginal
+    extends _is.UndefinedSentinel
+    implements _ieswiaty.CalendarEventTiming {
+  const _UndefinedCalendarInvitationApplicationRecord$targetOriginal();
+}
+
 class _CalendarInvitationApplicationRecordImpl
     extends CalendarInvitationApplicationRecord {
   _CalendarInvitationApplicationRecordImpl({
     _is.UuidValue? id,
     _ilccsff7.CalendarInvitationSourceKind? kind,
+    _ieswiaty.CalendarEventTiming? targetOriginal,
     required String scopeKey,
     required String recipientKey,
     required _is.UuidValue linkId,
@@ -251,6 +273,7 @@ class _CalendarInvitationApplicationRecordImpl
   }) : super._(
          id: id,
          kind: kind,
+         targetOriginal: targetOriginal,
          scopeKey: scopeKey,
          recipientKey: recipientKey,
          linkId: linkId,
@@ -276,6 +299,8 @@ class _CalendarInvitationApplicationRecordImpl
   CalendarInvitationApplicationRecord copyWith({
     _is.UuidValue? id = const _is.$UndefinedUuidValue(),
     _ilccsff7.CalendarInvitationSourceKind? kind,
+    _ieswiaty.CalendarEventTiming? targetOriginal =
+        const _UndefinedCalendarInvitationApplicationRecord$targetOriginal(),
     String? scopeKey,
     String? recipientKey,
     _is.UuidValue? linkId,
@@ -296,6 +321,9 @@ class _CalendarInvitationApplicationRecordImpl
     return CalendarInvitationApplicationRecord(
       id: id is _is.UndefinedSentinel ? this.id : id,
       kind: kind ?? this.kind,
+      targetOriginal: targetOriginal is _is.UndefinedSentinel
+          ? this.targetOriginal?.copyWith()
+          : targetOriginal,
       scopeKey: scopeKey ?? this.scopeKey,
       recipientKey: recipientKey ?? this.recipientKey,
       linkId: linkId ?? this.linkId,
@@ -326,6 +354,12 @@ class CalendarInvitationApplicationRecordUpdateTable
   >
   kind(_ilccsff7.CalendarInvitationSourceKind value) => _is.ColumnValue(
     table.kind,
+    value,
+  );
+
+  _is.ColumnValue<_ieswiaty.CalendarEventTiming, _ieswiaty.CalendarEventTiming>
+  targetOriginal(_ieswiaty.CalendarEventTiming? value) => _is.ColumnValue(
+    table.targetOriginal,
     value,
   );
 
@@ -430,6 +464,10 @@ class CalendarInvitationApplicationRecordTable
       _is.EnumSerialization.byName,
       hasDefault: true,
     );
+    targetOriginal = _is.ColumnSerializable<_ieswiaty.CalendarEventTiming>(
+      'targetOriginal',
+      this,
+    );
     scopeKey = _is.ColumnString(
       'scopeKey',
       this,
@@ -500,6 +538,9 @@ class CalendarInvitationApplicationRecordTable
 
   late final _is.ColumnEnum<_ilccsff7.CalendarInvitationSourceKind> kind;
 
+  late final _is.ColumnSerializable<_ieswiaty.CalendarEventTiming>
+  targetOriginal;
+
   late final _is.ColumnString scopeKey;
 
   late final _is.ColumnString recipientKey;
@@ -536,6 +577,7 @@ class CalendarInvitationApplicationRecordTable
   List<_is.Column> get columns => [
     id,
     kind,
+    targetOriginal,
     scopeKey,
     recipientKey,
     linkId,

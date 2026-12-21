@@ -75,6 +75,18 @@ BEGIN
         current_release, current_digest, current_profile, candidate_release, candidate_digest, candidate_profile
     );
 
+    -- Retained bundle proof currently covers only complete REQUEST carriers.
+    -- The closed gate prevents intake and Apply from racing this check.
+    IF EXISTS (
+        SELECT FROM public.serverpod_calendar_invitation_application
+        WHERE kind = 'detachedBundleRequest'
+    ) OR EXISTS (
+        SELECT FROM public.serverpod_calendar_invitation
+        WHERE kind = 'detachedBundleRequest' AND "dismissedAt" IS NULL
+    ) THEN
+        RAISE EXCEPTION 'Detached invitation bundle requires complete retained-source proof';
+    END IF;
+
     -- Every unresolved delivery must have a family-specific disposition.
     IF EXISTS (
         SELECT FROM public.serverpod_calendar_timezone_delivery_work AS work

@@ -65,3 +65,4 @@
 20261201112953854-native-task-future-content
 20261202052710063-native-event-future-content
 20261219190011691-serverpod-4-2-0
+20261220185242068-adr-0210-detached-bundle

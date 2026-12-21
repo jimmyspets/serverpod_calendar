@@ -387,6 +387,17 @@ final class _Host implements CalendarInvitationHost {
     if (!acceptsRecipient(c.recipient)) {
       return CalendarAuthorizationVerdict.deny;
     }
+    if (c.operation == CalendarInvitationOperation.receiveOccurrence &&
+            c.link?.bundledRequest == true ||
+        pause == 'deny-detached-ingress' &&
+            c.operation ==
+                CalendarInvitationOperation.receiveDetachedBundleRequest ||
+        pause == 'revoke-detached-apply' &&
+            c.operation ==
+                CalendarInvitationOperation.applyDetachedBundleUpdate &&
+            phase == CalendarAuthorizationPhase.finalWrite) {
+      return CalendarAuthorizationVerdict.deny;
+    }
     if (pause == 'before' &&
         c.operation == CalendarInvitationOperation.receive &&
         phase == CalendarAuthorizationPhase.finalWrite) {
@@ -402,6 +413,7 @@ final class _Host implements CalendarInvitationHost {
     if (pause == 'bundle-before' &&
         {
           CalendarInvitationOperation.applyBundleUpdate,
+          CalendarInvitationOperation.applyDetachedBundleUpdate,
           CalendarInvitationOperation.applyBundleCancellation,
           CalendarInvitationOperation.reopenBundle,
         }.contains(c.operation) &&
@@ -516,6 +528,7 @@ Future<void> main(List<String> args) async {
         'calendar_example_test_single_refresh',
         'calendar_example_test_single_counter',
         'calendar_example_test_suffix_response',
+        'calendar_example_test_detached_bundle',
       }.contains(database)) {
     throw StateError('Synthetic test storage required');
   }
@@ -941,34 +954,39 @@ Future<void> main(List<String> args) async {
               'PRODID:-//Synthetic probe//EN',
               input['cancel'] == true ? 'METHOD:CANCEL' : 'METHOD:REQUEST',
               ?zone,
-              'BEGIN:VEVENT',
-              'UID:invitation:$caseId',
-              'DTSTAMP:20260101T000000Z',
-              if (input['sequence'] != null) 'SEQUENCE:${input['sequence']}',
-              if (input['instance'] == true)
-                'RECURRENCE-ID${input['range'] == true ? ';RANGE=THISANDFUTURE' : ''}:${input['original'] ?? '20300103T090000Z'}',
-              if (input['cancel'] == true) 'STATUS:CANCELLED',
-              if (input['cancel'] != true)
-                if (named)
-                  'DTSTART;TZID=$zoneId:20300103T090000'
-                else
-                  'DTSTART:${input['restore'] == true ? '20300103T090000Z' : '20300101T090000Z'}',
-              if (input['restore'] == true) 'DTEND:20300103T100000Z',
-              if (input['cancel'] != true &&
-                  input['instance'] != true &&
-                  recurring) ...[
-                'DTEND:20300101T100000Z',
-                'RRULE:FREQ=DAILY;COUNT=3',
-                'EXDATE:20300102T090000Z',
-                'RDATE;VALUE=PERIOD:20300105T090000Z/PT2H',
+              if (input['bundleDetached'] != true) ...[
+                'BEGIN:VEVENT',
+                'UID:invitation:$caseId',
+                'DTSTAMP:20260101T000000Z',
+                if (input['sequence'] != null) 'SEQUENCE:${input['sequence']}',
+                if (input['instance'] == true)
+                  'RECURRENCE-ID${input['range'] == true ? ';RANGE=THISANDFUTURE' : ''}:${input['original'] ?? '20300103T090000Z'}',
+                if (input['cancel'] == true) 'STATUS:CANCELLED',
+                if (input['cancel'] != true)
+                  if (named)
+                    'DTSTART;TZID=$zoneId:20300103T090000'
+                  else
+                    'DTSTART:${input['restore'] == true ? '20300103T090000Z' : '20300101T090000Z'}',
+                if (input['restore'] == true) 'DTEND:20300103T100000Z',
+                if (input['cancel'] != true &&
+                    input['instance'] != true &&
+                    recurring) ...[
+                  'DTEND:20300101T100000Z',
+                  'RRULE:FREQ=DAILY;COUNT=3',
+                  'EXDATE:20300102T090000Z',
+                  'RDATE;VALUE=PERIOD:20300105T090000Z/PT2H',
+                ],
+                if (input['cancel'] != true)
+                  'SUMMARY:${encodeIcalendarText(input['summary'] as String? ?? 'Review')}',
+                'ORGANIZER:mailto:organizer@example.invalid',
+                'ATTENDEE:mailto:recipient@example.invalid',
+                'END:VEVENT',
               ],
-              if (input['cancel'] != true)
-                'SUMMARY:${encodeIcalendarText(input['summary'] as String? ?? 'Review')}',
-              'ORGANIZER:mailto:organizer@example.invalid',
-              'ATTENDEE:mailto:recipient@example.invalid',
-              'END:VEVENT',
               if (input['bundle'] == true)
-                for (final future in [false, true]) ...[
+                for (final future in [
+                  false,
+                  if (input['bundleDetached'] != true) true,
+                ]) ...[
                   'BEGIN:VEVENT',
                   'UID:invitation:$caseId',
                   'DTSTAMP:20260102T000000Z',
@@ -976,7 +994,7 @@ Future<void> main(List<String> args) async {
                     'SEQUENCE:12'
                   else if (input['bundleChild'] != null)
                     'SEQUENCE:${input['bundleChild']}',
-                  'RECURRENCE-ID${future ? ';RANGE=THISANDFUTURE' : ''}:2030010${future ? '5' : '3'}T090000Z',
+                  'RECURRENCE-ID${future && input['bundleSingles'] != true ? ';RANGE=THISANDFUTURE' : ''}:2030010${future ? '5' : '3'}T090000Z',
                   'DTSTART:2030010${future ? '5' : '3'}T110000Z',
                   'DTEND:2030010${future ? '5' : '3'}T120000Z',
                   'SUMMARY:${!future && input['bundleChild'] != null ? 'Synthetic exception ${input['bundleChild']}' : 'Synthetic exception'}',
@@ -1124,6 +1142,12 @@ Future<void> main(List<String> args) async {
               final receipt = await switch (input['mode']) {
                 'cancel' => service.applyInvitationBundleCancellation(request),
                 'reopen' => service.applyInvitationBundleReopening(request),
+                'detached' => service.applyInvitationDetachedBundleUpdate(
+                  request,
+                  CalendarEventTiming.fromJson(
+                    input['original'] as Map<String, dynamic>,
+                  ),
+                ),
                 _ => service.applyInvitationBundleUpdate(request),
               };
               if (host.pause == 'bundle-after') {
@@ -1136,6 +1160,65 @@ Future<void> main(List<String> args) async {
             } finally {
               session.updateAuthenticated(null);
             }
+          case 'bundle-expire-source':
+            final id = UuidValue.fromString(input['sourceId'] as String);
+            final source = (await CalendarInvitationSourceRecord.db.findById(
+              session,
+              id,
+            ))!;
+            final entry = (await CalendarInvitationRecord.db.findById(
+              session,
+              source.entryId,
+            ))!;
+            if (entry.scopeKey != host.scope ||
+                entry.dismissedAt == null ||
+                source.inactiveAt == null) {
+              throw StateError('Expected an inactive synthetic bundle source');
+            }
+            source.inactiveAt = DateTime.now().toUtc().subtract(
+              const Duration(days: 31),
+            );
+            await CalendarInvitationSourceRecord.db.updateRow(session, source);
+            final receipts = await CalendarInvitationReceiptRecord.db.find(
+              session,
+              where: (t) =>
+                  t.scopeKey.equals(host.scope) & t.sourceId.equals(id),
+            );
+            for (final receipt in receipts) {
+              const age = Duration(days: 31);
+              receipt.receivedAt = receipt.receivedAt.subtract(age);
+              receipt.expiresAt = receipt.expiresAt.subtract(age);
+            }
+            await CalendarInvitationReceiptRecord.db.update(session, receipts);
+            session.updateAuthenticated(
+              AuthenticationInfo('recipient', {}, authId: 'invitation-probe'),
+            );
+            try {
+              await CalendarModule.service(session).listInvitations();
+            } finally {
+              session.updateAuthenticated(null);
+            }
+            result =
+                await CalendarInvitationSourceRecord.db.findById(session, id) ==
+                null;
+          case 'bundle-change-target':
+            final row = (await CalendarInvitationApplicationRecord.db
+                .findFirstRow(
+                  session,
+                  where: (t) =>
+                      t.scopeKey.equals(host.scope) &
+                      t.kind.equals(
+                        CalendarInvitationSourceKind.detachedBundleRequest,
+                      ),
+                ))!;
+            row.targetOriginal = CalendarEventTiming.fromJson(
+              input['original'] as Map<String, dynamic>,
+            );
+            await CalendarInvitationApplicationRecord.db.updateRow(
+              session,
+              row,
+            );
+            result = true;
           case 'occurrence-view':
             session.updateAuthenticated(
               AuthenticationInfo('recipient', {}, authId: 'invitation-probe'),

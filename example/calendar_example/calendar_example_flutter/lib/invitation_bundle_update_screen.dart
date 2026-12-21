@@ -10,9 +10,11 @@ class InvitationBundleUpdateScreen extends StatefulWidget {
     super.key,
     required this.client,
     required this.id,
+    this.detached = false,
   });
   final Client client;
   final cal.UuidValue id;
+  final bool detached;
   @override
   State<InvitationBundleUpdateScreen> createState() =>
       _InvitationBundleUpdateScreenState();
@@ -64,12 +66,10 @@ class _InvitationBundleUpdateScreenState
   }
 
   Future<void> _load() => _run(() async {
-    final view = await widget
-        .client
-        .modules
-        .serverpod_calendar
-        .calendarInvitation
-        .bundleApplication(widget.id);
+    final api = widget.client.modules.serverpod_calendar.calendarInvitation;
+    final view = widget.detached
+        ? await api.detachedBundleApplication(widget.id)
+        : await api.bundleApplication(widget.id);
     if (mounted) {
       setState(() {
         _view = view;
@@ -81,13 +81,15 @@ class _InvitationBundleUpdateScreenState
   });
   Future<void> _apply() => _run(() async {
     final view = _view!;
-    _action ??=
-        view.incomingKind == cal.CalendarInvitationSourceKind.bundleCancellation
-        ? 'cancel'
-        : view.acceptedKind ==
-              cal.CalendarInvitationSourceKind.bundleCancellation
-        ? 'reopen'
-        : 'update';
+    _action ??= switch (view.incomingKind) {
+      cal.CalendarInvitationSourceKind.detachedBundleRequest => 'detached',
+      cal.CalendarInvitationSourceKind.bundleCancellation => 'cancel',
+      _
+          when view.acceptedKind ==
+              cal.CalendarInvitationSourceKind.bundleCancellation =>
+        'reopen',
+      _ => 'update',
+    };
     _request ??= cal.CalendarInvitationApplyRequest(
       invitationId: view.invitationId,
       sourceId: view.incomingSourceId!,
@@ -101,6 +103,10 @@ class _InvitationBundleUpdateScreenState
     final result = await switch (_action!) {
       'cancel' => api.applyBundleCancellation(_request!),
       'reopen' => api.applyBundleReopening(_request!),
+      'detached' => api.applyDetachedBundleUpdate(
+        _request!,
+        view.incomingComponents!.single.originalStart!,
+      ),
       _ => api.applyBundleUpdate(_request!),
     };
     if (mounted) setState(() => _result = result);
@@ -137,7 +143,7 @@ class _InvitationBundleUpdateScreenState
       padding: const EdgeInsets.all(24),
       children: [
         const Text(
-          'Apply replaces the complete supported series only when it has no local changes. Receiving an invitation sends no reply. Partial merges and participation responses are separate.',
+          'Apply requires a series without local changes. Receiving or applying an invitation sends no reply.',
         ),
         if (_busy) const LinearProgressIndicator(),
         if (_error != null)
@@ -148,6 +154,8 @@ class _InvitationBundleUpdateScreenState
                 ? 'Applied cancellation'
                 : _action == 'reopen'
                 ? 'Reopened series'
+                : _action == 'detached'
+                ? 'Applied occurrence update'
                 : 'Applied complete update'}. Event revision ${_result!.eventRevision}.',
             key: const Key('bundle-update-result'),
           ),
@@ -192,6 +200,7 @@ class _InvitationBundleUpdateScreenState
                     _result != null ||
                     (_request == null &&
                         !view.canApply &&
+                        !view.canApplyDetached &&
                         !view.canApplyCancellation &&
                         !view.canReopen)
                 ? null
@@ -199,7 +208,14 @@ class _InvitationBundleUpdateScreenState
             child: Text(
               _request == null
                   ? view.incomingKind ==
-                            cal.CalendarInvitationSourceKind.bundleCancellation
+                            cal
+                                .CalendarInvitationSourceKind
+                                .detachedBundleRequest
+                        ? 'Apply occurrence update'
+                        : view.incomingKind ==
+                              cal
+                                  .CalendarInvitationSourceKind
+                                  .bundleCancellation
                         ? 'Apply whole-series cancellation'
                         : view.acceptedKind ==
                               cal
@@ -211,6 +227,8 @@ class _InvitationBundleUpdateScreenState
                   ? 'Retry the same cancellation'
                   : _action == 'reopen'
                   ? 'Retry the same reopening'
+                  : _action == 'detached'
+                  ? 'Retry the same occurrence update'
                   : 'Retry the same complete update',
             ),
           ),

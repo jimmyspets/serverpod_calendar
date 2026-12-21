@@ -1490,6 +1490,27 @@ class EndpointCalendarInvitation extends _isc.EndpointRef {
         {'id': id},
       );
 
+  _ida.Future<_i6v5qd2v.CalendarInvitationBundleApplicationView>
+  detachedBundleApplication(_isc.UuidValue id) => caller
+      .callServerEndpoint<_i6v5qd2v.CalendarInvitationBundleApplicationView>(
+        'serverpod_calendar.calendarInvitation',
+        'detachedBundleApplication',
+        {'id': id},
+      );
+
+  _ida.Future<_iephig57.CalendarInvitationApplyReceipt>
+  applyDetachedBundleUpdate(
+    _ilrmykvj.CalendarInvitationApplyRequest request,
+    _i71qtqle.CalendarEventTiming original,
+  ) => caller.callServerEndpoint<_iephig57.CalendarInvitationApplyReceipt>(
+    'serverpod_calendar.calendarInvitation',
+    'applyDetachedBundleUpdate',
+    {
+      'request': request,
+      'original': original,
+    },
+  );
+
   _ida.Future<_iephig57.CalendarInvitationApplyReceipt> applyBundleUpdate(
     _ilrmykvj.CalendarInvitationApplyRequest request,
   ) => caller.callServerEndpoint<_iephig57.CalendarInvitationApplyReceipt>(

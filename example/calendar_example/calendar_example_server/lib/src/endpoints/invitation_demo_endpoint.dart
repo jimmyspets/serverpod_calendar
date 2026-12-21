@@ -206,6 +206,26 @@ class InvitationDemoEndpoint extends Endpoint {
     bundleChildSequence: childSequence,
   );
 
+  Future<CalendarInvitationReceipt> simulateSingleComponentBundle(
+    Session session,
+    UuidValue invitationId,
+    UuidValue commandId,
+    int originalDay,
+    int childSequence,
+    bool detached,
+  ) => _simulate(
+    session,
+    invitationId,
+    commandId,
+    null,
+    'Synthetic single-component bundle',
+    true,
+    bundle: true,
+    bundleChildSequence: childSequence,
+    singleBundleDay: originalDay,
+    detachedBundle: detached,
+  );
+
   Future<CalendarInvitationReceipt> _simulate(
     Session session,
     UuidValue invitationId,
@@ -215,9 +235,12 @@ class InvitationDemoEndpoint extends Endpoint {
     bool recurring, {
     bool bundle = false,
     int? bundleChildSequence,
+    int? singleBundleDay,
+    bool detachedBundle = false,
   }) async {
     if (!{'development', 'test'}.contains(session.serverpod.runMode) ||
         summary.runes.length > 256 ||
+        singleBundleDay != null && !{3, 5}.contains(singleBundleDay) ||
         sequence != null && (sequence < 0 || sequence > 2147483647) ||
         bundleChildSequence != null &&
             (bundleChildSequence < 0 || bundleChildSequence > 2147483647)) {
@@ -232,22 +255,39 @@ class InvitationDemoEndpoint extends Endpoint {
       'VERSION:2.0',
       'PRODID:-//Synthetic invitation//EN',
       'METHOD:REQUEST',
-      'BEGIN:VEVENT',
-      'UID:synthetic-invitation:$user:$invitationId',
-      'DTSTAMP:20260101T000000Z',
-      if (sequence != null) 'SEQUENCE:$sequence',
-      'DTSTART:20300101T090000Z',
-      if (recurring) ...[
-        'DTEND:20300101T100000Z',
-        'RRULE:FREQ=DAILY;COUNT=3',
-        'EXDATE:20300102T090000Z',
-        'RDATE;VALUE=PERIOD:20300105T090000Z/PT2H',
+      if (!detachedBundle) ...[
+        'BEGIN:VEVENT',
+        'UID:synthetic-invitation:$user:$invitationId',
+        'DTSTAMP:20260101T000000Z',
+        if (sequence != null) 'SEQUENCE:$sequence',
+        'DTSTART:20300101T090000Z',
+        if (recurring) ...[
+          'DTEND:20300101T100000Z',
+          'RRULE:FREQ=DAILY;COUNT=3',
+          'EXDATE:20300102T090000Z',
+          'RDATE;VALUE=PERIOD:20300105T090000Z/PT2H',
+        ],
+        'SUMMARY:${encodeIcalendarText(summary)}',
+        'ORGANIZER:mailto:organizer@example.invalid',
+        'ATTENDEE:mailto:demo-$user@example.invalid',
+        'END:VEVENT',
       ],
-      'SUMMARY:${encodeIcalendarText(summary)}',
-      'ORGANIZER:mailto:organizer@example.invalid',
-      'ATTENDEE:mailto:demo-$user@example.invalid',
-      'END:VEVENT',
-      if (bundle)
+      if (bundle && singleBundleDay != null) ...[
+        for (final day in [3, 5])
+          if (!detachedBundle || day == singleBundleDay) ...[
+            'BEGIN:VEVENT',
+            'UID:synthetic-invitation:$user:$invitationId',
+            'DTSTAMP:20260102T000000Z',
+            'SEQUENCE:${day == singleBundleDay ? bundleChildSequence : 1}',
+            'RECURRENCE-ID:2030010${day}T090000Z',
+            'DTSTART:2030010${day}T110000Z',
+            'DTEND:2030010${day}T120000Z',
+            'SUMMARY:Synthetic single $day version ${day == singleBundleDay ? bundleChildSequence : 1}',
+            'ORGANIZER:mailto:organizer@example.invalid',
+            'ATTENDEE:mailto:demo-$user@example.invalid',
+            'END:VEVENT',
+          ],
+      ] else if (bundle)
         for (final future in [false, true]) ...[
           'BEGIN:VEVENT',
           'UID:synthetic-invitation:$user:$invitationId',

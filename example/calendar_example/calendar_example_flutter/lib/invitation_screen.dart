@@ -333,7 +333,12 @@ class _InvitationScreenState extends State<InvitationScreen> {
                   ] else if (entry.kind ==
                       cal.CalendarInvitationSourceKind.requestBundle)
                     const Text(
-                      'Complete recurring invitation with exceptions. Add preserves the whole series; Apply update requires a complete source bundle. Master responses are separate; occurrence responses remain outside this profile.',
+                      'Complete recurring invitation with exceptions. Add preserves the whole series. Calendar changes and responses are separate actions.',
+                    )
+                  else if (entry.kind ==
+                      cal.CalendarInvitationSourceKind.detachedBundleRequest)
+                    const Text(
+                      'Occurrence update for an adopted invitation bundle.',
                     )
                   else if (entry.recurring)
                     const Text('Recurring series'),
@@ -521,6 +526,9 @@ class _InvitationScreenState extends State<InvitationScreen> {
                           !{
                             cal.CalendarInvitationSourceKind.requestBundle,
                             cal.CalendarInvitationSourceKind.bundleCancellation,
+                            cal
+                                .CalendarInvitationSourceKind
+                                .detachedBundleRequest,
                           }.contains(entry.kind))
                         TextButton(
                           key: ValueKey(
@@ -546,6 +554,9 @@ class _InvitationScreenState extends State<InvitationScreen> {
                           !{
                             cal.CalendarInvitationSourceKind.requestBundle,
                             cal.CalendarInvitationSourceKind.bundleCancellation,
+                            cal
+                                .CalendarInvitationSourceKind
+                                .detachedBundleRequest,
                           }.contains(entry.kind))
                         TextButton(
                           key: ValueKey('invitation-response-${entry.id}'),

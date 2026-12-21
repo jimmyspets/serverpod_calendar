@@ -5,9 +5,11 @@ import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart';
 
 import 'event_protocol_values.dart';
 import 'event_values.dart';
+import 'event_wire_output.dart';
 import 'event_wire_storage.dart';
 import 'generated/protocol.dart';
 import 'invitation_bundle_values.dart';
+import 'invitation_occurrence_values.dart';
 
 final class _BundlePart {
   const _BundlePart(this.version, this.payload);
@@ -283,6 +285,130 @@ EventStorageProposal invitationRequestBundleUpdateProposal({
     sharedWorkBudget: work,
   );
   return next;
+}
+
+typedef DetachedInvitationBundleProposal = ({
+  CalendarEventContent content,
+  CalendarEventTimingOverrides edits,
+  CalendarEventProtocolState protocolState,
+  CalendarEventImportBaseline importBaseline,
+  CalendarEventTiming originalStart,
+  bool advanced,
+});
+
+/// Replaces one represented component of a validated bundle. The caller still
+/// proves that these values are the accepted baseline and authorizes Apply.
+DetachedInvitationBundleProposal invitationDetachedBundleProposal({
+  required String protocolUid,
+  required CalendarEventImportBaseline accepted,
+  required CalendarEventContent content,
+  required CalendarEventTimingOverrides edits,
+  required CalendarEventProtocolState protocolState,
+  required IcalendarSchedulingMessage incoming,
+  required String recipientAddress,
+  int maxBytes = 262144,
+  RecurrenceWorkBudget? sharedWorkBudget,
+}) {
+  RangeError.checkValueInInterval(maxBytes, 1, 262144);
+  final work =
+      sharedWorkBudget ?? RecurrenceWorkBudget(maxWork: eventMaxCandidateWork);
+  final syntax = IcalendarSyntaxLimits(maxBytes: maxBytes);
+  final bytes = serializeIcalendarSyntax(incoming.source, limits: syntax);
+  for (var offset = 0; offset < bytes.length; offset += 64) {
+    work.charge();
+  }
+  final message = validateIcalendarSchedulingMessage(
+    incoming.source,
+    syntaxLimits: syntax,
+    sharedWorkBudget: work,
+  );
+  if (message.method != IcalendarSchedulingMethod.request ||
+      message.events.length != 1 ||
+      !message.events.single.isOverride ||
+      message.events.single.isThisAndFuture ||
+      edits.future.isNotEmpty ||
+      edits.cancelledFrom != null ||
+      edits.singles.any((entry) => entry.cancelled)) {
+    throw ArgumentError('Unsupported detached bundle update');
+  }
+  final old = invitationBundleBaseline(
+    accepted,
+    protocolUid: protocolUid,
+    sharedWorkBudget: work,
+  );
+  final projection = projectInvitationOccurrence(
+    protocolUid: protocolUid,
+    content: content,
+    timingOverrides: edits,
+    protocolState: protocolState,
+    message: message,
+    recipientAddress: recipientAddress,
+    sharedWorkBudget: work,
+  );
+  final targetKey = eventComponentKey(projection.originalStart, false);
+  final before = old._parts[targetKey];
+  if (before == null) {
+    throw ArgumentError('Unknown detached bundle original');
+  }
+  final composed = eventImportBaseline(
+    protocolUid,
+    projection.content,
+    projection.timingOverrides,
+    projection.protocolState,
+    sharedWorkBudget: work,
+  );
+  final effective = invitationBundleBaseline(
+    composed,
+    protocolUid: protocolUid,
+    sharedWorkBudget: work,
+  );
+  if (effective._parts.length != old._parts.length ||
+      old._parts.entries.any((entry) {
+        work.charge();
+        if (entry.key == targetKey) return false;
+        final next = effective._parts[entry.key];
+        return next == null ||
+            next.version.sequence != entry.value.version.sequence ||
+            next.version.stamp != entry.value.version.stamp ||
+            next.payload != entry.value.payload;
+      })) {
+    throw ArgumentError('Unrelated bundle component changed');
+  }
+  final advanced = validateInvitationBundleAdvance(
+    old,
+    effective,
+    sharedWorkBudget: work,
+  );
+  final writer = EventComponentWriter();
+  final components = writer.components(
+    protocolUid,
+    projection.content,
+    projection.timingOverrides,
+    projection.protocolState,
+  );
+  final effectiveBytes = serializeIcalendarSyntax(
+    IcalendarSyntaxDocument([
+      IcalendarSyntaxComponent('VCALENDAR', [
+        IcalendarSyntaxProperty('VERSION', '2.0'),
+        IcalendarSyntaxProperty('PRODID', '-//Serverpod Calendar//Bundle//EN'),
+        IcalendarSyntaxProperty('METHOD', 'REQUEST'),
+        for (final zone in writer.zones) createIcalendarTimeZone(zone),
+        ...components,
+      ]),
+    ]),
+    limits: syntax,
+  );
+  for (var offset = 0; offset < effectiveBytes.length; offset += 64) {
+    work.charge();
+  }
+  return (
+    content: projection.content,
+    edits: projection.timingOverrides,
+    protocolState: projection.protocolState,
+    importBaseline: composed,
+    originalStart: projection.originalStart,
+    advanced: advanced,
+  );
 }
 
 /// Pure minimal whole-CANCEL validation; supplied identity/history is untrusted.

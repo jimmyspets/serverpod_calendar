@@ -4173,6 +4173,70 @@ class _CalendarInvitationEndpoint {
     });
   }
 
+  _ida.Future<_ixqfzads.CalendarInvitationBundleApplicationView>
+  detachedBundleApplication(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue id,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarInvitation',
+            method: 'detachedBundleApplication',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarInvitation',
+          methodName: 'detachedBundleApplication',
+          parameters: _ist.testObjectToJson({'id': id}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_ixqfzads.CalendarInvitationBundleApplicationView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imp6ds4w.CalendarInvitationApplyReceipt>
+  applyDetachedBundleUpdate(
+    _ist.TestSessionBuilder sessionBuilder,
+    _i3h34hei.CalendarInvitationApplyRequest request,
+    _i3rsvgvx.CalendarEventTiming original,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarInvitation',
+            method: 'applyDetachedBundleUpdate',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarInvitation',
+          methodName: 'applyDetachedBundleUpdate',
+          parameters: _ist.testObjectToJson({
+            'request': request,
+            'original': original,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_imp6ds4w.CalendarInvitationApplyReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<_imp6ds4w.CalendarInvitationApplyReceipt> applyBundleUpdate(
     _ist.TestSessionBuilder sessionBuilder,
     _i3h34hei.CalendarInvitationApplyRequest request,

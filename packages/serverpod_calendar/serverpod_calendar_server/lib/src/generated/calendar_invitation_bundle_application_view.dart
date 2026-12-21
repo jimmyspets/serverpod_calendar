@@ -16,6 +16,7 @@ import 'package:serverpod_calendar_server/src/generated/protocol.dart'
 import 'package:serverpod_serialization/serverpod_serialization.dart' as _iss;
 
 import 'calendar_event_content.dart' as _id4cvk34;
+import 'calendar_event_timing.dart' as _ieswiaty;
 import 'calendar_event_timing_overrides.dart' as _ijijze99;
 import 'calendar_invitation_apply_receipt.dart' as _ic2yh4ry;
 import 'calendar_invitation_bundle_component_version.dart' as _iu3tvjvj;
@@ -35,9 +36,11 @@ abstract class CalendarInvitationBundleApplicationView
     required this.acceptedInvitationId,
     required this.acceptedSourceId,
     required this.acceptedKind,
+    this.acceptedTargetOriginal,
     this.acceptedCancellationVersion,
     this.incomingKind,
     bool? canApplyCancellation,
+    bool? canApplyDetached,
     bool? canReopen,
     required this.acceptedAt,
     required this.acceptedComponents,
@@ -54,6 +57,7 @@ abstract class CalendarInvitationBundleApplicationView
     required this.canApply,
     this.latestResult,
   }) : canApplyCancellation = canApplyCancellation ?? false,
+       canApplyDetached = canApplyDetached ?? false,
        canReopen = canReopen ?? false;
 
   const factory CalendarInvitationBundleApplicationView({
@@ -67,10 +71,12 @@ abstract class CalendarInvitationBundleApplicationView
     required _is.UuidValue acceptedInvitationId,
     required _is.UuidValue acceptedSourceId,
     required _ilccsff7.CalendarInvitationSourceKind acceptedKind,
+    _ieswiaty.CalendarEventTiming? acceptedTargetOriginal,
     _iu3tvjvj.CalendarInvitationBundleComponentVersion?
     acceptedCancellationVersion,
     _ilccsff7.CalendarInvitationSourceKind? incomingKind,
     bool? canApplyCancellation,
+    bool? canApplyDetached,
     bool? canReopen,
     required DateTime acceptedAt,
     required List<_iu3tvjvj.CalendarInvitationBundleComponentVersion>
@@ -116,6 +122,12 @@ abstract class CalendarInvitationBundleApplicationView
       acceptedKind: _ilccsff7.CalendarInvitationSourceKind.fromJson(
         (jsonSerialization['acceptedKind'] as String),
       ),
+      acceptedTargetOriginal:
+          jsonSerialization['acceptedTargetOriginal'] == null
+          ? null
+          : _ix00hwbf.Protocol().deserialize<_ieswiaty.CalendarEventTiming>(
+              jsonSerialization['acceptedTargetOriginal'],
+            ),
       acceptedCancellationVersion:
           jsonSerialization['acceptedCancellationVersion'] == null
           ? null
@@ -131,6 +143,11 @@ abstract class CalendarInvitationBundleApplicationView
           ? null
           : _is.BoolJsonExtension.fromJson(
               jsonSerialization['canApplyCancellation'],
+            ),
+      canApplyDetached: jsonSerialization['canApplyDetached'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(
+              jsonSerialization['canApplyDetached'],
             ),
       canReopen: jsonSerialization['canReopen'] == null
           ? null
@@ -211,12 +228,16 @@ abstract class CalendarInvitationBundleApplicationView
 
   final _ilccsff7.CalendarInvitationSourceKind acceptedKind;
 
+  final _ieswiaty.CalendarEventTiming? acceptedTargetOriginal;
+
   final _iu3tvjvj.CalendarInvitationBundleComponentVersion?
   acceptedCancellationVersion;
 
   final _ilccsff7.CalendarInvitationSourceKind? incomingKind;
 
   final bool canApplyCancellation;
+
+  final bool canApplyDetached;
 
   final bool canReopen;
 
@@ -264,11 +285,14 @@ abstract class CalendarInvitationBundleApplicationView
     _is.UuidValue? acceptedInvitationId,
     _is.UuidValue? acceptedSourceId,
     _ilccsff7.CalendarInvitationSourceKind? acceptedKind,
+    _ieswiaty.CalendarEventTiming? acceptedTargetOriginal =
+        const _UndefinedCalendarInvitationBundleApplicationView$acceptedTargetOriginal(),
     _iu3tvjvj.CalendarInvitationBundleComponentVersion?
         acceptedCancellationVersion =
         const _UndefinedCalendarInvitationBundleApplicationView$acceptedCancellationVersion(),
     _ilccsff7.CalendarInvitationSourceKind? incomingKind,
     bool? canApplyCancellation,
+    bool? canApplyDetached,
     bool? canReopen,
     DateTime? acceptedAt,
     List<_iu3tvjvj.CalendarInvitationBundleComponentVersion>?
@@ -353,6 +377,11 @@ abstract class CalendarInvitationBundleApplicationView
                 ) ||
                 other.acceptedKind == acceptedKind) &&
             (identical(
+                  other.acceptedTargetOriginal,
+                  acceptedTargetOriginal,
+                ) ||
+                other.acceptedTargetOriginal == acceptedTargetOriginal) &&
+            (identical(
                   other.acceptedCancellationVersion,
                   acceptedCancellationVersion,
                 ) ||
@@ -368,6 +397,11 @@ abstract class CalendarInvitationBundleApplicationView
                   canApplyCancellation,
                 ) ||
                 other.canApplyCancellation == canApplyCancellation) &&
+            (identical(
+                  other.canApplyDetached,
+                  canApplyDetached,
+                ) ||
+                other.canApplyDetached == canApplyDetached) &&
             (identical(
                   other.canReopen,
                   canReopen,
@@ -457,9 +491,11 @@ abstract class CalendarInvitationBundleApplicationView
       acceptedInvitationId,
       acceptedSourceId,
       acceptedKind,
+      acceptedTargetOriginal,
       acceptedCancellationVersion,
       incomingKind,
       canApplyCancellation,
+      canApplyDetached,
       canReopen,
       acceptedAt,
       const _iss.DeepCollectionEquality().hash(acceptedComponents),
@@ -493,10 +529,13 @@ abstract class CalendarInvitationBundleApplicationView
       'acceptedInvitationId': acceptedInvitationId.toJson(),
       'acceptedSourceId': acceptedSourceId.toJson(),
       'acceptedKind': acceptedKind.toJson(),
+      if (acceptedTargetOriginal != null)
+        'acceptedTargetOriginal': acceptedTargetOriginal?.toJson(),
       if (acceptedCancellationVersion != null)
         'acceptedCancellationVersion': acceptedCancellationVersion?.toJson(),
       if (incomingKind != null) 'incomingKind': incomingKind?.toJson(),
       'canApplyCancellation': canApplyCancellation,
+      'canApplyDetached': canApplyDetached,
       'canReopen': canReopen,
       'acceptedAt': acceptedAt.toJson(),
       'acceptedComponents': acceptedComponents.toJson(
@@ -538,11 +577,14 @@ abstract class CalendarInvitationBundleApplicationView
       'acceptedInvitationId': acceptedInvitationId.toJson(),
       'acceptedSourceId': acceptedSourceId.toJson(),
       'acceptedKind': acceptedKind.toJson(),
+      if (acceptedTargetOriginal != null)
+        'acceptedTargetOriginal': acceptedTargetOriginal?.toJsonForProtocol(),
       if (acceptedCancellationVersion != null)
         'acceptedCancellationVersion': acceptedCancellationVersion
             ?.toJsonForProtocol(),
       if (incomingKind != null) 'incomingKind': incomingKind?.toJson(),
       'canApplyCancellation': canApplyCancellation,
+      'canApplyDetached': canApplyDetached,
       'canReopen': canReopen,
       'acceptedAt': acceptedAt.toJson(),
       'acceptedComponents': acceptedComponents.toJson(
@@ -578,6 +620,12 @@ abstract class CalendarInvitationBundleApplicationView
 }
 
 class _Undefined {}
+
+class _UndefinedCalendarInvitationBundleApplicationView$acceptedTargetOriginal
+    extends _is.UndefinedSentinel
+    implements _ieswiaty.CalendarEventTiming {
+  const _UndefinedCalendarInvitationBundleApplicationView$acceptedTargetOriginal();
+}
 
 class _UndefinedCalendarInvitationBundleApplicationView$acceptedCancellationVersion
     extends _is.UndefinedSentinel
@@ -616,10 +664,12 @@ class _CalendarInvitationBundleApplicationViewImpl
     required _is.UuidValue acceptedInvitationId,
     required _is.UuidValue acceptedSourceId,
     required _ilccsff7.CalendarInvitationSourceKind acceptedKind,
+    _ieswiaty.CalendarEventTiming? acceptedTargetOriginal,
     _iu3tvjvj.CalendarInvitationBundleComponentVersion?
     acceptedCancellationVersion,
     _ilccsff7.CalendarInvitationSourceKind? incomingKind,
     bool? canApplyCancellation,
+    bool? canApplyDetached,
     bool? canReopen,
     required DateTime acceptedAt,
     required List<_iu3tvjvj.CalendarInvitationBundleComponentVersion>
@@ -648,9 +698,11 @@ class _CalendarInvitationBundleApplicationViewImpl
          acceptedInvitationId: acceptedInvitationId,
          acceptedSourceId: acceptedSourceId,
          acceptedKind: acceptedKind,
+         acceptedTargetOriginal: acceptedTargetOriginal,
          acceptedCancellationVersion: acceptedCancellationVersion,
          incomingKind: incomingKind,
          canApplyCancellation: canApplyCancellation,
+         canApplyDetached: canApplyDetached,
          canReopen: canReopen,
          acceptedAt: acceptedAt,
          acceptedComponents: acceptedComponents,
@@ -683,11 +735,14 @@ class _CalendarInvitationBundleApplicationViewImpl
     _is.UuidValue? acceptedInvitationId,
     _is.UuidValue? acceptedSourceId,
     _ilccsff7.CalendarInvitationSourceKind? acceptedKind,
+    _ieswiaty.CalendarEventTiming? acceptedTargetOriginal =
+        const _UndefinedCalendarInvitationBundleApplicationView$acceptedTargetOriginal(),
     _iu3tvjvj.CalendarInvitationBundleComponentVersion?
         acceptedCancellationVersion =
         const _UndefinedCalendarInvitationBundleApplicationView$acceptedCancellationVersion(),
     Object? incomingKind = _Undefined,
     bool? canApplyCancellation,
+    bool? canApplyDetached,
     bool? canReopen,
     DateTime? acceptedAt,
     List<_iu3tvjvj.CalendarInvitationBundleComponentVersion>?
@@ -724,6 +779,9 @@ class _CalendarInvitationBundleApplicationViewImpl
       acceptedInvitationId: acceptedInvitationId ?? this.acceptedInvitationId,
       acceptedSourceId: acceptedSourceId ?? this.acceptedSourceId,
       acceptedKind: acceptedKind ?? this.acceptedKind,
+      acceptedTargetOriginal: acceptedTargetOriginal is _is.UndefinedSentinel
+          ? this.acceptedTargetOriginal?.copyWith()
+          : acceptedTargetOriginal,
       acceptedCancellationVersion:
           acceptedCancellationVersion is _is.UndefinedSentinel
           ? this.acceptedCancellationVersion?.copyWith()
@@ -732,6 +790,7 @@ class _CalendarInvitationBundleApplicationViewImpl
           ? incomingKind
           : this.incomingKind,
       canApplyCancellation: canApplyCancellation ?? this.canApplyCancellation,
+      canApplyDetached: canApplyDetached ?? this.canApplyDetached,
       canReopen: canReopen ?? this.canReopen,
       acceptedAt: acceptedAt ?? this.acceptedAt,
       acceptedComponents:

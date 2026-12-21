@@ -8297,6 +8297,12 @@ class Protocol extends _is.DatabaseSerializationManager
           columnDefault: '\'request\'',
         ),
         _isp.ColumnDefinition(
+          name: 'targetOriginal',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:CalendarEventTiming?',
+        ),
+        _isp.ColumnDefinition(
           name: 'scopeKey',
           columnType: _isp.ColumnType.text,
           isNullable: false,

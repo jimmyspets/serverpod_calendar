@@ -28,6 +28,72 @@ void main() {
   );
   final base = raw(own: [(2, 4, false, 3), (5, 6, true, 12)]);
 
+  IcalendarSchedulingMessage detached(
+    IcalendarSchedulingMessage bundle,
+    int index,
+  ) {
+    final root = bundle.source.components.single;
+    return validateIcalendarSchedulingMessage(
+      IcalendarSyntaxDocument([
+        IcalendarSyntaxComponent(root.name, [
+          for (final entry in root.entries)
+            if (entry is! IcalendarSyntaxComponent ||
+                entry.canonicalName != 'VEVENT')
+              entry,
+          bundle.events
+              .where((event) => event.isOverride)
+              .elementAt(index)
+              .source,
+        ]),
+      ]),
+    );
+  }
+
+  for (final profile in ['date', 'utc', 'Europe/Stockholm']) {
+    test('$profile detached update retains the complete accepted graph', () {
+      final date = profile == 'date';
+      final zone = date || profile == 'utc' ? null : profile;
+      final before = raw(
+        date: date,
+        zone: zone,
+        own: [(2, 4, false, null), (5, 6, false, 12)],
+      );
+      final after = raw(
+        date: date,
+        zone: zone,
+        own: [(2, 3, false, 1), (5, 6, false, 12)],
+      ).replaceFirst('SUMMARY:Own 2', 'SUMMARY:Changed child');
+      final accepted = invitationRequestBundleProposal(parse(before));
+      final result = invitationDetachedBundleProposal(
+        protocolUid: accepted.protocolUid,
+        accepted: accepted.importBaseline,
+        content: accepted.content,
+        edits: accepted.edits!,
+        protocolState: accepted.protocolState,
+        incoming: detached(parse(after), 0),
+        recipientAddress: 'mailto:alice@example.invalid',
+      );
+      expect(result.advanced, isTrue);
+      expect(result.originalStart.start.day, 2);
+      expect(result.originalStart.zoneId, zone);
+      expect(
+        result.importBaseline.canonicalValue,
+        baseline(after).canonicalValue,
+      );
+
+      final duplicate = invitationDetachedBundleProposal(
+        protocolUid: accepted.protocolUid,
+        accepted: result.importBaseline,
+        content: result.content,
+        edits: result.edits,
+        protocolState: result.protocolState,
+        incoming: detached(parse(after), 0),
+        recipientAddress: 'mailto:alice@example.invalid',
+      );
+      expect(duplicate.advanced, isFalse);
+    });
+  }
+
   test('identical graph is a non-advancing comparison', () {
     final state = invitationBundleBaseline(
       baseline(base),

@@ -881,12 +881,16 @@ Future<void> main(List<String> args) async {
           'Bundle recovery lost components or created participation state',
         );
       }
-      for (final pause in [
-        '',
-        'before',
-        'after',
-        'bundle-before',
-        'bundle-after',
+      for (final (detached, pause) in [
+        for (final detached in [false, true])
+          for (final pause in [
+            '',
+            'before',
+            'after',
+            'bundle-before',
+            'bundle-after',
+          ])
+            (detached, pause),
       ]) {
         final id = nextCase();
         final packet = <String, Object?>{
@@ -894,6 +898,7 @@ Future<void> main(List<String> args) async {
           'bundle': true,
           'caseId': id,
           'key': 'initial',
+          'bundleSingles': detached,
         };
         final source = await b.command(packet) as Map;
         final parent =
@@ -906,8 +911,19 @@ Future<void> main(List<String> args) async {
         final update = <String, Object?>{
           ...packet,
           'key': 'child-update',
-          'bundleChild': 1,
+          'bundleChild': detached ? 12 : 1,
+          'bundleDetached': detached,
         };
+        if (detached && pause.isEmpty) {
+          final denied = await b.command({
+            ...update,
+            'pause': 'deny-detached-ingress',
+          }) as Map;
+          require(
+            denied['error'] == 'accessDenied',
+            'Unapproved detached ingress was accepted',
+          );
+        }
         if (pause == 'before' || pause == 'after') {
           a.paused = Completer<Map<String, dynamic>>();
           final lost = a
@@ -944,8 +960,8 @@ Future<void> main(List<String> args) async {
           'entryId': source['entryId'],
         }) as Map;
         require(
-          view['canApply'] == true,
-          'Complete pending update is not applicable',
+          view[detached ? 'canApplyDetached' : 'canApply'] == true,
+          'Pending bundle update is not applicable',
         );
         final body = <String, Object?>{
           'invitationId': view['invitationId'],
@@ -956,16 +972,35 @@ Future<void> main(List<String> args) async {
           'expectedCalendarRevision': view['calendarRevision'],
           'expectedApplicationRevision': view['applicationRevision'],
         };
+        final apply = <String, Object?>{
+          'command': 'bundle-apply',
+          'caseId': id,
+          'request': body,
+          if (detached) ...{
+            'mode': 'detached',
+            'original':
+                (view['incomingComponents'] as List).single['originalStart'],
+          },
+        };
+        if (detached && pause.isEmpty) {
+          final denied = await b.command({
+            ...apply,
+            'pause': 'revoke-detached-apply',
+          }) as Map;
+          final afterRevocation =
+              await b.command({'command': 'inspect', 'caseId': id}) as Map;
+          require(
+            denied['error'] == 'accessDenied' &&
+                afterRevocation['eventRevision'] == 1 &&
+                afterRevocation['applications'] == 0,
+            'Revoked detached Apply changed the event or checkpoint',
+          );
+        }
         Map result;
         if (pause.startsWith('bundle-')) {
           a.paused = Completer<Map<String, dynamic>>();
           final lost = a
-              .command({
-                'command': 'bundle-apply',
-                'caseId': id,
-                'request': body,
-                'pause': pause,
-              })
+              .command({...apply, 'pause': pause})
               .then<void>((_) {}, onError: (Object _, StackTrace _) {});
           final submitted = await a.paused!.future.timeout(
             const Duration(seconds: 40),
@@ -979,37 +1014,21 @@ Future<void> main(List<String> args) async {
           );
           await a.stop();
           await lost;
-          result = await b.command({
-            'command': 'bundle-apply',
-            'caseId': id,
-            'request': body,
-          }) as Map;
+          result = await b.command(apply) as Map;
           require(
             (result['id'] == submitted['id']) == (pause == 'bundle-after'),
             'Update recovery changed result identity',
           );
           a = await start('a-bundle-update-$pause');
         } else {
-          final raced = await Future.wait(
-            [a, b].map(
-              (p) => p.command({
-                'command': 'bundle-apply',
-                'caseId': id,
-                'request': body,
-              }),
-            ),
-          );
+          final raced = await Future.wait([a, b].map((p) => p.command(apply)));
           result = raced.first as Map;
           require(
             result['id'] != null && result['id'] == (raced.last as Map)['id'],
             'Bundle apply race changed latest receipt',
           );
         }
-        final retry = await b.command({
-          'command': 'bundle-apply',
-          'caseId': id,
-          'request': body,
-        }) as Map;
+        final retry = await b.command(apply) as Map;
         final state =
             await b.command({'command': 'inspect', 'caseId': id}) as Map;
         require(
@@ -1018,11 +1037,46 @@ Future<void> main(List<String> args) async {
               state['links'] == 1 &&
               state['applications'] == 1 &&
               state['eventRevision'] == 2 &&
-              state['acceptedKind'] == 'requestBundle' &&
-              (state['bundleVersions'] as List).contains(1) &&
+              state['acceptedKind'] ==
+                  (detached ? 'detachedBundleRequest' : 'requestBundle') &&
+              (state['bundleVersions'] as List).contains(detached ? 12 : 1) &&
               (state['responses'] as List).isEmpty,
           'Bundle update lost components or reactivated retry',
         );
+        if (detached && pause.isEmpty) {
+          require(
+            await b.command({
+                  'command': 'bundle-expire-source',
+                  'caseId': id,
+                  'sourceId': view['incomingSourceId'],
+                }) ==
+                true,
+            'Detached source did not expire',
+          );
+          final afterExpiry = await b.command(apply) as Map;
+          require(
+            afterExpiry['id'] == result['id'],
+            'Pruning changed the exact Apply result',
+          );
+          final sibling = (view['acceptedComponents'] as List).singleWhere(
+            (part) => part['originalStart']?['start']['day'] == 5,
+          );
+          await b.command({
+            'command': 'bundle-change-target',
+            'caseId': id,
+            'original': sibling['originalStart'],
+          });
+          final corrupt = await b.command(apply) as Map;
+          require(
+            corrupt['error'] == 'unavailable',
+            'Pruned same-version sibling passed as the recorded target',
+          );
+          await b.command({
+            'command': 'bundle-change-target',
+            'caseId': id,
+            'original': apply['original'],
+          });
+        }
       }
       for (final mode in ['cancel', 'reopen']) {
         for (final pause in [

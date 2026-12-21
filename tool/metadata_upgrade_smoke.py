@@ -1688,12 +1688,67 @@ $event_future_schema$;
     print("PASS: Fresh and populated event future-content migrations preserve legacy event state.")
 
 
+def verify_detached_bundle_upgrade(database):
+    previous = SERVER / "migrations/20261219190011691-serverpod-4-2-0"
+    migration = SERVER / "migrations/20261220185242068-adr-0210-detached-bundle"
+    sql(database, (previous / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+WITH calendar AS (
+ INSERT INTO serverpod_calendar_identity ("scopeKey", revision)
+ VALUES ('detached-bundle-upgrade',1) RETURNING id
+), event AS (
+ INSERT INTO serverpod_calendar_event ("calendarId",revision)
+ SELECT id, 2 FROM calendar CROSS JOIN generate_series(1,2)
+ RETURNING id,"calendarId"
+), link AS (
+ INSERT INTO serverpod_calendar_invitation_link (
+   "bundledRequest","scopeKey","recipientKey",uid,organizer,"correlationDigest",
+   "invitationId","sourceId","sourceDigest",stamp,"calendarId","eventId",
+   "requestDigest","eventRevision","invitationRevision","adoptedAt")
+ SELECT true,'detached-bundle-upgrade','recipient',id::text,'mailto:organizer@example.invalid',
+   id::text,gen_random_uuid(),gen_random_uuid(),repeat('a',64),now(),"calendarId",id,
+   repeat('b',64),1,2,now()
+ FROM event RETURNING *
+)
+INSERT INTO serverpod_calendar_invitation_application (
+  kind,"scopeKey","recipientKey","linkId",revision,"invitationId","sourceId",digest,
+  sequence,stamp,"baselineDigest","creationDigest","eventRevision","invitationRevision",
+  "appliedAt","requestDigest","resultId")
+SELECT 'requestBundle',"scopeKey","recipientKey",id,1,"invitationId","sourceId",repeat('c',64),
+  CASE WHEN row_number() OVER (ORDER BY id)=1 THEN NULL ELSE 0 END,
+  stamp,repeat('d',64),repeat('e',64),2,3,now(),repeat('f',64),gen_random_uuid()
+FROM link;
+CREATE TABLE detached_checkpoint_before AS
+ SELECT id,to_jsonb(checkpoint) AS payload FROM serverpod_calendar_invitation_application checkpoint;
+""")
+    sql(database, (migration / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, """
+DO $verify_detached_checkpoint$
+BEGIN
+ IF (SELECT count(*) FROM serverpod_calendar_invitation_application) <> 2
+ OR EXISTS (
+   SELECT FROM detached_checkpoint_before before
+   LEFT JOIN serverpod_calendar_invitation_application checkpoint USING (id)
+   WHERE checkpoint.id IS NULL OR checkpoint."targetOriginal" IS NOT NULL
+     OR (to_jsonb(checkpoint)-'targetOriginal') IS DISTINCT FROM before.payload
+ ) THEN
+   RAISE EXCEPTION 'Detached checkpoint migration changed existing source or receipt evidence';
+ END IF;
+END;
+$verify_detached_checkpoint$;
+""")
+    print("PASS: additive detached bundle checkpoint migration preserves both populated records.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--detached-bundle-upgrade-only" in __import__("sys").argv:
+            verify_detached_bundle_upgrade(database)
+            return
         if "--event-future-content-upgrade-only" in __import__("sys").argv:
             verify_event_future_content_upgrade(database)
             return

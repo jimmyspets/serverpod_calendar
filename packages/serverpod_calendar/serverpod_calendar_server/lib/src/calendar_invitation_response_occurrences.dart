@@ -86,8 +86,15 @@ extension CalendarInvitationResponseOccurrenceOperations on CalendarService {
       }
     }
     final source = context.sourceMessage;
+    final bundleBlocked =
+        _invBundleKind(context.invitation.kind) &&
+        await _irDetachedBundleBlocked(
+          await _invEntry(context.invitation.id, context.recipient, tx),
+          tx,
+        );
     final canSend =
         context.currentState.canSend &&
+        !bundleBlocked &&
         source?.method == IcalendarSchedulingMethod.request &&
         _invHead(source!).status != IcalendarEventStatus.cancelled &&
         (original == null || basis != null) &&
