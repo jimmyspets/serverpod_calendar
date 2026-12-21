@@ -3002,6 +3002,54 @@ class Endpoints extends _is.EndpointDispatch {
                         params['id'],
                       ),
         ),
+        'detachedBundleApplication': _is.MethodConnector(
+          name: 'detachedBundleApplication',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .detachedBundleApplication(
+                        session,
+                        params['id'],
+                      ),
+        ),
+        'applyDetachedBundleUpdate': _is.MethodConnector(
+          name: 'applyDetachedBundleUpdate',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is.getType<_i3h34hei.CalendarInvitationApplyRequest>(),
+              nullable: false,
+            ),
+            'original': _is.ParameterDescription(
+              name: 'original',
+              type: _is.getType<_i3rsvgvx.CalendarEventTiming>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarInvitation']
+                          as _iolttv0d.CalendarInvitationEndpoint)
+                      .applyDetachedBundleUpdate(
+                        session,
+                        params['request'],
+                        params['original'],
+                      ),
+        ),
         'applyBundleUpdate': _is.MethodConnector(
           name: 'applyBundleUpdate',
           params: {

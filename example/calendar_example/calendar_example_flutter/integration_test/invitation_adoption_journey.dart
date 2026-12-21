@@ -10,6 +10,7 @@ Future<void> runInvitationAdoptionJourney(
   Client client, {
   bool recurring = false,
   bool bundle = false,
+  bool detachedBundle = false,
 }) async {
   final simulate = bundle
       ? client.invitationDemo.simulateBundle
@@ -26,12 +27,20 @@ Future<void> runInvitationAdoptionJourney(
     ),
   ))!.calendarId;
   final id = const cal.Uuid().v4obj();
-  final source = await simulate(
-    id,
-    const cal.Uuid().v4obj(),
-    null,
-    'Synthetic calendar copy',
-  );
+  final source = detachedBundle
+      ? await client.invitationDemo.simulateSingleComponentBundle(
+          id,
+          const cal.Uuid().v4obj(),
+          3,
+          1,
+          false,
+        )
+      : await simulate(
+          id,
+          const cal.Uuid().v4obj(),
+          null,
+          'Synthetic calendar copy',
+        );
   final entry = await module.calendarInvitation.getInvitation(source.entryId);
   final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
   cal.UuidValue? eventId;
@@ -170,7 +179,9 @@ Future<void> runInvitationAdoptionJourney(
         link.eventId,
         cal.CalendarEventFieldGroup.values,
       )).summary,
-      'Synthetic calendar copy',
+      detachedBundle
+          ? 'Synthetic single-component bundle'
+          : 'Synthetic calendar copy',
     );
     expect(
       (await module.calendarInvitation.getInvitation(entry.id)).dismissedAt,
@@ -179,6 +190,36 @@ Future<void> runInvitationAdoptionJourney(
     if (bundle) {
       expect(link.bundledRequest, isTrue);
       expect(find.byKey(const Key('invitation-review-update')), findsNothing);
+      if (detachedBundle) {
+        await client.invitationDemo.simulateSingleComponentBundle(
+          id,
+          const cal.Uuid().v4obj(),
+          3,
+          2,
+          true,
+        );
+        await tap(find.byKey(const Key('invitation-adoption-refresh')));
+        await tap(find.byKey(const Key('invitation-review-bundle-update')));
+        expect(find.byKey(const Key('bundle-update-source')), findsOneWidget);
+        final pending = await module.calendarInvitation
+            .detachedBundleApplication(entry.id);
+        expect(pending.eventRevision, 1);
+        expect(pending.incomingComponents!.single.originalStart!.start.day, 3);
+        await tap(find.text('Apply occurrence update'));
+        expect(
+          find.textContaining('Applied occurrence update'),
+          findsOneWidget,
+        );
+        final accepted = await module.calendarInvitation
+            .detachedBundleApplication(entry.id);
+        expect(accepted.acceptedTargetOriginal!.start.day, 3);
+        expect(accepted.eventRevision, 2);
+        navigator.pop();
+        await tester.pumpAndSettle();
+        navigator.pop();
+        await tester.pumpAndSettle();
+        return;
+      }
       final preview = await module.calendarEvent.preview(
         cal.CalendarEventOccurrenceQuery(
           eventId: link.eventId,

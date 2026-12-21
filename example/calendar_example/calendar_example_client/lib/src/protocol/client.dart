@@ -419,6 +419,25 @@ class EndpointInvitationDemo extends _isc.EndpointRef {
     },
   );
 
+  _ida.Future<_imrxcdin.CalendarInvitationReceipt>
+  simulateSingleComponentBundle(
+    _isc.UuidValue invitationId,
+    _isc.UuidValue commandId,
+    int originalDay,
+    int childSequence,
+    bool detached,
+  ) => caller.callServerEndpoint<_imrxcdin.CalendarInvitationReceipt>(
+    'invitationDemo',
+    'simulateSingleComponentBundle',
+    {
+      'invitationId': invitationId,
+      'commandId': commandId,
+      'originalDay': originalDay,
+      'childSequence': childSequence,
+      'detached': detached,
+    },
+  );
+
   _ida.Future<_imrxcdin.CalendarInvitationReceipt> simulateCancellation(
     _isc.UuidValue invitationId,
     _isc.UuidValue commandId,

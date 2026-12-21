@@ -122,7 +122,8 @@ extension CalendarInvitationApplicationOperations on CalendarService {
       throw _failure(CalendarFailureCode.unavailable);
     }
     if (row != null &&
-        (row.linkId != link.id ||
+        (row.targetOriginal != null ||
+            row.linkId != link.id ||
             row.scopeKey != link.scopeKey ||
             row.recipientKey != link.recipientKey ||
             row.revision < 1 ||
@@ -184,6 +185,7 @@ extension CalendarInvitationApplicationOperations on CalendarService {
           (link.bundledRequest
               ? CalendarInvitationSourceKind.requestBundle
               : CalendarInvitationSourceKind.request),
+      targetOriginal: r?.targetOriginal,
       linkId: link.id!,
       revision: r?.revision ?? 0,
       invitationId: r?.invitationId ?? link.invitationId,

@@ -68,6 +68,19 @@ class CalendarInvitationEndpoint extends Endpoint {
     Session session,
     UuidValue id,
   ) => CalendarModule.service(session).invitationBundleApplication(id);
+  Future<CalendarInvitationBundleApplicationView> detachedBundleApplication(
+    Session session,
+    UuidValue id,
+  ) =>
+      CalendarModule.service(session)
+          .invitationBundleApplication(id, detachedReview: true);
+  Future<CalendarInvitationApplyReceipt> applyDetachedBundleUpdate(
+    Session session,
+    CalendarInvitationApplyRequest request,
+    CalendarEventTiming original,
+  ) =>
+      CalendarModule.service(session)
+          .applyInvitationDetachedBundleUpdate(request, original);
   Future<CalendarInvitationApplyReceipt> applyBundleUpdate(
     Session session,
     CalendarInvitationApplyRequest request,

@@ -163,7 +163,7 @@ class _InvitationAdoptionScreenState extends State<InvitationAdoptionScreen> {
           ),
         if (_link?.bundledRequest == true)
           const Text(
-            'This link preserves the complete invitation. Updates and reopening require a complete source bundle; whole cancellation is applied separately. Master responses are separate; occurrence responses remain outside this profile.',
+            'This link preserves the complete invitation. Calendar changes and responses are separate actions.',
           ),
         if (_link?.bundledRequest == true)
           TextButton(
@@ -175,10 +175,20 @@ class _InvitationAdoptionScreenState extends State<InvitationAdoptionScreen> {
                       builder: (_) => InvitationBundleUpdateScreen(
                         client: widget.client,
                         id: _entry.id,
+                        detached:
+                            _entry.kind ==
+                            cal
+                                .CalendarInvitationSourceKind
+                                .detachedBundleRequest,
                       ),
                     ),
                   ),
-            child: const Text('Review complete incoming update'),
+            child: Text(
+              _entry.kind ==
+                      cal.CalendarInvitationSourceKind.detachedBundleRequest
+                  ? 'Review incoming occurrence update'
+                  : 'Review complete incoming update',
+            ),
           ),
         if (_link != null && !_link!.bundledRequest)
           TextButton(

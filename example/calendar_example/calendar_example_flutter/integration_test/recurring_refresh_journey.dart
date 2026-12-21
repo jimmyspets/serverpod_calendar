@@ -47,7 +47,18 @@ Future<void> runRecurringRefreshJourney(
   final status = await client.modules.serverpod_calendar.calendarInvitation
       .attendeeRefresh(invitation);
   expect(status.deliveryId, isNotNull);
-  expect(status.canRequest, isFalse);
+  expect(
+    status.state,
+    isIn([
+      cal.CalendarInvitationResponseDeliveryState.queued,
+      cal.CalendarInvitationResponseDeliveryState.claimed,
+      cal.CalendarInvitationResponseDeliveryState.retrying,
+      cal.CalendarInvitationResponseDeliveryState.accepted,
+    ]),
+  );
+  if (status.state != cal.CalendarInvitationResponseDeliveryState.accepted) {
+    expect(status.canRequest, isFalse);
+  }
   navigator.pop();
   await tester.pumpAndSettle();
 }

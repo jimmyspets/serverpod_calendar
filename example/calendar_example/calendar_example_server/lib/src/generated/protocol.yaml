@@ -20,6 +20,7 @@ invitationDemo:
   - simulateRecurring:
   - simulateBundle:
   - simulateBundleUpdate:
+  - simulateSingleComponentBundle:
   - simulateCancellation:
 notificationStream:
   - watch:

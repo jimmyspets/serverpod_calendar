@@ -240,7 +240,8 @@ final class _InvitationResponseWorker {
     if (state.latestResponseId != row.id ||
         state.revision != row.generation ||
         entry.currentSourceId != row.sourceId ||
-        !s._irRequestKind(entry.kind)) {
+        !s._irRequestKind(entry.kind) ||
+        await s._irDetachedBundleBlocked(entry, tx)) {
       return 'sourceOrIntentChanged';
     }
     final work = _invBundleKind(entry.kind) || row.selectionEvidenceId != null
@@ -480,7 +481,8 @@ final class _InvitationResponseWorker {
     if (state.latestResponseId != row.id ||
         state.revision != row.generation ||
         entry.currentSourceId != row.sourceId ||
-        !s._irRequestKind(entry.kind)) {
+        !s._irRequestKind(entry.kind) ||
+        await s._irDetachedBundleBlocked(entry, tx)) {
       await s._irStop(
         row,
         tx,

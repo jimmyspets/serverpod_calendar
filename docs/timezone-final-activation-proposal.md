@@ -97,6 +97,14 @@ the completion receipt and opens the same generation. An exact replay
 returns the existing receipt. End-to-end candidate delivery remains a
 separate validation step.
 
+After applying the ADR 0210 application checkpoint migration, reapply the
+current owner activation SQL before another timezone upgrade. It rejects
+activation when a detached bundle update is pending or is the applied
+checkpoint because the retained-source proof does not cover that kind.
+Dismiss or resolve pending detached notices and explicitly apply a
+complete REQUEST for any accepted detached checkpoint before proceeding.
+[ADR 0210](adr/0210-detached-request-for-adopted-invitation-bundles.md)
+
 The [cleanup command](../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_final_activation_cleanup_v1.sql)
 uses the committed receipt to authorize each page of at most 64 private
 preparation rows. It shares the deletion order with abort, preserves the
