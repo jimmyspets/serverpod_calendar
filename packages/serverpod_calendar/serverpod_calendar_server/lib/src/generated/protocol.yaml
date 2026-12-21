@@ -124,6 +124,8 @@ calendarInvitation:
   - adopt:
   - application:
   - bundleApplication:
+  - detachedBundleApplication:
+  - applyDetachedBundleUpdate:
   - applyBundleUpdate:
   - applyUpdate:
   - applyCancellation:

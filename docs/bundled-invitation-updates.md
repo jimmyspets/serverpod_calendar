@@ -2,6 +2,10 @@
 
 Current extension: [ADR 0175](adr/0175-bundled-invitation-whole-lifecycle.md) adds the separately authorized [whole-series cancellation/reopening profile](bundled-invitation-lifecycle.md). Its approved lossless baseline mechanics and distinct cancellation version supersede the earlier whole-CANCEL continuation guard only for permanently linked bundles; component-wise lifecycle and participation remain guarded.
 
+[ADR 0210](adr/0210-detached-request-for-adopted-invitation-bundles.md)
+adds one [detached REQUEST update](#detached-request-updates) for an
+already represented original.
+
 [Accepted ADR 0174](adr/0174-complete-bundled-invitation-updates.md) extends initial bundle adoption with component-aware review and explicit Apply for an existing active imported event whose stable link has `bundledRequest=true`. It does not enable updates before adoption, ordinary-link conversion, partial merging, component removal/reset, roster changes, CANCEL, participation responses or VALARM.
 
 ## Complete packets and independent versions
@@ -35,3 +39,58 @@ Accepted bodies may expire while the private baseline/checkpoint remains valid. 
 The synthetic-only example supplies complete child-only and mixed master/child MIME updates. Flutter shows accepted/incoming versions, raw selected source, stale-revision retries and whole-series local conflicts. It never treats source participants as host identities or silently merges changes.
 
 Focused checks use the module's `invitation_bundle_update_values_test.dart`, example server's `bundled_invitation_updates_test.dart` and `dart run tool/invitation_work_smoke.dart --bundles`. The complete check script includes these alongside initial-adoption regressions. Complete local pure suites, 373 invitation/MIME integration tests, two-host commit-loss recovery, generated-client checks and the connected Flutter update journey passed. Stable generation and static checks are recorded in [validation](scaffold-validation.md). Exact-head hosted checks remain a separate readiness gate; these tests do not establish external-client compatibility.
+
+## Detached REQUEST updates
+
+A verified organizer can send a single detached REQUEST for an original
+already represented by a single-instance component in an adopted active
+bundle. The scope requires fixed organizer and attendee claims, an exact
+DATE, UTC or named-zone original, and an accepted graph without RANGE or
+cancellation components. Receipt preserves the actual detached packet
+and leaves the calendar unchanged. A competing detached update for a
+different original waits for application or dismissal. A complete packet
+can take over review when its components do not regress against the
+accepted graph and pending detached version.
+
+`detachedBundleApplication` provides protected source and version review.
+`applyDetachedBundleUpdate` takes the exact original and the existing
+source, link, calendar, event and application revision arguments. Apply
+requires the entire native series to match the accepted baseline. It
+replaces one component while preserving master and sibling versions, and
+updates the effective baseline and result within the existing scope
+transaction. The host checks separate receive, review and Apply
+operations. The application stores the exact typed original in the
+nullable latest checkpoint field so retained retries and later
+comparisons can still distinguish siblings after the source expires.
+
+While the accepted graph depends on a detached packet, whole-series
+cancellation and new bundle replies wait for an actual complete REQUEST
+and its explicit Apply. A complete packet can reestablish the full-source
+checkpoint at equal effective versions. Pending replies pinned to the
+displaced packet are fenced, while recorded personal choices and
+terminal receipts remain available. Timezone activation remains closed
+for pending or applied detached checkpoints until the proof covers them.
+[Timezone activation procedure](timezone-final-activation-proposal.md)
+
+### ADR 0210 validation
+
+- The focused VM suite exercises DATE, UTC and named-zone detached
+  packets. Each resulting baseline matches the equivalent complete
+  REQUEST, and a semantic retry records no advancement.
+- The two-host process-loss probe exercises races and loss before and
+  after intake and Apply commits. It also checks ingress denial, final
+  Apply revocation, exact retries after source and receipt pruning, and
+  rejection of a substituted sibling with the same source version.
+  Run `dart run tool/invitation_work_smoke.dart --bundles`.
+- The generated module and example migrations add the same nullable
+  column. The populated upgrade fixture preserves the old master-source
+  sequence omission, explicit zero, and each complete checkpoint and
+  receipt identity. Run
+  `python tool/metadata_upgrade_smoke.py --detached-bundle-upgrade-only`.
+- The focused generated-client case passed against two authenticated
+  example hosts. It checks private receipt, exact-original Apply,
+  whole-CANCEL and reply guards, and reactivation only after complete
+  REQUEST Apply. The full local repository check is tracked separately.
+- The focused timezone activation fixture verifies that pending
+  detached evidence keeps the gate closed. Ordinary activation replay,
+  reopen and rollback still pass.

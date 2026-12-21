@@ -5,6 +5,7 @@ import 'package:serverpod_calendar_client/serverpod_calendar_client.dart'
     as cal;
 
 Future<void> invitationBundleSmoke(List<Client> clients) async {
+  await invitationDetachedBundleSmoke(clients);
   await invitationBundleOccurrenceResponseSmoke(clients);
   final a = clients.first, b = clients.last;
   final api = a.modules.serverpod_calendar;
@@ -329,6 +330,154 @@ Future<void> invitationBundleSmoke(List<Client> clients) async {
     }
     await api.calendar.delete(calendar, 1);
   }
+}
+
+Future<void> invitationDetachedBundleSmoke(List<Client> clients) async {
+  final a = clients.first, b = clients.last;
+  final api = a.modules.serverpod_calendar.calendarInvitation;
+  final other = b.modules.serverpod_calendar.calendarInvitation;
+  final uid = const cal.Uuid().v4obj();
+  final calendar = (await a.modules.serverpod_calendar.calendar.create(
+    cal.CalendarCreateRequest(
+      displayName: 'Synthetic detached bundle update',
+      availabilityZoneId: 'UTC',
+      noRuleFallback: cal.CalendarNoRuleFallback.free,
+    ),
+  ))!.calendarId;
+  void require(bool value, String message) {
+    if (!value) throw StateError(message);
+  }
+
+  Future<void> reject(Future<Object?> Function() action) async {
+    try {
+      await action();
+    } on cal.CalendarException catch (error) {
+      require(
+        error.code == cal.CalendarFailureCode.validation,
+        'Unexpected rejection',
+      );
+      return;
+    }
+    throw StateError('Expected detached bundle rejection');
+  }
+
+  Future<cal.CalendarInvitationReceipt> receive(
+    int day,
+    int sequence,
+    bool detached,
+  ) => a.invitationDemo.simulateSingleComponentBundle(
+    uid,
+    const cal.Uuid().v4obj(),
+    day,
+    sequence,
+    detached,
+  );
+  cal.CalendarInvitationApplyRequest command(
+    cal.CalendarInvitationBundleApplicationView view,
+  ) => cal.CalendarInvitationApplyRequest(
+    invitationId: view.invitationId,
+    sourceId: view.incomingSourceId!,
+    expectedInvitationRevision: view.invitationRevision!,
+    linkId: view.linkId,
+    expectedEventRevision: view.eventRevision,
+    expectedCalendarRevision: view.calendarRevision,
+    expectedApplicationRevision: view.applicationRevision,
+  );
+
+  final full = await receive(3, 1, false);
+  await api.adopt(
+    cal.CalendarInvitationAdoptionRequest(
+      invitationId: full.entryId,
+      expectedRevision: full.entryRevision,
+      sourceId: full.sourceId,
+      calendarId: calendar,
+      expectedCalendarRevision: 1,
+    ),
+  );
+  final ingressId = const cal.Uuid().v4obj();
+  final detached = await a.invitationDemo.simulateSingleComponentBundle(
+    uid,
+    ingressId,
+    3,
+    2,
+    true,
+  );
+  require(
+    detached.entryId == full.entryId,
+    'Detached update created another inbox entry',
+  );
+  await reject(() => receive(5, 2, true));
+  await reject(() => receive(3, 1, false));
+  require(
+    (await b.invitationDemo.simulateSingleComponentBundle(
+          uid,
+          ingressId,
+          3,
+          2,
+          true,
+        )).id ==
+        detached.id,
+    'Retried detached delivery changed its receipt',
+  );
+  final pending = await other.detachedBundleApplication(detached.entryId);
+  final original = pending.incomingComponents!.single.originalStart!;
+  require(
+    pending.eventRevision == 1 &&
+        pending.canApplyDetached &&
+        original.start.day == 3 &&
+        !(await api.bundleResponse(full.entryId)).canSend,
+    'Detached review changed the event or allowed a bundle reply',
+  );
+  final apply = command(pending);
+  final wrong = pending.acceptedComponents.singleWhere(
+    (part) => part.originalStart?.start.day == 5,
+  );
+  await reject(
+    () => api.applyDetachedBundleUpdate(apply, wrong.originalStart!),
+  );
+  final applied = await Future.wait([
+    api.applyDetachedBundleUpdate(apply, original),
+    other.applyDetachedBundleUpdate(apply, original),
+  ]);
+  require(
+    applied.first.id == applied.last.id && applied.first.eventRevision == 2,
+    'Detached Apply race changed its receipt',
+  );
+  final accepted = await other.detachedBundleApplication(full.entryId);
+  require(
+    accepted.acceptedTargetOriginal?.start.day == 3 &&
+        accepted.acceptedComponents
+                .firstWhere((part) => part.originalStart?.start.day == 5)
+                .sequence ==
+            1,
+    'Applied detached checkpoint lost the target or changed its sibling',
+  );
+  await reject(
+    () =>
+        a.invitationDemo.simulateCancellation(uid, const cal.Uuid().v4obj(), 3),
+  );
+  await receive(3, 2, false);
+  require(
+    !(await api.bundleResponse(full.entryId)).canSend,
+    'Pending recovery exposed a reply',
+  );
+  final recovery = await other.bundleApplication(full.entryId);
+  require(
+    recovery.canApply,
+    'Equal complete packet could not absorb the derived graph',
+  );
+  await other.applyBundleUpdate(command(recovery));
+  final restored = await api.bundleApplication(full.entryId);
+  require(
+    restored.acceptedTargetOriginal == null &&
+        restored.acceptedKind ==
+            cal.CalendarInvitationSourceKind.requestBundle &&
+        (await api.bundleResponse(full.entryId)).canSend,
+    'Complete Apply did not restore complete-source behavior',
+  );
+  stdout.writeln(
+    'PASS: two-host detached bundle intake, explicit Apply, and complete-source recovery.',
+  );
 }
 
 Future<void> invitationBundleOccurrenceResponseSmoke(

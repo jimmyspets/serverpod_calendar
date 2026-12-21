@@ -74,6 +74,9 @@ enum CalendarInvitationOperation {
   composeAcceptedOccurrences,
   composeAcceptedRangeCancellation,
   composeAcceptedRangeRestoration,
+  receiveDetachedBundleRequest,
+  readDetachedBundleApplication,
+  applyDetachedBundleUpdate,
 }
 
 /// Original link source evidence, retained independently of a prunable body.
@@ -100,6 +103,7 @@ final class CalendarInvitationLinkSource {
 final class CalendarInvitationApplicationState {
   const CalendarInvitationApplicationState({
     this.kind = CalendarInvitationSourceKind.request,
+    this.targetOriginal,
     required this.linkId,
     required this.revision,
     required this.invitationId,
@@ -114,6 +118,7 @@ final class CalendarInvitationApplicationState {
     this.latestResult,
   });
   final CalendarInvitationSourceKind kind;
+  final CalendarEventTiming? targetOriginal;
   final UuidValue linkId, invitationId, sourceId;
   final int revision, eventRevision, invitationRevision;
   final String digest, baselineDigest;
@@ -157,9 +162,11 @@ final class CalendarInvitationBundleEvidence {
   CalendarInvitationBundleEvidence({
     required Iterable<CalendarInvitationBundleComponentVersion> accepted,
     required Iterable<CalendarInvitationBundleComponentVersion> incoming,
+    this.effectiveBaseline,
   }) : accepted = List.unmodifiable(accepted),
        incoming = List.unmodifiable(incoming);
   final List<CalendarInvitationBundleComponentVersion> accepted, incoming;
+  final CalendarEventImportBaseline? effectiveBaseline;
 }
 
 /// Immutable actual source/target context; absent current means not yet loaded.

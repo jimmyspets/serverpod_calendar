@@ -5,6 +5,34 @@ extension CalendarInvitationResponseOperations on CalendarService {
     CalendarInvitationSourceKind.request,
     CalendarInvitationSourceKind.requestBundle,
   }.contains(kind);
+
+  Future<bool> _irDetachedBundleBlocked(
+    CalendarInvitationRecord entry,
+    Transaction tx,
+  ) async {
+    if (entry.kind == CalendarInvitationSourceKind.detachedBundleRequest) {
+      return true;
+    }
+    if (!_invBundleKind(entry.kind)) return false;
+    final link = await CalendarInvitationLinkRecord.db.findFirstRow(
+      _session,
+      where: (t) =>
+          t.scopeKey.equals(entry.scopeKey) &
+          t.recipientKey.equals(entry.recipientKey) &
+          t.correlationDigest.equals(entry.correlationDigest),
+      transaction: tx,
+    );
+    if (link == null) return false;
+    return await CalendarInvitationApplicationRecord.db.count(
+          _session,
+          where: (t) =>
+              t.linkId.equals(link.id!) &
+              t.kind.equals(CalendarInvitationSourceKind.detachedBundleRequest),
+          transaction: tx,
+        ) !=
+        0;
+  }
+
   void _irProfile(CalendarInvitationRecord entry, {bool bundleMaster = false}) {
     if (!bundleMaster) {
       _invNonRange(entry);
@@ -1173,7 +1201,8 @@ extension CalendarInvitationResponseOperations on CalendarService {
                   ? CalendarInvitationSourceKind.requestBundle
                   : CalendarInvitationSourceKind.request) ||
           basis.method != IcalendarSchedulingMethod.request ||
-          _invHead(basis).status == IcalendarEventStatus.cancelled) {
+          _invHead(basis).status == IcalendarEventStatus.cancelled ||
+          bundleMaster && await _irDetachedBundleBlocked(entry, tx)) {
         throw _failure(CalendarFailureCode.validation);
       }
       if (target?.cancelled ?? false) {

@@ -6,3 +6,4 @@ values:
   - rangeCancellation
   - requestBundle
   - bundleCancellation
+  - detachedBundleRequest

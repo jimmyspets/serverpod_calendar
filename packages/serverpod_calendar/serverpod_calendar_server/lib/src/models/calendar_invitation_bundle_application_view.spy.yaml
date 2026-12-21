@@ -11,9 +11,11 @@ fields:
   acceptedInvitationId: UuidValue
   acceptedSourceId: UuidValue
   acceptedKind: CalendarInvitationSourceKind
+  acceptedTargetOriginal: CalendarEventTiming?
   acceptedCancellationVersion: CalendarInvitationBundleComponentVersion?
   incomingKind: CalendarInvitationSourceKind?
   canApplyCancellation: bool, default=false
+  canApplyDetached: bool, default=false
   canReopen: bool, default=false
   acceptedAt: DateTime
   acceptedComponents: List<CalendarInvitationBundleComponentVersion>

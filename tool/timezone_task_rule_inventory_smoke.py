@@ -4566,6 +4566,19 @@ def verify_activation_switch(database):
         SELECT * FROM {CAPTURE}('{upgrade}', 1, '{current["iana"]}', '{current["sha256"]}', {current["profile"]},
             '{candidate["iana"]}', '{candidate["sha256"]}', {candidate["profile"]});
     """)
+    sql(database, f"""
+        BEGIN;
+        INSERT INTO public.serverpod_calendar_invitation (
+            "scopeKey","recipientKey","correlationDigest","targetKey",kind,recurring,
+            uid,organizer,revision,stamp,digest,"createdAt","updatedAt")
+        VALUES (
+            'synthetic-proof','recipient',repeat('1',64),'master','detachedBundleRequest',true,
+            'detached-tz@example.invalid','mailto:organizer@example.invalid',1,now(),
+            repeat('2',64),now(),now());
+        {switch()}
+        ROLLBACK;
+    """, expected_error="Detached invitation bundle requires complete retained-source proof")
+    assert sql(database, gate_query) == f"maintenance|1|1|{current['iana']}|f"
     lose_session(database, switch(), committed=False, function_name=activate)
     assert sql(database, gate_query) == f"maintenance|1|1|{current['iana']}|f"
     assert sql(database, f"SELECT count(*) FROM {receipt_table};") == "0"

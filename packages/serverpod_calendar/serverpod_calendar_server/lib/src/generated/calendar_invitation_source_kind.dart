@@ -18,7 +18,8 @@ enum CalendarInvitationSourceKind implements _is.SerializableModel {
   instanceCancellation,
   rangeCancellation,
   requestBundle,
-  bundleCancellation;
+  bundleCancellation,
+  detachedBundleRequest;
 
   static CalendarInvitationSourceKind fromJson(String name) {
     switch (name) {
@@ -34,6 +35,8 @@ enum CalendarInvitationSourceKind implements _is.SerializableModel {
         return CalendarInvitationSourceKind.requestBundle;
       case 'bundleCancellation':
         return CalendarInvitationSourceKind.bundleCancellation;
+      case 'detachedBundleRequest':
+        return CalendarInvitationSourceKind.detachedBundleRequest;
       default:
         throw ArgumentError(
           'Value "$name" cannot be converted to "CalendarInvitationSourceKind"',

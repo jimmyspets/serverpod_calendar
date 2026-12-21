@@ -662,6 +662,51 @@ class Endpoints extends _is.EndpointDispatch {
                         params['summary'],
                       ),
         ),
+        'simulateSingleComponentBundle': _is.MethodConnector(
+          name: 'simulateSingleComponentBundle',
+          params: {
+            'invitationId': _is.ParameterDescription(
+              name: 'invitationId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'commandId': _is.ParameterDescription(
+              name: 'commandId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'originalDay': _is.ParameterDescription(
+              name: 'originalDay',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'childSequence': _is.ParameterDescription(
+              name: 'childSequence',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'detached': _is.ParameterDescription(
+              name: 'detached',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['invitationDemo']
+                          as _i9j0zg07.InvitationDemoEndpoint)
+                      .simulateSingleComponentBundle(
+                        session,
+                        params['invitationId'],
+                        params['commandId'],
+                        params['originalDay'],
+                        params['childSequence'],
+                        params['detached'],
+                      ),
+        ),
         'simulateCancellation': _is.MethodConnector(
           name: 'simulateCancellation',
           params: {

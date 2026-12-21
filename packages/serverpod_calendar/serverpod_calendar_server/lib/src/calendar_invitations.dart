@@ -12,6 +12,11 @@ String _invitationHash(Iterable<String> parts) {
 
 bool _invBundle(IcalendarSchedulingMessage message) =>
     message.events.length > 1;
+bool _invDetachedRequest(IcalendarSchedulingMessage message) =>
+    !_invBundle(message) &&
+    message.method == IcalendarSchedulingMethod.request &&
+    message.events.single.isOverride &&
+    !message.events.single.isThisAndFuture;
 // Presentation/target selection only, after the whole message was validated.
 IcalendarSchedulingEvent _invHead(IcalendarSchedulingMessage message) =>
     _invBundle(message)
@@ -21,6 +26,7 @@ IcalendarSchedulingEvent _invHead(IcalendarSchedulingMessage message) =>
 bool _invBundleKind(CalendarInvitationSourceKind? kind) => {
   CalendarInvitationSourceKind.requestBundle,
   CalendarInvitationSourceKind.bundleCancellation,
+  CalendarInvitationSourceKind.detachedBundleRequest,
 }.contains(kind);
 
 CalendarInvitationSourceKind _invKind(
@@ -28,6 +34,8 @@ CalendarInvitationSourceKind _invKind(
   bool bundleProfile = false,
 }) => bundleProfile && message.method == IcalendarSchedulingMethod.cancel
     ? CalendarInvitationSourceKind.bundleCancellation
+    : bundleProfile && _invDetachedRequest(message)
+    ? CalendarInvitationSourceKind.detachedBundleRequest
     : _invBundle(message)
     ? CalendarInvitationSourceKind.requestBundle
     : message.method == IcalendarSchedulingMethod.request
@@ -162,6 +170,7 @@ extension CalendarInvitationOperations on CalendarService {
     Transaction tx,
     CalendarAuthorizationPhase phase, {
     bool filterDenied = false,
+    bool deferOccurrenceAuthorization = false,
   }) async {
     _invGuarantee();
     final verdict = await _bounded(
@@ -175,22 +184,28 @@ extension CalendarInvitationOperations on CalendarService {
       if (filterDenied) return false;
       throw _failure(CalendarFailureCode.accessDenied);
     }
-    if (request.operation == CalendarInvitationOperation.receive &&
-        request.message?.method == IcalendarSchedulingMethod.cancel) {
+    final message = request.message;
+    if (request.operation != CalendarInvitationOperation.receive ||
+        message == null) {
+      return true;
+    }
+    if (message.method == IcalendarSchedulingMethod.cancel) {
       await _invAuthorize(
         request.forOperation(CalendarInvitationOperation.receiveCancellation),
         tx,
         phase,
       );
     }
-    if (request.operation == CalendarInvitationOperation.receive &&
-        (request.message == null
-                ? null
-                : _invHead(request.message!).isOverride) ==
-            true) {
+    final bundleProfile =
+        request.link?.bundledRequest == true ||
+        _invBundleKind(request.current?.kind);
+    final detached = bundleProfile && _invDetachedRequest(message);
+    if (!deferOccurrenceAuthorization &&
+        !detached &&
+        _invHead(message).isOverride) {
       await _invAuthorize(
         request.forOperation(
-          _invHead(request.message!).isThisAndFuture
+          _invHead(message).isThisAndFuture
               ? CalendarInvitationOperation.receiveRange
               : CalendarInvitationOperation.receiveOccurrence,
         ),
@@ -198,21 +213,23 @@ extension CalendarInvitationOperations on CalendarService {
         phase,
       );
     }
-    if (request.operation == CalendarInvitationOperation.receive &&
-        request.message != null &&
-        (_invBundle(request.message!) ||
-            request.link?.bundledRequest == true ||
-            _invBundleKind(request.current?.kind))) {
+    if (_invBundle(message) || bundleProfile) {
       await _invAuthorize(
         request.forOperation(CalendarInvitationOperation.receiveBundle),
         tx,
         phase,
       );
+      if (detached) {
+        await _invAuthorize(
+          request.forOperation(
+            CalendarInvitationOperation.receiveDetachedBundleRequest,
+          ),
+          tx,
+          phase,
+        );
+      }
     }
-    if (request.operation == CalendarInvitationOperation.receive &&
-        request.message?.method == IcalendarSchedulingMethod.cancel &&
-        (request.link?.bundledRequest == true ||
-            _invBundleKind(request.current?.kind))) {
+    if (message.method == IcalendarSchedulingMethod.cancel && bundleProfile) {
       await _invAuthorize(
         request.forOperation(
           CalendarInvitationOperation.receiveBundleCancellation,
@@ -314,11 +331,14 @@ extension CalendarInvitationOperations on CalendarService {
           sharedWorkBudget: sharedWorkBudget,
         ),
         event = _invHead(message);
+    final bundleDetached =
+        _invBundleKind(entry.kind) && _invDetachedRequest(message);
     if ((entry.currentSourceId == source.id &&
             _invKind(message, bundleProfile: _invBundleKind(entry.kind)) !=
                 entry.kind) ||
         event.isThisAndFuture != _invRange(entry) ||
-        !_replySamePoint(_replyOriginal(event), entry.originalStart) ||
+        !bundleDetached &&
+            !_replySamePoint(_replyOriginal(event), entry.originalStart) ||
         message.uid != entry.uid ||
         message.method == IcalendarSchedulingMethod.request &&
             !event.isOverride &&
@@ -634,8 +654,7 @@ extension CalendarInvitationOperations on CalendarService {
       message.uid,
       event.participants.organizer!.address,
     ]);
-    final original = _replyOriginal(event);
-    final targetKey = _invTargetKey(original, range: event.isThisAndFuture);
+    final actualOriginal = _replyOriginal(event);
     final ingress = _invitationHash([delivery.namespace, delivery.deliveryKey]);
     final origin = _invitationHash([
       delivery.namespace,
@@ -679,8 +698,8 @@ extension CalendarInvitationOperations on CalendarService {
         receiptId: receiptId,
         isRetry: retry,
         receipt: receipt,
-        link: linked == null ? null : _invLinkReceipt(linked),
-        linkSource: linked == null ? null : _invLinkSource(linked),
+        link: linked == null ? null : _invLinkReceipt(linked!),
+        linkSource: linked == null ? null : _invLinkSource(linked!),
         calendar: linkedEvent?.parent.snapshot,
         currentEvent: linkedEvent?.snapshot,
         currentApplication: accepted,
@@ -692,10 +711,27 @@ extension CalendarInvitationOperations on CalendarService {
         context(),
         tx,
         CalendarAuthorizationPhase.preliminaryWrite,
+        deferOccurrenceAuthorization: _invDetachedRequest(message),
       );
       final now = await _revisionTime(tx);
       await _invCleanup(recipient, tx, now);
       final entries = await _invEntries(recipient, tx);
+      final knownLink = await CalendarInvitationLinkRecord.db.findFirstRow(
+        _session,
+        where: (t) =>
+            t.scopeKey.equals(recipient.scopeKey) &
+            t.recipientKey.equals(recipient.key) &
+            t.correlationDigest.equals(correlation),
+        transaction: tx,
+      );
+      final knownBundle =
+          knownLink?.bundledRequest == true ||
+          entries.any(
+            (e) => e.correlationDigest == correlation && _invBundleKind(e.kind),
+          );
+      final detached = knownBundle && _invDetachedRequest(message);
+      final original = detached ? null : actualOriginal;
+      final targetKey = _invTargetKey(original, range: event.isThisAndFuture);
       var entry = entries
           .where(
             (e) =>
@@ -734,6 +770,7 @@ extension CalendarInvitationOperations on CalendarService {
             throw _failure(CalendarFailureCode.validation);
           }
           _invStored(source, entry);
+          if (detached) linked = knownLink;
           final result = CalendarInvitationReceipt(
             id: retained.id!,
             entryId: entry.id!,
@@ -765,19 +802,6 @@ extension CalendarInvitationOperations on CalendarService {
 
       final retained = await retainedReceipt();
       if (retained != null) return retained;
-      final knownLink = await CalendarInvitationLinkRecord.db.findFirstRow(
-        _session,
-        where: (t) =>
-            t.scopeKey.equals(recipient.scopeKey) &
-            t.recipientKey.equals(recipient.key) &
-            t.correlationDigest.equals(correlation),
-        transaction: tx,
-      );
-      final knownBundle =
-          knownLink?.bundledRequest == true ||
-          entries.any(
-            (e) => e.correlationDigest == correlation && _invBundleKind(e.kind),
-          );
       if (_invBundle(message) || knownBundle) {
         final sameBundle =
             _invBundle(message) &&
@@ -787,9 +811,8 @@ extension CalendarInvitationOperations on CalendarService {
             knownLink != null ||
             entries.any((e) => e.correlationDigest == correlation);
         if ((!_invBundle(message) &&
-                !(cancellation &&
-                    original == null &&
-                    knownLink?.bundledRequest == true)) ||
+                !(knownLink?.bundledRequest == true &&
+                    (detached || cancellation && original == null))) ||
             known && !sameBundle && knownLink?.bundledRequest != true) {
           throw _failure(CalendarFailureCode.validation);
         }
@@ -815,7 +838,11 @@ extension CalendarInvitationOperations on CalendarService {
           final old = _bundleState(linkedEvent, work: bundleWork);
           IcalendarSchedulingMessage? pending;
           String? pendingDigest;
-          if (entry != null) {
+          if (entry != null &&
+              (entry.dismissedAt == null ||
+                  !detached &&
+                      entry.kind !=
+                          CalendarInvitationSourceKind.detachedBundleRequest)) {
             final currentSource = await CalendarInvitationSourceRecord.db
                 .findFirstRow(
                   _session,
@@ -837,6 +864,12 @@ extension CalendarInvitationOperations on CalendarService {
               pendingDigest = currentSource.digest;
             }
           }
+          final candidate = _bundleCandidate(
+            message,
+            linkedEvent,
+            bundleWork,
+            recipient,
+          );
           bundleAdvance = _bundleAdmission(
             old,
             accepted,
@@ -844,13 +877,15 @@ extension CalendarInvitationOperations on CalendarService {
             digest,
             recipient,
             bundleWork,
+            event: linkedEvent,
+            candidate: candidate,
             pending: pending,
             pendingDigest: pendingDigest,
           );
-          final candidate = _bundleCandidate(message, linkedEvent, bundleWork);
           bundleEvidence = CalendarInvitationBundleEvidence(
             accepted: old.versions,
             incoming: _bundleIncomingVersions(message, candidate, bundleWork),
+            effectiveBaseline: candidate.importBaseline,
           );
           await _invAuthorize(
             context(current: current, entryId: entry?.id),
@@ -944,6 +979,7 @@ extension CalendarInvitationOperations on CalendarService {
       final recurring =
           _invBundle(message) ||
           original != null ||
+          detached ||
           (cancellation ? knownRecurring! : event.recurrence != null);
       if (knownRecurring != null && knownRecurring != recurring) {
         throw _failure(CalendarFailureCode.validation);
@@ -974,7 +1010,7 @@ extension CalendarInvitationOperations on CalendarService {
           ? CalendarInvitationOutcome.stale
           : CalendarInvitationOutcome.conflict;
       if (bundleAdvance != null) {
-        outcome = bundleAdvance
+        outcome = bundleAdvance && (!detached || source == null)
             ? CalendarInvitationOutcome.selected
             : CalendarInvitationOutcome.duplicate;
       }
@@ -1127,16 +1163,40 @@ extension CalendarInvitationOperations on CalendarService {
         transaction: tx,
       );
       if (selected) {
+        if (source.inactiveAt != null && bundleAdvance != null) {
+          // A worker must finish withdrawing displaced responses before this
+          // source can become current again under the same retained identity.
+          if (await CalendarInvitationResponseRecord.db.count(
+                _session,
+                where: (t) =>
+                    t.sourceId.equals(source!.id!) & t.terminalAt.equals(null),
+                transaction: tx,
+              ) !=
+              0) {
+            throw _failure(CalendarFailureCode.unavailable);
+          }
+          // A complete packet can now replace a derived accepted checkpoint.
+          // Earlier ingress outcomes remain recorded in their receipt rows.
+          source.inactiveAt = null;
+          source.outcome = CalendarInvitationOutcome.selected;
+          await CalendarInvitationSourceRecord.db.updateRow(
+            _session,
+            source,
+            transaction: tx,
+          );
+        }
         if (!freshEntry && entry.currentSourceId != null) {
           final old = sources.singleWhere(
             (s) => s.id == entry!.currentSourceId,
           );
-          old.inactiveAt ??= now;
-          await CalendarInvitationSourceRecord.db.updateRow(
-            _session,
-            old,
-            transaction: tx,
-          );
+          if (old.id != source.id) {
+            old.inactiveAt ??= now;
+            await CalendarInvitationSourceRecord.db.updateRow(
+              _session,
+              old,
+              transaction: tx,
+            );
+          }
         }
         entry.revision = revision;
         entry.kind = _invKind(

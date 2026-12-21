@@ -48,5 +48,12 @@ void main() {
       recurring: true,
       bundle: true,
     );
+    await runInvitationAdoptionJourney(
+      tester,
+      client,
+      recurring: true,
+      bundle: true,
+      detachedBundle: true,
+    );
   });
 }
