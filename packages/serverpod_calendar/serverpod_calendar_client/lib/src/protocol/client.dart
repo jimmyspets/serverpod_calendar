@@ -273,6 +273,8 @@ import 'package:serverpod_calendar_client/src/protocol/calendar_subject_change_r
     as _i4hdn2j8;
 import 'package:serverpod_calendar_client/src/protocol/calendar_subject_free_busy_export_request.dart'
     as _iiay4obb;
+import 'package:serverpod_calendar_client/src/protocol/calendar_subject_free_busy_publish_request.dart'
+    as _ik0sl3lg;
 import 'package:serverpod_calendar_client/src/protocol/calendar_subject_view.dart'
     as _iad1u4rm;
 import 'package:serverpod_calendar_client/src/protocol/calendar_supplemental_metadata_update_request.dart'
@@ -1189,6 +1191,14 @@ class EndpointCalendarFreeBusyExchange extends _isc.EndpointRef {
   ) => caller.callServerEndpoint<_i5urnrae.CalendarFreeBusyCommandReceipt>(
     'serverpod_calendar.calendarFreeBusyExchange',
     'requestFreeBusy',
+    {'request': request},
+  );
+
+  _ida.Future<_i5urnrae.CalendarFreeBusyCommandReceipt> publishSubjectFreeBusy(
+    _ik0sl3lg.CalendarSubjectFreeBusyPublishRequest request,
+  ) => caller.callServerEndpoint<_i5urnrae.CalendarFreeBusyCommandReceipt>(
+    'serverpod_calendar.calendarFreeBusyExchange',
+    'publishSubjectFreeBusy',
     {'request': request},
   );
 

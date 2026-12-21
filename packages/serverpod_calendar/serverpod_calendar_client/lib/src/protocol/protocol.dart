@@ -273,6 +273,7 @@ import 'calendar_subject_action.dart' as _i41idnki;
 import 'calendar_subject_availability.dart' as _imo3vsmf;
 import 'calendar_subject_change_request.dart' as _iuzjb8ji;
 import 'calendar_subject_free_busy_export_request.dart' as _i3eqorm2;
+import 'calendar_subject_free_busy_publish_request.dart' as _i63u4lba;
 import 'calendar_subject_view.dart' as _ir7mv910;
 import 'calendar_supplemental_metadata.dart' as _ixppc388;
 import 'calendar_supplemental_metadata_update_request.dart' as _iqx8dg15;
@@ -553,6 +554,7 @@ export 'calendar_subject_action.dart';
 export 'calendar_subject_availability.dart';
 export 'calendar_subject_change_request.dart';
 export 'calendar_subject_free_busy_export_request.dart';
+export 'calendar_subject_free_busy_publish_request.dart';
 export 'calendar_subject_view.dart';
 export 'calendar_supplemental_metadata.dart';
 export 'calendar_supplemental_metadata_update_request.dart';
@@ -852,6 +854,7 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_imo3vsmf.CalendarSubjectAvailability>,
       _isc.getType<_iuzjb8ji.CalendarSubjectChangeRequest>,
       _isc.getType<_i3eqorm2.CalendarSubjectFreeBusyExportRequest>,
+      _isc.getType<_i63u4lba.CalendarSubjectFreeBusyPublishRequest>,
       _isc.getType<_ir7mv910.CalendarSubjectView>,
       _isc.getType<_ixppc388.CalendarSupplementalMetadata>,
       _isc.getType<_iqx8dg15.CalendarSupplementalMetadataUpdateRequest>,
@@ -1138,6 +1141,7 @@ class Protocol extends _isc.SerializationManager
       _isc.getType<_imo3vsmf.CalendarSubjectAvailability?>,
       _isc.getType<_iuzjb8ji.CalendarSubjectChangeRequest?>,
       _isc.getType<_i3eqorm2.CalendarSubjectFreeBusyExportRequest?>,
+      _isc.getType<_i63u4lba.CalendarSubjectFreeBusyPublishRequest?>,
       _isc.getType<_ir7mv910.CalendarSubjectView?>,
       _isc.getType<_ixppc388.CalendarSupplementalMetadata?>,
       _isc.getType<_iqx8dg15.CalendarSupplementalMetadataUpdateRequest?>,
@@ -1522,6 +1526,7 @@ class Protocol extends _isc.SerializationManager
       'CalendarSubjectAvailability',
       'CalendarSubjectChangeRequest',
       'CalendarSubjectFreeBusyExportRequest',
+      'CalendarSubjectFreeBusyPublishRequest',
       'CalendarSubjectView',
       'CalendarSupplementalMetadata',
       'CalendarSupplementalMetadataUpdateRequest',
@@ -2348,6 +2353,10 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i3eqorm2.CalendarSubjectFreeBusyExportRequest) {
       return _i3eqorm2.CalendarSubjectFreeBusyExportRequest.fromJson(data) as T;
+    }
+    if (t == _i63u4lba.CalendarSubjectFreeBusyPublishRequest) {
+      return _i63u4lba.CalendarSubjectFreeBusyPublishRequest.fromJson(data)
+          as T;
     }
     if (t == _ir7mv910.CalendarSubjectView) {
       return _ir7mv910.CalendarSubjectView.fromJson(data) as T;
@@ -3949,6 +3958,12 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == _isc.getType<_i63u4lba.CalendarSubjectFreeBusyPublishRequest?>()) {
+      return (data != null
+              ? _i63u4lba.CalendarSubjectFreeBusyPublishRequest.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _isc.getType<_ir7mv910.CalendarSubjectView?>()) {
       return (data != null
               ? _ir7mv910.CalendarSubjectView.fromJson(data)
@@ -5400,6 +5415,8 @@ class Protocol extends _isc.SerializationManager
       _iuzjb8ji.CalendarSubjectChangeRequest => 'CalendarSubjectChangeRequest',
       _i3eqorm2.CalendarSubjectFreeBusyExportRequest =>
         'CalendarSubjectFreeBusyExportRequest',
+      _i63u4lba.CalendarSubjectFreeBusyPublishRequest =>
+        'CalendarSubjectFreeBusyPublishRequest',
       _ir7mv910.CalendarSubjectView => 'CalendarSubjectView',
       _ixppc388.CalendarSupplementalMetadata => 'CalendarSupplementalMetadata',
       _iqx8dg15.CalendarSupplementalMetadataUpdateRequest =>
@@ -5943,6 +5960,8 @@ class Protocol extends _isc.SerializationManager
         return 'CalendarSubjectChangeRequest';
       case _i3eqorm2.CalendarSubjectFreeBusyExportRequest():
         return 'CalendarSubjectFreeBusyExportRequest';
+      case _i63u4lba.CalendarSubjectFreeBusyPublishRequest():
+        return 'CalendarSubjectFreeBusyPublishRequest';
       case _ir7mv910.CalendarSubjectView():
         return 'CalendarSubjectView';
       case _ixppc388.CalendarSupplementalMetadata():
@@ -6950,6 +6969,11 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CalendarSubjectFreeBusyExportRequest') {
       return deserialize<_i3eqorm2.CalendarSubjectFreeBusyExportRequest>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarSubjectFreeBusyPublishRequest') {
+      return deserialize<_i63u4lba.CalendarSubjectFreeBusyPublishRequest>(
         data['data'],
       );
     }

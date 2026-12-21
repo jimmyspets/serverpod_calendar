@@ -31,11 +31,24 @@ final class DemoCalendarPolicy implements CalendarHostPolicy {
     CalendarHostContext context,
     CalendarAvailabilityTarget target,
     Transaction transaction,
-  ) async {
+  ) => resolveDemoSubject(
+    session,
+    context.scopeKey,
+    target,
+    transaction,
+    policyRevision: context.policyRevision,
+  );
+
+  Future<CalendarSubjectResolution> resolveDemoSubject(
+    Session session,
+    String scopeKey,
+    CalendarAvailabilityTarget target,
+    Transaction transaction, {
+    String? policyRevision,
+  }) async {
     final active = await CalendarIdentityRecord.db.find(
       session,
-      where: (t) =>
-          t.scopeKey.equals(context.scopeKey) & t.deletedAt.equals(null),
+      where: (t) => t.scopeKey.equals(scopeKey) & t.deletedAt.equals(null),
       orderBy: (t) => t.id,
       limit: 257,
       transaction: transaction,
@@ -43,7 +56,7 @@ final class DemoCalendarPolicy implements CalendarHostPolicy {
     if (active.length > 256) {
       return CalendarSubjectResolution(
         complete: false,
-        revision: context.policyRevision,
+        revision: policyRevision ?? 'demo-subject-v1',
         calendarIds: [],
       );
     }
@@ -61,14 +74,18 @@ final class DemoCalendarPolicy implements CalendarHostPolicy {
             limit: 9,
             transaction: transaction,
           );
-    final scope = await CalendarScopeRecord.db.findFirstRow(
-      session,
-      where: (t) => t.scopeKey.equals(context.scopeKey),
-      transaction: transaction,
-    );
+    final scope = policyRevision == null
+        ? null
+        : await CalendarScopeRecord.db.findFirstRow(
+            session,
+            where: (t) => t.scopeKey.equals(scopeKey),
+            transaction: transaction,
+          );
     return CalendarSubjectResolution(
       complete: links.length <= 8,
-      revision: '${context.policyRevision}:${scope?.revision ?? 0}',
+      revision: policyRevision == null
+          ? 'demo-subject-v1:${links.map((link) => link.id).join(',')}'
+          : '$policyRevision:${scope?.revision ?? 0}',
       calendarIds: links.map((l) => l.calendarId),
     );
   }

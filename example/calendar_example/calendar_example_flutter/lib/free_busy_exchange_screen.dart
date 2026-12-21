@@ -29,6 +29,7 @@ class _FreeBusyExchangeScreenState extends State<FreeBusyExchangeScreen> {
   List<cal.CalendarFreeBusyDeliveryView> _activity = [];
   cal.UuidValue? _activityParent;
   cal.CalendarFreeBusyPublishRequest? _pendingPublication;
+  cal.CalendarSubjectFreeBusyPublishRequest? _pendingSubjectPublication;
   cal.CalendarFreeBusyReplyRequest? _pendingReply;
   String? _pendingAction;
   (cal.UuidValue, DateTime, DateTime, bool)? _pendingSimulation;
@@ -209,6 +210,32 @@ class _FreeBusyExchangeScreenState extends State<FreeBusyExchangeScreen> {
     await _load();
   }
 
+  Future<void> _publishSubject() async {
+    const action = 'publishSubject';
+    _checkPending(action);
+    if (_pendingSubjectPublication == null) {
+      final owner = await widget.client.smoke.whoAmI();
+      _pendingSubjectPublication = cal.CalendarSubjectFreeBusyPublishRequest(
+        commandId: cal.Uuid().v4obj(),
+        subject: cal.CalendarAvailabilityTarget(
+          namespace: 'demo',
+          kind: 'user',
+          externalId: owner,
+        ),
+        fromUtc: _utc(_from.text),
+        untilUtc: _utc(_until.text),
+        recipient: _recipients.text.trim(),
+      );
+    }
+    _pendingAction = action;
+    await _api.publishSubjectFreeBusy(_pendingSubjectPublication!);
+    _pendingSubjectPublication = null;
+    _pendingAction = null;
+    if (!mounted) return;
+    setState(() => _message = 'Your subject busy snapshot was queued.');
+    await _load();
+  }
+
   Future<void> _simulate(bool publish) async {
     final action = 'simulate:$publish';
     _checkPending(action);
@@ -336,6 +363,11 @@ class _FreeBusyExchangeScreenState extends State<FreeBusyExchangeScreen> {
               child: const Text('Publish busy snapshot'),
             ),
             OutlinedButton(
+              key: const Key('freebusy-publish-subject'),
+              onPressed: _busy ? null : () => _run(_publishSubject),
+              child: const Text('Publish my linked calendars'),
+            ),
+            OutlinedButton(
               key: const Key('freebusy-request'),
               onPressed: _busy ? null : () => _run(() => _send(true)),
               child: const Text('Request busy time'),
@@ -353,6 +385,7 @@ class _FreeBusyExchangeScreenState extends State<FreeBusyExchangeScreen> {
                 : () => setState(() {
                     _pendingAction = null;
                     _pendingPublication = null;
+                    _pendingSubjectPublication = null;
                     _pendingReply = null;
                     _pendingSimulation = null;
                   }),

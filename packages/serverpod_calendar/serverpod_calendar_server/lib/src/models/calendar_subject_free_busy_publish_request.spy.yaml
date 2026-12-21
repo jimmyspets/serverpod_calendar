@@ -1,0 +1,8 @@
+class: CalendarSubjectFreeBusyPublishRequest
+immutable: true
+fields:
+  commandId: UuidValue
+  subject: CalendarAvailabilityTarget
+  fromUtc: DateTime
+  untilUtc: DateTime
+  recipient: String

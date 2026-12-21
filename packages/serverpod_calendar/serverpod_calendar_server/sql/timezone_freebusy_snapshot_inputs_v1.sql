@@ -2,7 +2,7 @@
 -- and timezone_combined_coverage_v1.sql.
 BEGIN;
 
-CREATE FUNCTION public.serverpod_calendar_read_timezone_freebusy_snapshot_inputs(
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_freebusy_snapshot_inputs(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
     requested_delivery uuid
 ) RETURNS jsonb
@@ -24,7 +24,8 @@ BEGIN
     SELECT * INTO delivery FROM public.serverpod_calendar_fb_delivery WHERE id = requested_delivery;
     SELECT * INTO command FROM public.serverpod_calendar_fb_command
     WHERE id = delivery."commandId" AND "scopeKey" = delivery."scopeKey" AND "ownerKey" = delivery."ownerKey";
-    IF command."calendarId" IS NULL THEN
+    IF command."calendarId" IS NULL OR command.action = 'publishSubject'
+        OR to_jsonb(command)->>'subjectBindingRef' IS NOT NULL THEN
         RAISE EXCEPTION 'Free/busy snapshot command has no captured calendar';
     END IF;
     coverage := public.serverpod_calendar_read_timezone_combined_coverage(

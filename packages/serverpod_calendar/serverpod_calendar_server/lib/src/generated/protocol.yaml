@@ -91,6 +91,7 @@ calendarFreeBusyExchange:
   - freeBusyDeliveryActivity:
   - publishFreeBusy:
   - requestFreeBusy:
+  - publishSubjectFreeBusy:
   - replyFreeBusy:
   - refuseFreeBusy:
   - withdrawFreeBusyCommand:

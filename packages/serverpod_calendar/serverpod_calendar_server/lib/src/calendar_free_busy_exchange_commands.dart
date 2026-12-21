@@ -87,6 +87,9 @@ extension CalendarFreeBusyExchangeCommands on CalendarService {
         transaction: tx,
       );
       if (old != null) {
+        if (old.action == _subjectPublish || old.subjectBindingRef != null) {
+          throw _failure(CalendarFailureCode.validation);
+        }
         // Scrubbed receipts are deliberately authorized without reconstructing
         // mailbox addresses, query windows or the old private report.
         final historicalSource = old.sourceId == null
@@ -387,52 +390,15 @@ extension CalendarFreeBusyExchangeCommands on CalendarService {
         );
       }
       final options = _fbRuntime.options;
-      final commands = await CalendarFreeBusyCommandRecord.db.find(
-        _session,
-        where: (t) => t.scopeKey.equals(actor.scopeKey),
-        limit: options.maxScopeCommands + 1,
-        transaction: tx,
-      );
-      final own = commands.where((c) => c.ownerKey == owner);
       final byteCount = utf8.encode(payload).length;
-      if (byteCount > 262144) {
-        throw _failure(CalendarFailureCode.limitExceeded);
-      }
-      if (commands.length >= options.maxScopeCommands ||
-          own.length >= options.maxOwnerCommands ||
-          commands.fold<int>(0, (n, c) => n + c.byteCount) + byteCount >
-              options.maxScopeBytes ||
-          own.fold<int>(0, (n, c) => n + c.byteCount) + byteCount >
-              options.maxOwnerBytes) {
-        throw _failure(CalendarFailureCode.limitExceeded);
-      }
-      for (final ownerOnly in [false, true]) {
-        final pending = await CalendarFreeBusyDeliveryRecord.db.count(
-          _session,
-          where: (t) =>
-              t.scopeKey.equals(actor.scopeKey) &
-              t.terminalAt.equals(null) &
-              (ownerOnly ? t.ownerKey.equals(owner) : Constant.bool(true)),
-          transaction: tx,
-        );
-        final references = await CalendarFreeBusySourceReferenceRecord.db.count(
-          _session,
-          where: (t) =>
-              t.scopeKey.equals(actor.scopeKey) &
-              (ownerOnly ? t.ownerKey.equals(owner) : Constant.bool(true)),
-          transaction: tx,
-        );
-        if (pending + routes.length >
-                (ownerOnly
-                    ? options.maxOwnerPendingDeliveries
-                    : options.maxScopePendingDeliveries) ||
-            references + projections.length >
-                (ownerOnly
-                    ? options.maxOwnerReferences
-                    : options.maxScopeReferences)) {
-          throw _failure(CalendarFailureCode.limitExceeded);
-        }
-      }
+      await _fbCheckQueueCapacity(
+        tx,
+        actor.scopeKey,
+        owner,
+        byteCount,
+        routes.length,
+        projections.length,
+      );
       for (
         var i = 0;
         i < authority.length + projections.length;
@@ -622,5 +588,61 @@ extension CalendarFreeBusyExchangeCommands on CalendarService {
       }
       return receipt;
     });
+  }
+
+  Future<void> _fbCheckQueueCapacity(
+    Transaction tx,
+    String scopeKey,
+    String owner,
+    int byteCount,
+    int deliveryCount,
+    int referenceCount,
+  ) async {
+    final options = _fbRuntime.options;
+    final commands = await CalendarFreeBusyCommandRecord.db.find(
+      _session,
+      where: (t) => t.scopeKey.equals(scopeKey),
+      limit: options.maxScopeCommands + 1,
+      transaction: tx,
+    );
+    final own = commands.where((c) => c.ownerKey == owner);
+    if (byteCount > 262144) {
+      throw _failure(CalendarFailureCode.limitExceeded);
+    }
+    if (commands.length >= options.maxScopeCommands ||
+        own.length >= options.maxOwnerCommands ||
+        commands.fold<int>(0, (n, c) => n + c.byteCount) + byteCount >
+            options.maxScopeBytes ||
+        own.fold<int>(0, (n, c) => n + c.byteCount) + byteCount >
+            options.maxOwnerBytes) {
+      throw _failure(CalendarFailureCode.limitExceeded);
+    }
+    for (final ownerOnly in [false, true]) {
+      final pending = await CalendarFreeBusyDeliveryRecord.db.count(
+        _session,
+        where: (t) =>
+            t.scopeKey.equals(scopeKey) &
+            t.terminalAt.equals(null) &
+            (ownerOnly ? t.ownerKey.equals(owner) : Constant.bool(true)),
+        transaction: tx,
+      );
+      final references = await CalendarFreeBusySourceReferenceRecord.db.count(
+        _session,
+        where: (t) =>
+            t.scopeKey.equals(scopeKey) &
+            (ownerOnly ? t.ownerKey.equals(owner) : Constant.bool(true)),
+        transaction: tx,
+      );
+      if (pending + deliveryCount >
+              (ownerOnly
+                  ? options.maxOwnerPendingDeliveries
+                  : options.maxScopePendingDeliveries) ||
+          references + referenceCount >
+              (ownerOnly
+                  ? options.maxOwnerReferences
+                  : options.maxScopeReferences)) {
+        throw _failure(CalendarFailureCode.limitExceeded);
+      }
+    }
   }
 }

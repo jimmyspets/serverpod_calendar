@@ -64,6 +64,7 @@ BEGIN
         old_build->>'iana', old_build->>'sha256', (old_build->>'profile')::bigint,
         candidate_build->>'iana', candidate_build->>'sha256', (candidate_build->>'profile')::bigint
     );
+    PERFORM public.serverpod_calendar_require_terminal_subject_freebusy();
     acceptance_plan := public.serverpod_calendar_preflight_timezone_freebusy_acceptance(
         requested_upgrade, admitted_generation, expected_preparation_revision,
         old_build->>'iana', old_build->>'sha256', (old_build->>'profile')::bigint,

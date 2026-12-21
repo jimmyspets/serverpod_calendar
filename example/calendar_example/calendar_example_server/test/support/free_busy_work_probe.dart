@@ -17,7 +17,7 @@ Future<void> _pause(String phase) async {
   await Completer<void>().future;
 }
 
-final class _Host implements CalendarFreeBusyExchangeHost {
+final class _Host implements CalendarSubjectFreeBusyExchangeHost {
   String scope = '', pause = '';
   @override
   CalendarAuthorizationGuarantee get guarantee =>
@@ -88,6 +88,55 @@ final class _Host implements CalendarFreeBusyExchangeHost {
       await _pause('beforeSubmit');
     }
     return CalendarAuthorizationVerdict.allow;
+  }
+
+  @override
+  Future<CalendarSubjectFreeBusyMailbox> resolveSubjectMailbox(
+    Session session, {
+    required String scopeKey,
+    required String ownerKey,
+    required CalendarAvailabilityTarget subject,
+    required CalendarHostContext? actor,
+    required String? retainedBindingRef,
+    required Transaction transaction,
+    required CalendarAuthorizationPhase phase,
+  }) async {
+    final calendars = await CalendarIdentityRecord.db.find(
+      session,
+      where: (t) => t.scopeKey.equals(scopeKey) & t.deletedAt.equals(null),
+      limit: 9,
+      transaction: transaction,
+    );
+    return CalendarSubjectFreeBusyMailbox(
+      scopeKey: scopeKey,
+      ownerKey: ownerKey,
+      subject: subject,
+      address: 'mailto:subject@example.invalid',
+      bindingRef: 'synthetic-subject',
+      bindingRevision: '1',
+      contributors: CalendarSubjectResolution(
+        complete: calendars.isNotEmpty && calendars.length <= 8,
+        revision: '1',
+        calendarIds: calendars.map((calendar) => calendar.id!),
+      ),
+    );
+  }
+
+  @override
+  Future<CalendarAuthorizationVerdict> authorizeSubjectDisclosure(
+    Session session,
+    CalendarFreeBusyExchangePolicyContext context,
+    List<CalendarAuthorizationRequest> requests,
+    Transaction transaction,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    if (context.operation == CalendarFreeBusyExchangeOperation.dispatch &&
+        (context.actor != null || session.authenticated != null)) {
+      throw StateError('Worker fabricated a subject actor');
+    }
+    return await _file(context.scopeKey, 'source-revoked').exists()
+        ? CalendarAuthorizationVerdict.deny
+        : CalendarAuthorizationVerdict.allow;
   }
 
   @override
@@ -278,6 +327,12 @@ Future<void> main(List<String> args) async {
               'calendar': receipt.calendarId.toString(),
               'event': event.eventId.toString(),
             };
+          case 'queue-subject':
+            result = (await service.publishSubjectFreeBusy(
+              CalendarSubjectFreeBusyPublishRequest.fromJson(
+                Map<String, dynamic>.from(input['request'] as Map),
+              ),
+            )).toJson();
           case 'queue':
             final request = CalendarFreeBusyPublishRequest.fromJson(
               Map<String, dynamic>.from(input['request'] as Map),

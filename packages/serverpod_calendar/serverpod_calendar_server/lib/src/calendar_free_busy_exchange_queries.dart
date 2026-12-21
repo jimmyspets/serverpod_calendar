@@ -4,7 +4,9 @@ extension CalendarFreeBusyExchangeQueries on CalendarService {
   CalendarFreeBusyMailbox? _fbCommandMailbox(
     CalendarFreeBusyCommandRecord command,
   ) {
-    if (command.scrubbedAt != null) return null;
+    if (command.scrubbedAt != null || command.action == _subjectPublish) {
+      return null;
+    }
     try {
       final args = jsonDecode(command.arguments!) as Map<String, dynamic>;
       final m = args['mailbox'] as Map<String, dynamic>;
@@ -233,6 +235,7 @@ extension CalendarFreeBusyExchangeQueries on CalendarService {
         ownerKey: owner,
         actor: actor,
         mailbox: _fbCommandMailbox(command),
+        subjectMailbox: _fbCommandSubjectMailbox(command),
         commandId: id,
         payloadDigest: command.payloadDigest,
         message: command.payload == null ? null : _fbParse(command.payload!),
@@ -270,6 +273,10 @@ extension CalendarFreeBusyExchangeQueries on CalendarService {
           throw _failure(CalendarFailureCode.unavailable);
         }
         for (final d in deliveries.where((d) => d.terminalAt == null)) {
+          if (command.action == _subjectPublish &&
+              (await _uncertainSubjectAttempts(d, tx)).isNotEmpty) {
+            throw _failure(CalendarFailureCode.unavailable);
+          }
           d
             ..state = 'withdrawn'
             ..generation = command.generation
@@ -378,8 +385,12 @@ extension CalendarFreeBusyExchangeQueries on CalendarService {
           heads.length > options.maxOwnerHeads) {
         throw _failure(CalendarFailureCode.limitExceeded);
       }
-      if (family == 'activity' &&
-          !commands.any((c) => c.id == parent && c.scrubbedAt == null)) {
+      final activityCommand = family == 'activity'
+          ? commands
+                .where((c) => c.id == parent && c.scrubbedAt == null)
+                .singleOrNull
+          : null;
+      if (family == 'activity' && activityCommand == null) {
         throw _failure(CalendarFailureCode.accessDenied);
       }
       final deliveries = family != 'activity'
@@ -517,6 +528,7 @@ extension CalendarFreeBusyExchangeQueries on CalendarService {
           CalendarFreeBusyExchangePolicyContext(
             operation: CalendarFreeBusyExchangeOperation.readOutgoing,
             mailbox: _fbCommandMailbox(command),
+            subjectMailbox: _fbCommandSubjectMailbox(command),
             scopeKey: actor.scopeKey,
             ownerKey: owner,
             actor: actor,
@@ -546,6 +558,7 @@ extension CalendarFreeBusyExchangeQueries on CalendarService {
         if (await allowed(
           CalendarFreeBusyExchangePolicyContext(
             operation: CalendarFreeBusyExchangeOperation.readActivity,
+            subjectMailbox: _fbCommandSubjectMailbox(activityCommand!),
             scopeKey: actor.scopeKey,
             ownerKey: owner,
             actor: actor,

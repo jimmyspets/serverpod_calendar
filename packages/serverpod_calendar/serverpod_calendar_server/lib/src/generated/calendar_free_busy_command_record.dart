@@ -26,6 +26,7 @@ abstract class CalendarFreeBusyCommandRecord
     required this.action,
     this.sourceId,
     this.calendarId,
+    this.subjectBindingRef,
     required this.stamp,
     this.timezoneIdentity,
     this.calculationProfile,
@@ -53,6 +54,7 @@ abstract class CalendarFreeBusyCommandRecord
     required String action,
     _is.UuidValue? sourceId,
     _is.UuidValue? calendarId,
+    String? subjectBindingRef,
     required DateTime stamp,
     String? timezoneIdentity,
     int? calculationProfile,
@@ -93,6 +95,7 @@ abstract class CalendarFreeBusyCommandRecord
           : _is.UuidValueJsonExtension.fromJson(
               jsonSerialization['calendarId'],
             ),
+      subjectBindingRef: jsonSerialization['subjectBindingRef'] as String?,
       stamp: _is.DateTimeJsonExtension.fromJson(jsonSerialization['stamp']),
       timezoneIdentity: jsonSerialization['timezoneIdentity'] as String?,
       calculationProfile: jsonSerialization['calculationProfile'] as int?,
@@ -147,6 +150,8 @@ abstract class CalendarFreeBusyCommandRecord
 
   _is.UuidValue? calendarId;
 
+  String? subjectBindingRef;
+
   DateTime stamp;
 
   String? timezoneIdentity;
@@ -193,6 +198,7 @@ abstract class CalendarFreeBusyCommandRecord
     String? action,
     _is.UuidValue? sourceId = const _is.$UndefinedUuidValue(),
     _is.UuidValue? calendarId = const _is.$UndefinedUuidValue(),
+    String? subjectBindingRef,
     DateTime? stamp,
     String? timezoneIdentity,
     int? calculationProfile,
@@ -222,6 +228,7 @@ abstract class CalendarFreeBusyCommandRecord
       'action': action,
       if (sourceId != null) 'sourceId': sourceId?.toJson(),
       if (calendarId != null) 'calendarId': calendarId?.toJson(),
+      if (subjectBindingRef != null) 'subjectBindingRef': subjectBindingRef,
       'stamp': stamp.toJson(),
       if (timezoneIdentity != null) 'timezoneIdentity': timezoneIdentity,
       if (calculationProfile != null) 'calculationProfile': calculationProfile,
@@ -288,6 +295,7 @@ class _CalendarFreeBusyCommandRecordImpl extends CalendarFreeBusyCommandRecord {
     required String action,
     _is.UuidValue? sourceId,
     _is.UuidValue? calendarId,
+    String? subjectBindingRef,
     required DateTime stamp,
     String? timezoneIdentity,
     int? calculationProfile,
@@ -313,6 +321,7 @@ class _CalendarFreeBusyCommandRecordImpl extends CalendarFreeBusyCommandRecord {
          action: action,
          sourceId: sourceId,
          calendarId: calendarId,
+         subjectBindingRef: subjectBindingRef,
          stamp: stamp,
          timezoneIdentity: timezoneIdentity,
          calculationProfile: calculationProfile,
@@ -344,6 +353,7 @@ class _CalendarFreeBusyCommandRecordImpl extends CalendarFreeBusyCommandRecord {
     String? action,
     _is.UuidValue? sourceId = const _is.$UndefinedUuidValue(),
     _is.UuidValue? calendarId = const _is.$UndefinedUuidValue(),
+    Object? subjectBindingRef = _Undefined,
     DateTime? stamp,
     Object? timezoneIdentity = _Undefined,
     Object? calculationProfile = _Undefined,
@@ -372,6 +382,9 @@ class _CalendarFreeBusyCommandRecordImpl extends CalendarFreeBusyCommandRecord {
       calendarId: calendarId is _is.UndefinedSentinel
           ? this.calendarId
           : calendarId,
+      subjectBindingRef: subjectBindingRef is String?
+          ? subjectBindingRef
+          : this.subjectBindingRef,
       stamp: stamp ?? this.stamp,
       timezoneIdentity: timezoneIdentity is String?
           ? timezoneIdentity
@@ -453,6 +466,12 @@ class CalendarFreeBusyCommandRecordUpdateTable
     table.calendarId,
     value,
   );
+
+  _is.ColumnValue<String, String> subjectBindingRef(String? value) =>
+      _is.ColumnValue(
+        table.subjectBindingRef,
+        value,
+      );
 
   _is.ColumnValue<DateTime, DateTime> stamp(DateTime value) => _is.ColumnValue(
     table.stamp,
@@ -574,6 +593,10 @@ class CalendarFreeBusyCommandRecordTable extends _is.Table<_is.UuidValue?> {
       'calendarId',
       this,
     );
+    subjectBindingRef = _is.ColumnString(
+      'subjectBindingRef',
+      this,
+    );
     stamp = _is.ColumnDateTime(
       'stamp',
       this,
@@ -654,6 +677,8 @@ class CalendarFreeBusyCommandRecordTable extends _is.Table<_is.UuidValue?> {
 
   late final _is.ColumnUuid calendarId;
 
+  late final _is.ColumnString subjectBindingRef;
+
   late final _is.ColumnDateTime stamp;
 
   late final _is.ColumnString timezoneIdentity;
@@ -695,6 +720,7 @@ class CalendarFreeBusyCommandRecordTable extends _is.Table<_is.UuidValue?> {
     action,
     sourceId,
     calendarId,
+    subjectBindingRef,
     stamp,
     timezoneIdentity,
     calculationProfile,

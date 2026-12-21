@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart';
 
 import 'calendar_authorization.dart';
+import 'generated/protocol.dart';
 import 'scheduling_runtime.dart';
 
 enum CalendarFreeBusyExchangeOperation {
@@ -56,6 +57,7 @@ final class CalendarFreeBusyExchangePolicyContext {
     required this.scopeKey,
     required this.ownerKey,
     this.mailbox,
+    this.subjectMailbox,
     this.actor,
     this.calendar,
     this.message,
@@ -72,6 +74,7 @@ final class CalendarFreeBusyExchangePolicyContext {
   });
   final CalendarFreeBusyExchangeOperation operation;
   final CalendarFreeBusyMailbox? mailbox;
+  final CalendarSubjectFreeBusyMailbox? subjectMailbox;
   final String scopeKey, ownerKey;
   final CalendarHostContext? actor;
   final CalendarPolicySnapshot? calendar;
@@ -81,6 +84,61 @@ final class CalendarFreeBusyExchangePolicyContext {
   final bool isRetry;
   final CalendarSchedulingRoute? route;
 }
+
+/// Trusted subject mailbox and complete, same-scope contributor resolution.
+final class CalendarSubjectFreeBusyMailbox {
+  const CalendarSubjectFreeBusyMailbox({
+    required this.scopeKey,
+    required this.ownerKey,
+    required this.subject,
+    required this.address,
+    required this.bindingRef,
+    required this.bindingRevision,
+    required this.contributors,
+  });
+
+  final String scopeKey, ownerKey, address, bindingRef, bindingRevision;
+  final CalendarAvailabilityTarget subject;
+  final CalendarSubjectResolution contributors;
+}
+
+/// Optional host extension for the subject-only PUBLISH profile. Implement
+/// alongside the exchange host so both ports share its declared guarantee.
+abstract interface class CalendarSubjectFreeBusyExchangeHost
+    implements CalendarFreeBusyExchangeHost {
+  Future<CalendarSubjectFreeBusyMailbox> resolveSubjectMailbox(
+    Session session, {
+    required String scopeKey,
+    required String ownerKey,
+    required CalendarAvailabilityTarget subject,
+    required CalendarHostContext? actor,
+    required String? retainedBindingRef,
+    required Transaction transaction,
+    required CalendarAuthorizationPhase phase,
+  });
+
+  /// Mail-specific subject and contributor disclosure for this exact route.
+  Future<CalendarAuthorizationVerdict> authorizeSubjectDisclosure(
+    Session session,
+    CalendarFreeBusyExchangePolicyContext context,
+    List<CalendarAuthorizationRequest> requests,
+    Transaction transaction,
+    CalendarAuthorizationPhase phase,
+  );
+}
+
+/// Authoritative provider evidence for the entire stable delivery key.
+enum CalendarSubjectFreeBusyHandoff { accepted, notAccepted, unresolved }
+
+typedef CalendarSubjectFreeBusyHandoffVerifier =
+    Future<CalendarSubjectFreeBusyHandoff> Function(
+      Session session,
+      String scopeKey,
+      String ownerKey,
+      UuidValue deliveryId,
+      String payloadDigest,
+      Transaction transaction,
+    );
 
 abstract interface class CalendarFreeBusyExchangeHost {
   CalendarAuthorizationGuarantee get guarantee;

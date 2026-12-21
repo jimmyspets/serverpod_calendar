@@ -245,9 +245,9 @@ The maintainer authorized consolidating superseded uncommitted drafts and renumb
 
 Use the next consecutive number for a new ADR covering a material decision. Include context, proposal/decision, alternatives, consequences, and acceptance conditions. Preserve committed/accepted decision history; supersede accepted decisions with a linked ADR. Superseded uncommitted drafts may be removed under the maintainer-authorized cleanup. Mark an ADR accepted only after explicit maintainer agreement recorded in the PR or issue.
 
-- [ADR 0208](0208-subject-and-common-freebusy-mail.md) proposes subject
-  and common-free VFREEBUSY mail. The first review covers single-subject
-  publication, with separate group and correlated request/reply batches.
+- [ADR 0208](0208-subject-and-common-freebusy-mail.md) accepts
+  single-subject VFREEBUSY publication with synthetic delivery. Registered
+  group publication and correlated requests and replies remain proposed.
 
 - [ADR 0209](0209-transactional-timezone-data-upgrade.md) records the
   approved offline timezone-upgrade design and transactional
