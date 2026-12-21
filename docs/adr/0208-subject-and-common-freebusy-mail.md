@@ -1,6 +1,12 @@
 # ADR 0208: Subject and common-free VFREEBUSY mail
 
-Status: **Proposed**. Date: 2026-12-02.
+Status: **First single-subject PUBLISH increment accepted**. Date: 2026-12-02.
+
+The maintainer approved the first single-subject PUBLISH design in
+[PR #409](https://github.com/jimmyspets/serverpod_calendar/pull/409),
+including its routing, source retention and timezone activation
+boundaries. Registered groups, REQUEST and REPLY, and multi-artifact
+subject proofs remain proposed.
 
 ## Context
 
