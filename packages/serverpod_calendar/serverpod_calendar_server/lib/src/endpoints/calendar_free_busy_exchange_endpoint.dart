@@ -49,6 +49,10 @@ class CalendarFreeBusyExchangeEndpoint extends Endpoint {
     Session session,
     CalendarFreeBusyPublishRequest request,
   ) => CalendarModule.service(session).requestFreeBusy(request);
+  Future<CalendarFreeBusyCommandReceipt> publishSubjectFreeBusy(
+    Session session,
+    CalendarSubjectFreeBusyPublishRequest request,
+  ) => CalendarModule.service(session).publishSubjectFreeBusy(request);
   Future<CalendarFreeBusyCommandReceipt> replyFreeBusy(
     Session session,
     CalendarFreeBusyReplyRequest request,

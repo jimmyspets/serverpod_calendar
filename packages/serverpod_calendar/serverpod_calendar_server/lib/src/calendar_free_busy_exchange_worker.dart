@@ -38,7 +38,6 @@ extension on CalendarService {
     if (command.payload == null ||
         command.arguments == null ||
         command.scrubbedAt != null ||
-        command.calendarId == null ||
         delivery.recipientAddress == null ||
         delivery.routeRef == null ||
         delivery.scopeKey != command.scopeKey ||
@@ -46,6 +45,13 @@ extension on CalendarService {
         delivery.generation != command.generation ||
         sha256.convert(utf8.encode(command.payload!)).toString() !=
             command.payloadDigest) {
+      throw _FreeBusyBasisChanged();
+    }
+    if (command.action == _subjectPublish) {
+      await _fbCheckSubjectDispatch(command, delivery, tx, phase);
+      return;
+    }
+    if (command.calendarId == null || command.subjectBindingRef != null) {
       throw _FreeBusyBasisChanged();
     }
     final message = _fbParse(command.payload!);
@@ -294,6 +300,7 @@ extension on CalendarService {
       if (reference == null ||
           reference.scopeKey != command.scopeKey ||
           reference.ownerKey != command.ownerKey ||
+          reference.calendarId != null ||
           reference.eventId != e?.eventId ||
           reference.availabilityId != a?.availabilityId ||
           reference.revision != (e?.revision ?? a!.revision) ||
@@ -523,8 +530,10 @@ extension on CalendarService {
             d.leaseUntil != null &&
             d.leaseUntil!.isAfter(time);
         if (attempt != null) {
-          attempt.finishedAt = time;
-          attempt.outcome = current ? result.outcome.name : 'superseded';
+          if (attempt.reasonCode != _subjectReconciled) {
+            attempt.finishedAt = time;
+            attempt.outcome = current ? result.outcome.name : 'superseded';
+          }
           if (result.mimeDigest != null &&
               RegExp(r'^[a-f0-9]{64}$').hasMatch(result.mimeDigest!)) {
             attempt.mimeDigest = result.mimeDigest;

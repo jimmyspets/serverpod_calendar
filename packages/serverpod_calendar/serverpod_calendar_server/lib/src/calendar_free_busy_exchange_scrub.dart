@@ -51,12 +51,15 @@ extension on CalendarService {
           transaction: tx,
         );
       }
-    } else {
+    }
+    {
       final references = await CalendarFreeBusySourceReferenceRecord.db.find(
         _session,
         where: (t) =>
             t.scopeKey.equals(scopeKey) &
-            (eventId != null
+            (calendarId != null
+                ? t.calendarId.equals(calendarId)
+                : eventId != null
                 ? t.eventId.equals(eventId)
                 : t.availabilityId.equals(availabilityId)),
         limit: 4097,
@@ -78,65 +81,74 @@ extension on CalendarService {
       if (command == null || command.scopeKey != scopeKey) {
         throw _failure(CalendarFailureCode.unavailable);
       }
-      if (command.scrubbedAt != null) continue;
-      if (command.generation >= CalendarService._maxRevision) {
+      await _fbScrubCommand(command, now, tx);
+    }
+  }
+
+  Future<void> _fbScrubCommand(
+    CalendarFreeBusyCommandRecord command,
+    DateTime now,
+    Transaction tx,
+  ) async {
+    if (command.scrubbedAt != null) return;
+    if (command.generation >= CalendarService._maxRevision) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    command
+      ..generation = command.generation + 1
+      ..payload = null
+      ..arguments = null
+      ..subjectBindingRef = null
+      ..timezoneIdentity = null
+      ..calculationProfile = null
+      ..parentSettingsDigest = null
+      ..byteCount = 0
+      ..scrubbedAt = now
+      ..terminalAt ??= now;
+    await CalendarFreeBusyCommandRecord.db.updateRow(
+      _session,
+      command,
+      transaction: tx,
+    );
+    final deliveries = await CalendarFreeBusyDeliveryRecord.db.find(
+      _session,
+      where: (t) => t.commandId.equals(command.id!),
+      limit: 65,
+      transaction: tx,
+    );
+    if (deliveries.length > 64) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    for (final delivery in deliveries) {
+      if (delivery.scopeKey != command.scopeKey ||
+          delivery.ownerKey != command.ownerKey) {
         throw _failure(CalendarFailureCode.unavailable);
       }
-      command
-        ..generation = command.generation + 1
-        ..payload = null
-        ..arguments = null
-        ..timezoneIdentity = null
-        ..calculationProfile = null
-        ..parentSettingsDigest = null
-        ..byteCount = 0
-        ..scrubbedAt = now
-        ..terminalAt ??= now;
-      await CalendarFreeBusyCommandRecord.db.updateRow(
-        _session,
-        command,
-        transaction: tx,
-      );
-      final deliveries = await CalendarFreeBusyDeliveryRecord.db.find(
-        _session,
-        where: (t) => t.commandId.equals(id),
-        limit: 65,
-        transaction: tx,
-      );
-      if (deliveries.length > 64) {
-        throw _failure(CalendarFailureCode.unavailable);
+      // Preserve terminal acceptance: no transaction can recall an external
+      // message. Fencing makes any outstanding lease unable to accept anew.
+      if (delivery.terminalAt == null) {
+        delivery.state = 'withdrawn';
+        delivery.terminalAt = now;
       }
-      for (final delivery in deliveries) {
-        if (delivery.scopeKey != scopeKey ||
-            delivery.ownerKey != command.ownerKey) {
-          throw _failure(CalendarFailureCode.unavailable);
-        }
-        // Preserve terminal acceptance: no transaction can recall an external
-        // message. Fencing makes any outstanding lease unable to accept anew.
-        if (delivery.terminalAt == null) {
-          delivery.state = 'withdrawn';
-          delivery.terminalAt = now;
-        }
-        delivery
-          ..generation = command.generation
-          ..recipientAddress = null
-          ..routeRef = null
-          ..authorityRef = null
-          ..providerReceipt = null
-          ..leaseOwner = null
-          ..leaseToken = null
-          ..leaseUntil = null;
-        await CalendarFreeBusyDeliveryRecord.db.updateRow(
-          _session,
-          delivery,
-          transaction: tx,
-        );
-      }
-      await CalendarFreeBusySourceReferenceRecord.db.deleteWhere(
+      delivery
+        ..generation = command.generation
+        ..recipientAddress = null
+        ..routeRef = null
+        ..authorityRef = null
+        ..providerReceipt = null
+        ..leaseOwner = null
+        ..leaseToken = null
+        ..leaseUntil = null;
+      await CalendarFreeBusyDeliveryRecord.db.updateRow(
         _session,
-        where: (t) => t.commandId.equals(id),
+        delivery,
         transaction: tx,
       );
     }
+    await CalendarFreeBusySourceReferenceRecord.db.deleteWhere(
+      _session,
+      where: (t) => t.commandId.equals(command.id!),
+      transaction: tx,
+    );
   }
 }

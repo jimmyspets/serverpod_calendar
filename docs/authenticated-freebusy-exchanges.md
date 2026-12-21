@@ -2,7 +2,7 @@
 
 Accepted [ADR 0180](adr/0180-authenticated-bounded-freebusy-exchanges.md) implements optional, private VFREEBUSY PUBLISH/REQUEST/REPLY exchange in the calendar module. Enable `CalendarFreeBusyExchangeRuntime` on the example-hosted module; it is independent of HTTP subscriptions, authenticated file export and received event invitations. The example records synthetic MIME under ignored `.local/freebusy-mail/` and sends no real mail.
 
-A mailbox represents one actual calendar. The host must verify its scope, owner, calendar, address and stable binding; it must not claim that a partial calendar represents someone's complete availability. Native operations use explicit whole-second UTC windows of at most 31 days within [1970,2100). The complete existing free/busy pipeline applies recurrence, exceptions, date-only zones, DST, tentative status, working-hours composition and fallback. Unknown, denied or over-budget coverage rejects publication atomically. Tasks do not book time.
+A per-calendar mailbox represents one actual calendar. The host must verify its scope, owner, calendar, address and stable binding; it must not claim that a partial calendar represents someone's complete availability. Native operations use explicit whole-second UTC windows of at most 31 days within [1970,2100). The complete existing free/busy pipeline applies recurrence, exceptions, date-only zones, DST, tentative status, working-hours composition and fallback. Unknown, denied or over-budget coverage rejects publication atomically. Tasks do not book time.
 
 ## Explicit actions and source meaning
 
@@ -39,3 +39,68 @@ Source/ingress and terminal history default to 30 days; outgoing requests accept
 Use the focused SDK tests, generated JWT/Flutter harness, populated-upgrade check and real two-process recovery probe described in [development](development.md). Actual outcomes are recorded in [validation](scaffold-validation.md). The full repository check retains this batch with existing coverage; exact-head hosted success is required before readiness.
 
 Subject/common-free reports, production sender authentication/provider routes, real delivery and remaining scheduling/release requirements remain separate. The synthetic MIME adapter uses the existing bounded UTF-8/base64 profile and exact decoded calendar-byte preservation; it establishes no blanket iMIP, Apple, Google or Outlook interoperability.
+
+## Single-subject publication
+
+The generated client's `publishSubjectFreeBusy` operation queues one
+`METHOD:PUBLISH` report for one host-resolved subject and one verified
+recipient. The example's **Publish my linked calendars** action selects
+the current demo user and uses synthetic delivery. The host resolves the
+private mailbox binding and the complete set of contributing calendars
+within one scope. The report contains the verified subject organizer, a
+UTC window, and the complete busy partition. It omits attendees, contributor
+identities and source details. The whole operation fails when a contributor
+cannot be resolved or authorized.
+
+Hosts opt in through `CalendarSubjectFreeBusyExchangeHost`. The mail-specific
+disclosure callback receives the exact report, destination route, subject
+and each contextual source request. The worker repeats those checks without a
+caller identity. It checks the current mailbox and contributor resolution
+against the retained binding and compares contributor settings, events and
+rules with indexed references. The stored packet keeps its original delivery
+key, route and payload on retries.
+
+An empty contributor still has a source reference. Contributor, event and
+rule deletion scrub private publication data in the same scope transaction.
+A host that withdraws a subject binding calls
+`CalendarModule.retireSubjectFreeBusyBinding` until the bounded operation
+returns zero. When handoff is uncertain, use
+`CalendarModule.reconcileSubjectFreeBusyHandoff` with authoritative provider
+evidence for the original delivery key and payload digest. A definitive
+result can record acceptance or close the delivery as withdrawn.
+The retention pass scrubs the report on schedule and preserves minimal
+attempt evidence while handoff remains unresolved.
+
+For timezone operations, apply the current delivery inventory, free/busy
+snapshot-input and final free/busy preflight SQL as schema owner using the
+established installation order. Inventory and the final preflight require
+subject deliveries to be terminal and any uncertain handoff to be resolved.
+Drain or withdraw subject work on the current generation before closing
+admission. If preparation is already closed, abort it through the documented
+owner workflow before resolving delivery work and capturing a new inventory.
+Registered group publication, subject REQUEST and REPLY, cross-artifact
+subject proof and real provider delivery require separate work.
+[ADR 0208](adr/0208-subject-and-common-freebusy-mail.md) ·
+[Timezone operations](adr/0209-transactional-timezone-data-upgrade.md)
+
+### Single-subject validation
+
+The focused exchange and subject export suites passed 59 database tests
+on the generated schema. The subject cases covered recurring DATE bounds
+across DST, complete all-free output, unknown and denied coverage, stable
+receipts, changed contributors, empty-calendar deletion, retirement and
+scrubbing with unresolved handoff. The populated migration preserved the
+legacy command and source rows.
+
+The two-process free/busy rehearsal queued the same subject command from
+both hosts, killed the sending process after synthetic acceptance, and
+verified recovery with the same delivery key, payload and MIME bytes. The
+timezone guard test covered pending subject work and terminal records
+whose previous handoff remains uncertain.
+`dart run tool/freebusy_work_smoke.dart` ·
+`python tool/metadata_upgrade_smoke.py --subject-freebusy-upgrade-only`
+
+The connected Chrome journey used the generated client from the example
+screen to queue a subject report, checked the outgoing receipt, and
+completed the existing per-calendar exchange controls.
+`dart run tool/host_smoke.dart --flutter --browser-only --freebusy`

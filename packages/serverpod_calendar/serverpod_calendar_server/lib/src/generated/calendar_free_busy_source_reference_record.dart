@@ -24,6 +24,7 @@ abstract class CalendarFreeBusySourceReferenceRecord
     required this.sourceKey,
     this.eventId,
     this.availabilityId,
+    this.calendarId,
     required this.revision,
     required this.contentDigest,
   });
@@ -36,6 +37,7 @@ abstract class CalendarFreeBusySourceReferenceRecord
     required String sourceKey,
     _is.UuidValue? eventId,
     _is.UuidValue? availabilityId,
+    _is.UuidValue? calendarId,
     required int revision,
     required String contentDigest,
   }) = _CalendarFreeBusySourceReferenceRecordImpl;
@@ -61,6 +63,11 @@ abstract class CalendarFreeBusySourceReferenceRecord
           : _is.UuidValueJsonExtension.fromJson(
               jsonSerialization['availabilityId'],
             ),
+      calendarId: jsonSerialization['calendarId'] == null
+          ? null
+          : _is.UuidValueJsonExtension.fromJson(
+              jsonSerialization['calendarId'],
+            ),
       revision: jsonSerialization['revision'] as int,
       contentDigest: jsonSerialization['contentDigest'] as String,
     );
@@ -85,6 +92,8 @@ abstract class CalendarFreeBusySourceReferenceRecord
 
   _is.UuidValue? availabilityId;
 
+  _is.UuidValue? calendarId;
+
   int revision;
 
   String contentDigest;
@@ -103,6 +112,7 @@ abstract class CalendarFreeBusySourceReferenceRecord
     String? sourceKey,
     _is.UuidValue? eventId = const _is.$UndefinedUuidValue(),
     _is.UuidValue? availabilityId = const _is.$UndefinedUuidValue(),
+    _is.UuidValue? calendarId = const _is.$UndefinedUuidValue(),
     int? revision,
     String? contentDigest,
   });
@@ -118,6 +128,7 @@ abstract class CalendarFreeBusySourceReferenceRecord
       'sourceKey': sourceKey,
       if (eventId != null) 'eventId': eventId?.toJson(),
       if (availabilityId != null) 'availabilityId': availabilityId?.toJson(),
+      if (calendarId != null) 'calendarId': calendarId?.toJson(),
       'revision': revision,
       'contentDigest': contentDigest,
     };
@@ -168,6 +179,7 @@ class _CalendarFreeBusySourceReferenceRecordImpl
     required String sourceKey,
     _is.UuidValue? eventId,
     _is.UuidValue? availabilityId,
+    _is.UuidValue? calendarId,
     required int revision,
     required String contentDigest,
   }) : super._(
@@ -178,6 +190,7 @@ class _CalendarFreeBusySourceReferenceRecordImpl
          sourceKey: sourceKey,
          eventId: eventId,
          availabilityId: availabilityId,
+         calendarId: calendarId,
          revision: revision,
          contentDigest: contentDigest,
        );
@@ -194,6 +207,7 @@ class _CalendarFreeBusySourceReferenceRecordImpl
     String? sourceKey,
     _is.UuidValue? eventId = const _is.$UndefinedUuidValue(),
     _is.UuidValue? availabilityId = const _is.$UndefinedUuidValue(),
+    _is.UuidValue? calendarId = const _is.$UndefinedUuidValue(),
     int? revision,
     String? contentDigest,
   }) {
@@ -207,6 +221,9 @@ class _CalendarFreeBusySourceReferenceRecordImpl
       availabilityId: availabilityId is _is.UndefinedSentinel
           ? this.availabilityId
           : availabilityId,
+      calendarId: calendarId is _is.UndefinedSentinel
+          ? this.calendarId
+          : calendarId,
       revision: revision ?? this.revision,
       contentDigest: contentDigest ?? this.contentDigest,
     );
@@ -252,6 +269,13 @@ class CalendarFreeBusySourceReferenceRecordUpdateTable
     value,
   );
 
+  _is.ColumnValue<_is.UuidValue, _is.UuidValue> calendarId(
+    _is.UuidValue? value,
+  ) => _is.ColumnValue(
+    table.calendarId,
+    value,
+  );
+
   _is.ColumnValue<int, int> revision(int value) => _is.ColumnValue(
     table.revision,
     value,
@@ -293,6 +317,10 @@ class CalendarFreeBusySourceReferenceRecordTable
       'availabilityId',
       this,
     );
+    calendarId = _is.ColumnUuid(
+      'calendarId',
+      this,
+    );
     revision = _is.ColumnInt(
       'revision',
       this,
@@ -317,6 +345,8 @@ class CalendarFreeBusySourceReferenceRecordTable
 
   late final _is.ColumnUuid availabilityId;
 
+  late final _is.ColumnUuid calendarId;
+
   late final _is.ColumnInt revision;
 
   late final _is.ColumnString contentDigest;
@@ -330,6 +360,7 @@ class CalendarFreeBusySourceReferenceRecordTable
     sourceKey,
     eventId,
     availabilityId,
+    calendarId,
     revision,
     contentDigest,
   ];

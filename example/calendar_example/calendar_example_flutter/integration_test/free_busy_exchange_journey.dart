@@ -20,6 +20,18 @@ Future<void> runFreeBusyExchangeJourney(
       noRuleFallback: cal.CalendarNoRuleFallback.free,
     ),
   ))!.calendarId;
+  final owner = await client.smoke.whoAmI();
+  await module.calendar.changeSubject(
+    cal.CalendarSubjectChangeRequest(
+      calendarId: calendar,
+      expectedRevision: 1,
+      action: cal.CalendarSubjectAction.attach,
+      namespace: 'demo',
+      kind: 'user',
+      externalId: owner,
+      contributesAvailability: true,
+    ),
+  );
   final event = (await module.calendarEvent.create(
     cal.CalendarEventCreateRequest(
       calendarId: calendar,
@@ -162,6 +174,13 @@ Future<void> runFreeBusyExchangeJourney(
     );
     expect(find.byKey(deliveryKey), findsOneWidget);
 
+    final beforeSubject = (await outgoing()).map((v) => v.id).toSet();
+    await tap(find.byKey(const Key('freebusy-publish-subject')));
+    final subject = (await outgoing()).singleWhere(
+      (v) => !beforeSubject.contains(v.id),
+    );
+    expect(subject.method, 'publish');
+
     final prior = (await outgoing()).map((v) => v.id).toSet();
     await tap(find.byKey(const Key('freebusy-request')));
     final requested = (await outgoing())
@@ -252,7 +271,7 @@ Future<void> runFreeBusyExchangeJourney(
         calendar,
         cal.CalendarFieldGroup.values,
       )).revision,
-      1,
+      2,
     );
     expect(
       (await module.calendarEvent.getEvent(
@@ -265,6 +284,17 @@ Future<void> runFreeBusyExchangeJourney(
     await tester.pumpAndSettle();
   } finally {
     await module.calendarEvent.deleteEvent(event, 1);
-    await module.calendar.delete(calendar, 1);
+    await module.calendar.changeSubject(
+      cal.CalendarSubjectChangeRequest(
+        calendarId: calendar,
+        expectedRevision: 2,
+        action: cal.CalendarSubjectAction.detach,
+        namespace: 'demo',
+        kind: 'user',
+        externalId: owner,
+        contributesAvailability: true,
+      ),
+    );
+    await module.calendar.delete(calendar, 3);
   }
 }

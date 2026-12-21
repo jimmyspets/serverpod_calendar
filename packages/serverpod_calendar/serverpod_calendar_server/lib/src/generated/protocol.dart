@@ -355,6 +355,7 @@ import 'calendar_subject_action.dart' as _i41idnki;
 import 'calendar_subject_availability.dart' as _imo3vsmf;
 import 'calendar_subject_change_request.dart' as _iuzjb8ji;
 import 'calendar_subject_free_busy_export_request.dart' as _i3eqorm2;
+import 'calendar_subject_free_busy_publish_request.dart' as _i63u4lba;
 import 'calendar_subject_record.dart' as _i76vfrve;
 import 'calendar_subject_view.dart' as _ir7mv910;
 import 'calendar_supplemental_metadata.dart' as _ixppc388;
@@ -731,6 +732,7 @@ export 'calendar_subject_action.dart';
 export 'calendar_subject_availability.dart';
 export 'calendar_subject_change_request.dart';
 export 'calendar_subject_free_busy_export_request.dart';
+export 'calendar_subject_free_busy_publish_request.dart';
 export 'calendar_subject_record.dart';
 export 'calendar_subject_view.dart';
 export 'calendar_supplemental_metadata.dart';
@@ -1125,6 +1127,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<_imo3vsmf.CalendarSubjectAvailability>,
       _is.getType<_iuzjb8ji.CalendarSubjectChangeRequest>,
       _is.getType<_i3eqorm2.CalendarSubjectFreeBusyExportRequest>,
+      _is.getType<_i63u4lba.CalendarSubjectFreeBusyPublishRequest>,
       _is.getType<_i76vfrve.CalendarSubjectRecord>,
       _is.getType<_ir7mv910.CalendarSubjectView>,
       _is.getType<_ixppc388.CalendarSupplementalMetadata>,
@@ -1505,6 +1508,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.getType<_imo3vsmf.CalendarSubjectAvailability?>,
       _is.getType<_iuzjb8ji.CalendarSubjectChangeRequest?>,
       _is.getType<_i3eqorm2.CalendarSubjectFreeBusyExportRequest?>,
+      _is.getType<_i63u4lba.CalendarSubjectFreeBusyPublishRequest?>,
       _is.getType<_i76vfrve.CalendarSubjectRecord?>,
       _is.getType<_ir7mv910.CalendarSubjectView?>,
       _is.getType<_ixppc388.CalendarSupplementalMetadata?>,
@@ -2007,6 +2011,7 @@ class Protocol extends _is.DatabaseSerializationManager
       'CalendarSubjectAvailability',
       'CalendarSubjectChangeRequest',
       'CalendarSubjectFreeBusyExportRequest',
+      'CalendarSubjectFreeBusyPublishRequest',
       'CalendarSubjectRecord',
       'CalendarSubjectView',
       'CalendarSupplementalMetadata',
@@ -5776,6 +5781,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'UuidValue?',
         ),
         _isp.ColumnDefinition(
+          name: 'subjectBindingRef',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
           name: 'stamp',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: false,
@@ -5917,6 +5928,27 @@ class Protocol extends _is.DatabaseSerializationManager
             _isp.IndexElementDefinition(
               type: _isp.IndexElementDefinitionType.column,
               definition: 'calendarId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_fb_command_subject_binding',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'scopeKey',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'ownerKey',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'subjectBindingRef',
             ),
           ],
           type: 'btree',
@@ -6722,6 +6754,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'UuidValue?',
         ),
         _isp.ColumnDefinition(
+          name: 'calendarId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: true,
+          dartType: 'UuidValue?',
+        ),
+        _isp.ColumnDefinition(
           name: 'revision',
           columnType: _isp.ColumnType.bigint,
           isNullable: false,
@@ -6759,6 +6797,16 @@ class Protocol extends _is.DatabaseSerializationManager
           constraintName: 'serverpod_calendar_fb_source_ref_fk_2',
           columns: ['availabilityId'],
           referenceTable: 'serverpod_calendar_availability',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'serverpod_calendar_fb_source_ref_fk_3',
+          columns: ['calendarId'],
+          referenceTable: 'serverpod_calendar_identity',
           referenceTableSchema: 'public',
           referenceColumns: ['id'],
           onUpdate: _isp.ForeignKeyAction.noAction,
@@ -6804,6 +6852,19 @@ class Protocol extends _is.DatabaseSerializationManager
             _isp.IndexElementDefinition(
               type: _isp.IndexElementDefinitionType.column,
               definition: 'availabilityId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'calendar_fb_ref_calendar',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'calendarId',
             ),
           ],
           type: 'btree',
@@ -13518,6 +13579,10 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i3eqorm2.CalendarSubjectFreeBusyExportRequest) {
       return _i3eqorm2.CalendarSubjectFreeBusyExportRequest.fromJson(data) as T;
     }
+    if (t == _i63u4lba.CalendarSubjectFreeBusyPublishRequest) {
+      return _i63u4lba.CalendarSubjectFreeBusyPublishRequest.fromJson(data)
+          as T;
+    }
     if (t == _i76vfrve.CalendarSubjectRecord) {
       return _i76vfrve.CalendarSubjectRecord.fromJson(data) as T;
     }
@@ -15663,6 +15728,12 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == _is.getType<_i63u4lba.CalendarSubjectFreeBusyPublishRequest?>()) {
+      return (data != null
+              ? _i63u4lba.CalendarSubjectFreeBusyPublishRequest.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _is.getType<_i76vfrve.CalendarSubjectRecord?>()) {
       return (data != null
               ? _i76vfrve.CalendarSubjectRecord.fromJson(data)
@@ -17526,6 +17597,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _iuzjb8ji.CalendarSubjectChangeRequest => 'CalendarSubjectChangeRequest',
       _i3eqorm2.CalendarSubjectFreeBusyExportRequest =>
         'CalendarSubjectFreeBusyExportRequest',
+      _i63u4lba.CalendarSubjectFreeBusyPublishRequest =>
+        'CalendarSubjectFreeBusyPublishRequest',
       _i76vfrve.CalendarSubjectRecord => 'CalendarSubjectRecord',
       _ir7mv910.CalendarSubjectView => 'CalendarSubjectView',
       _ixppc388.CalendarSupplementalMetadata => 'CalendarSupplementalMetadata',
@@ -18248,6 +18321,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'CalendarSubjectChangeRequest';
       case _i3eqorm2.CalendarSubjectFreeBusyExportRequest():
         return 'CalendarSubjectFreeBusyExportRequest';
+      case _i63u4lba.CalendarSubjectFreeBusyPublishRequest():
+        return 'CalendarSubjectFreeBusyPublishRequest';
       case _i76vfrve.CalendarSubjectRecord():
         return 'CalendarSubjectRecord';
       case _ir7mv910.CalendarSubjectView():
@@ -19620,6 +19695,11 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'CalendarSubjectFreeBusyExportRequest') {
       return deserialize<_i3eqorm2.CalendarSubjectFreeBusyExportRequest>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'CalendarSubjectFreeBusyPublishRequest') {
+      return deserialize<_i63u4lba.CalendarSubjectFreeBusyPublishRequest>(
         data['data'],
       );
     }

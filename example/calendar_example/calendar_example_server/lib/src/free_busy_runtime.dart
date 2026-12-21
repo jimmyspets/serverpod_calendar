@@ -9,17 +9,98 @@ import 'package:serverpod_calendar_icalendar/serverpod_calendar_icalendar.dart';
 import 'package:serverpod_calendar_server/serverpod_calendar_server.dart';
 
 import 'free_busy_mime.dart';
+import 'calendar_policy.dart';
 import 'scheduling_mime.dart';
 
 /// Private-user synthetic example. Production hosts replace mailbox and origin
 /// verification; a calendar-specific address never claims person-wide coverage.
-final class DemoFreeBusyHost implements CalendarFreeBusyExchangeHost {
+final class DemoFreeBusyHost implements CalendarSubjectFreeBusyExchangeHost {
   @override
   CalendarAuthorizationGuarantee get guarantee =>
       CalendarAuthorizationGuarantee.freshCheck;
 
   String address(UuidValue calendar) =>
       'mailto:busy-${sha256.convert(utf8.encode('example-freebusy-mailbox:$calendar')).toString().substring(0, 32)}@example.invalid';
+
+  String _subjectAddress(String owner) =>
+      'mailto:subject-busy-${sha256.convert(utf8.encode(owner)).toString().substring(0, 32)}@example.invalid';
+
+  bool _isOwnSubject(CalendarAvailabilityTarget subject, String owner) =>
+      subject.namespace == 'demo' &&
+      subject.kind == 'user' &&
+      subject.externalId == owner;
+
+  @override
+  Future<CalendarSubjectFreeBusyMailbox> resolveSubjectMailbox(
+    Session session, {
+    required String scopeKey,
+    required String ownerKey,
+    required CalendarAvailabilityTarget subject,
+    required CalendarHostContext? actor,
+    required String? retainedBindingRef,
+    required Transaction transaction,
+    required CalendarAuthorizationPhase phase,
+  }) async {
+    final ref = 'demo-subject:$ownerKey';
+    if (!await _active(session, scopeKey, ownerKey, transaction) ||
+        !_isOwnSubject(subject, ownerKey) ||
+        (actor != null &&
+            (actor.scopeKey != scopeKey || actor.principalId != ownerKey)) ||
+        (retainedBindingRef != null && retainedBindingRef != ref)) {
+      throw CalendarException(
+        code: CalendarFailureCode.accessDenied,
+        message: 'Subject mailbox denied',
+      );
+    }
+    return CalendarSubjectFreeBusyMailbox(
+      scopeKey: scopeKey,
+      ownerKey: ownerKey,
+      subject: subject,
+      address: _subjectAddress(ownerKey),
+      bindingRef: ref,
+      bindingRevision: '1',
+      contributors: await DemoCalendarPolicy().resolveDemoSubject(
+        session,
+        scopeKey,
+        subject,
+        transaction,
+      ),
+    );
+  }
+
+  @override
+  Future<CalendarAuthorizationVerdict> authorizeSubjectDisclosure(
+    Session session,
+    CalendarFreeBusyExchangePolicyContext context,
+    List<CalendarAuthorizationRequest> requests,
+    Transaction transaction,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    final mailbox = context.subjectMailbox;
+    if (mailbox == null ||
+        context.route?.address != 'mailto:respondent@example.invalid' ||
+        await authorize(session, context, transaction, phase) !=
+            CalendarAuthorizationVerdict.allow) {
+      return CalendarAuthorizationVerdict.deny;
+    }
+    for (final request in requests) {
+      final target = request.availabilityTarget;
+      final id = request.calendarId;
+      if (target == null ||
+          !_isOwnSubject(target, mailbox.ownerKey) ||
+          !{
+            CalendarPermission.readSubjectAvailability,
+            CalendarPermission.projectCalendarAvailability,
+            CalendarPermission.projectEventBusy,
+            CalendarPermission.projectAvailability,
+          }.contains(request.operation) ||
+          (id != null && !mailbox.contributors.calendarIds.contains(id))) {
+        return CalendarAuthorizationVerdict.deny;
+      }
+    }
+    return CalendarAuthorizationVerdict.allow;
+  }
+
   Future<bool> _active(
     Session session,
     String scope,
@@ -103,6 +184,21 @@ final class DemoFreeBusyHost implements CalendarFreeBusyExchangeHost {
       return CalendarAuthorizationVerdict.deny;
     }
     final mailbox = c.mailbox;
+    final subject = c.subjectMailbox;
+    if (subject != null) {
+      final component = c.message?.components.singleOrNull;
+      return subject.address == _subjectAddress(c.ownerKey) &&
+              _isOwnSubject(subject.subject, c.ownerKey) &&
+              subject.bindingRef == 'demo-subject:${c.ownerKey}' &&
+              (c.route == null ||
+                  c.route!.address == 'mailto:respondent@example.invalid' &&
+                      c.route!.routeRef == c.route!.address) &&
+              (c.message == null ||
+                  c.message!.method == IcalendarFreeBusyMethod.publish &&
+                      component?.organizer.address == subject.address)
+          ? CalendarAuthorizationVerdict.allow
+          : CalendarAuthorizationVerdict.deny;
+    }
     if (mailbox != null) {
       final identity = await CalendarIdentityRecord.db.findById(
         session,
@@ -242,7 +338,12 @@ final class DemoFreeBusyHost implements CalendarFreeBusyExchangeHost {
     CalendarAuthorizationPhase phase,
   ) async {
     if (!await _active(session, c.scopeKey, c.ownerKey, tx) ||
-        addresses.any((a) => !isSyntheticSchedulingMailbox(a))) {
+        addresses.any(
+          (a) =>
+              !isSyntheticSchedulingMailbox(a) ||
+              c.subjectMailbox != null &&
+                  a != 'mailto:respondent@example.invalid',
+        )) {
       throw CalendarException(
         code: CalendarFailureCode.accessDenied,
         message: 'Busy exchange denied',

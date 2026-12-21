@@ -119,6 +119,55 @@ Future<void> main() async {
     var a = await start();
     final b = await start();
     cleanup = b;
+    final subjectCase = nextCase();
+    final subjectFixture = (await a.command(subjectCase, 'create')) as Map;
+    final subjectRequest = cal.CalendarSubjectFreeBusyPublishRequest(
+      commandId: cal.Uuid().v4obj(),
+      subject: cal.CalendarAvailabilityTarget(
+        namespace: 'probe',
+        kind: 'person',
+        externalId: 'synthetic',
+      ),
+      fromUtc: DateTime.utc(2030, 11, 6),
+      untilUtc: DateTime.utc(2030, 11, 7),
+      recipient: 'mailto:recipient@example.invalid',
+    ).toJson();
+    final subjectReceipts = await Future.wait([
+      a.command(subjectCase, 'queue-subject', {'request': subjectRequest}),
+      b.command(subjectCase, 'queue-subject', {'request': subjectRequest}),
+    ]);
+    require(
+      jsonEncode(subjectReceipts.first) == jsonEncode(subjectReceipts.last),
+      'Competing subject commands changed receipt identity',
+    );
+    await lose(a, subjectCase, 'work', 'afterAcceptance');
+    require(
+      await b.command(subjectCase, 'work') == 0,
+      'The survivor bypassed the subject lease',
+    );
+    await Future<void>.delayed(const Duration(seconds: 7));
+    require(
+      await b.command(subjectCase, 'work') == 1,
+      'Subject delivery did not recover after process loss',
+    );
+    final subjectState = await state(b, subjectCase);
+    final subjectPayload =
+        (subjectState['commands'] as List).single['payload'] as String;
+    require(
+      deliveries(subjectState).single['state'] == 'accepted' &&
+          deliveries(subjectState).single['attempts'] == 2 &&
+          !subjectPayload.contains(subjectFixture['calendar'] as String) &&
+          !subjectPayload.contains('Synthetic private text'),
+      'Subject recovery changed outcome or disclosed private source data',
+    );
+    require(
+      await b.command(subjectCase, 'work') == 0,
+      'Accepted subject delivery replayed',
+    );
+    stdout.writeln(
+      'PASS subject publication across two hosts and actual process loss after acceptance',
+    );
+    a = await start();
     var id = nextCase();
     var fixture = (await a.command(id, 'create')) as Map;
     var frozen = request(fixture);

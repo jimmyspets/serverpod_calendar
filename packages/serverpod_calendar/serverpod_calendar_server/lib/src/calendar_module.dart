@@ -147,6 +147,7 @@ part 'calendar_free_busy_exchange_queries.dart';
 part 'calendar_free_busy_exchange_retention.dart';
 part 'calendar_availability_search.dart';
 part 'calendar_subject_free_busy_export.dart';
+part 'calendar_subject_free_busy_publish.dart';
 part 'calendar_availability.dart';
 part 'calendar_availability_import.dart';
 part 'calendar_availability_export.dart';
@@ -319,6 +320,41 @@ abstract final class CalendarModule {
       throw _failure(CalendarFailureCode.unavailable);
     }
     return CalendarService._(session, runtime!)._fbMaintenance();
+  }
+
+  /// Trusted host maintenance after withdrawal of a subject mailbox binding.
+  static Future<int> retireSubjectFreeBusyBinding(
+    Session session, {
+    required String scopeKey,
+    required String ownerKey,
+    required String bindingRef,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.freeBusyExchanges == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(
+      session,
+      runtime!,
+    )._retireSubjectFreeBusyBinding(scopeKey, ownerKey, bindingRef);
+  }
+
+  /// Trusted host maintenance. Only a definitive provider answer for the
+  /// exact stable key and immutable payload may resolve uncertain handoff.
+  static Future<void> reconcileSubjectFreeBusyHandoff(
+    Session session, {
+    required String scopeKey,
+    required UuidValue deliveryId,
+    required CalendarSubjectFreeBusyHandoffVerifier verify,
+  }) {
+    final runtime = _installed[session.serverpod];
+    if (runtime?.freeBusyExchanges == null) {
+      throw _failure(CalendarFailureCode.unavailable);
+    }
+    return CalendarService._(
+      session,
+      runtime!,
+    )._reconcileSubjectFreeBusyHandoff(scopeKey, deliveryId, verify);
   }
 
   /// Host-only private VFREEBUSY intake. Source roles are independently checked

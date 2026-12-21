@@ -4707,12 +4707,68 @@ def install_activation_sql(database, *, definition=None, include_baseline=True):
         sql(database, path.read_text(encoding="utf-8"))
 
 
+def verify_subject_freebusy_activation_guard(database):
+    sql(database, """
+BEGIN;
+DO $guard$
+DECLARE
+    command_id uuid;
+    delivery_id uuid;
+BEGIN
+    INSERT INTO serverpod_calendar_fb_command (
+        "scopeKey","ownerKey","commandId","criteriaDigest",method,action,
+        "subjectBindingRef",arguments,stamp,"payloadDigest","byteCount",generation,receipt,
+        "createdAt","expiresAt")
+    VALUES ('subject-guard','owner',gen_random_uuid(),repeat('a',64),'publish',
+        'publishSubject','synthetic-binding',
+        '{"kind":"publishSubject","version":1,"subjectMailbox":{"binding":"synthetic-binding"}}',
+        now(),repeat('b',64),0,1,'{}',
+        now(),now()+interval '10 minutes')
+    RETURNING id INTO command_id;
+    INSERT INTO serverpod_calendar_fb_delivery (
+        "scopeKey","ownerKey","commandId",generation,state,"nextAttemptAt",
+        "createdAt","expiresAt")
+    VALUES ('subject-guard','owner',command_id,1,'queued',now(),now(),
+        now()+interval '10 minutes')
+    RETURNING id INTO delivery_id;
+    PERFORM public.serverpod_calendar_require_terminal_subject_freebusy('unrelated-scope');
+    BEGIN
+        PERFORM public.serverpod_calendar_require_terminal_subject_freebusy('subject-guard');
+        RAISE EXCEPTION 'Queued subject delivery unexpectedly admitted';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Subject free/busy publication has unresolved delivery work' THEN RAISE; END IF;
+    END;
+    UPDATE serverpod_calendar_fb_command SET "terminalAt"=now() WHERE id=command_id;
+    UPDATE serverpod_calendar_fb_delivery SET "terminalAt"=now(), state='withdrawn',
+        "attemptCount"=1 WHERE id=delivery_id;
+    INSERT INTO serverpod_calendar_fb_attempt (
+        "scopeKey","ownerKey","deliveryId",generation,ordinal,"leaseOwner","startedAt",
+        "finishedAt",outcome,"payloadDigest")
+    VALUES ('subject-guard','owner',delivery_id,1,1,gen_random_uuid(),now(),now(),
+        'uncertain',repeat('b',64));
+    BEGIN
+        PERFORM public.serverpod_calendar_require_terminal_subject_freebusy();
+        RAISE EXCEPTION 'Indeterminate terminal subject delivery unexpectedly admitted';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Subject free/busy publication has unresolved delivery work' THEN RAISE; END IF;
+    END;
+    UPDATE serverpod_calendar_fb_attempt SET "reasonCode"='subjectHandoffVerified'
+        WHERE "deliveryId"=delivery_id;
+    PERFORM public.serverpod_calendar_require_terminal_subject_freebusy();
+END;
+$guard$;
+ROLLBACK;
+""")
+    print("PASS: timezone activation blocks pending subject work and requires reconciliation of indeterminate handoff.")
+
+
 def main():
     database = f"calendar_tz_sources_{uuid4().hex}"
     sql("postgres", f'CREATE DATABASE "{database}";')
     try:
         definition = sorted((SERVER / "migrations").glob("*/definition.sql"))[-1]
         install_activation_sql(database, definition=definition)
+        verify_subject_freebusy_activation_guard(database)
         verify_activation_switch(database)
         verify(database)
     finally:

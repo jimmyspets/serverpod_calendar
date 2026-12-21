@@ -1,7 +1,7 @@
 -- Apply once as schema owner after timezone_scope_preparation_v1.sql.
 BEGIN;
 
-CREATE VIEW public.serverpod_calendar_timezone_delivery_sources AS
+CREATE OR REPLACE VIEW public.serverpod_calendar_timezone_delivery_sources AS
     SELECT 'organizerScheduling'::text AS family, d.id,
         d."scopeKey" AS scope_key,
         d.state AS state, d."attemptCount" AS attempts,
@@ -103,7 +103,7 @@ CREATE VIEW public.serverpod_calendar_timezone_delivery_sources AS
 
 REVOKE ALL ON TABLE public.serverpod_calendar_timezone_delivery_sources FROM PUBLIC;
 
-CREATE FUNCTION public.serverpod_calendar_timezone_delivery_families()
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_timezone_delivery_families()
 RETURNS text[]
 LANGUAGE sql IMMUTABLE
 SET search_path = pg_catalog
@@ -117,7 +117,54 @@ $families$;
 
 REVOKE ALL ON FUNCTION public.serverpod_calendar_timezone_delivery_families() FROM PUBLIC;
 
-CREATE FUNCTION public.serverpod_calendar_read_timezone_delivery_inventory(
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_require_terminal_subject_freebusy(
+    requested_scope_key text DEFAULT NULL
+) RETURNS void
+LANGUAGE plpgsql
+SET search_path = pg_catalog
+AS $subject$
+BEGIN
+    IF EXISTS (
+        SELECT FROM public.serverpod_calendar_fb_command AS command
+        LEFT JOIN public.serverpod_calendar_fb_delivery AS delivery
+            ON delivery."commandId" = command.id
+        WHERE (requested_scope_key IS NULL OR command."scopeKey" = requested_scope_key)
+            AND (command.action = 'publishSubject'
+                 OR to_jsonb(command)->>'subjectBindingRef' IS NOT NULL)
+            AND (command.action <> 'publishSubject'
+                 OR command.method <> 'publish'
+                 OR command."calendarId" IS NOT NULL
+                 OR command."sourceId" IS NOT NULL
+                 OR CASE WHEN command."scrubbedAt" IS NULL THEN
+                     to_jsonb(command)->>'subjectBindingRef' IS NULL
+                     OR (command.arguments::jsonb->>'kind') IS DISTINCT FROM 'publishSubject'
+                     OR (command.arguments::jsonb->'version') IS DISTINCT FROM '1'::jsonb
+                     OR (command.arguments::jsonb->'subjectMailbox'->>'binding')
+                        IS DISTINCT FROM (to_jsonb(command)->>'subjectBindingRef')
+                 ELSE command.arguments IS NOT NULL END
+                 OR delivery.id IS NULL
+                 OR command."terminalAt" IS NULL
+                 OR delivery."terminalAt" IS NULL
+                 OR delivery."leaseToken" IS NOT NULL
+                 OR delivery."leaseOwner" IS NOT NULL
+                 OR delivery."leaseUntil" IS NOT NULL
+                 OR (delivery.state <> 'accepted' AND EXISTS (
+                     SELECT FROM public.serverpod_calendar_fb_attempt AS attempt
+                     WHERE attempt."deliveryId" = delivery.id
+                         AND attempt."reasonCode" IS DISTINCT FROM 'subjectHandoffVerified'
+                         AND (attempt."finishedAt" IS NULL
+                              OR attempt.outcome IS NULL
+                              OR attempt.outcome IN ('uncertain', 'superseded'))
+                 )))
+    ) THEN
+        RAISE EXCEPTION 'Subject free/busy publication has unresolved delivery work';
+    END IF;
+END;
+$subject$;
+
+REVOKE ALL ON FUNCTION public.serverpod_calendar_require_terminal_subject_freebusy(text) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION public.serverpod_calendar_read_timezone_delivery_inventory(
     requested_upgrade uuid, admitted_generation bigint, requested_scope bigint,
     requested_family text, after_delivery uuid DEFAULT NULL, page_size integer DEFAULT 64,
     requested_delivery uuid DEFAULT NULL
@@ -188,6 +235,10 @@ BEGIN
             active_states := ARRAY['pending', 'claimed'];
             terminal_states := ARRAY['accepted', 'failed', 'expired', 'superseded', 'blocked'];
     END CASE;
+
+    IF requested_family = 'freeBusy' THEN
+        PERFORM public.serverpod_calendar_require_terminal_subject_freebusy(captured_scope_key);
+    END IF;
 
     FOR source IN
         SELECT work.* FROM public.serverpod_calendar_timezone_delivery_sources AS work

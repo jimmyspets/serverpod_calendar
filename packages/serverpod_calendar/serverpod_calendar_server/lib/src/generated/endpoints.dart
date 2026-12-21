@@ -139,6 +139,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_subject_change_
     as _ib1wmljm;
 import 'package:serverpod_calendar_server/src/generated/calendar_subject_free_busy_export_request.dart'
     as _iluepsko;
+import 'package:serverpod_calendar_server/src/generated/calendar_subject_free_busy_publish_request.dart'
+    as _i4v47y46;
 import 'package:serverpod_calendar_server/src/generated/calendar_supplemental_metadata_update_request.dart'
     as _ito4h8gf;
 import 'package:serverpod_calendar_server/src/generated/calendar_task_assignments_request.dart'
@@ -2304,6 +2306,28 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['calendarFreeBusyExchange']
                           as _ihk21zy9.CalendarFreeBusyExchangeEndpoint)
                       .requestFreeBusy(
+                        session,
+                        params['request'],
+                      ),
+        ),
+        'publishSubjectFreeBusy': _is.MethodConnector(
+          name: 'publishSubjectFreeBusy',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is
+                  .getType<_i4v47y46.CalendarSubjectFreeBusyPublishRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['calendarFreeBusyExchange']
+                          as _ihk21zy9.CalendarFreeBusyExchangeEndpoint)
+                      .publishSubjectFreeBusy(
                         session,
                         params['request'],
                       ),

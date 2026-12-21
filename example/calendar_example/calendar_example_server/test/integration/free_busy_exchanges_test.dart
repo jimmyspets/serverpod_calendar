@@ -95,6 +95,229 @@ void main() {
       return host;
     }
 
+    CalendarSubjectFreeBusyPublishRequest subjectReport() =>
+        CalendarSubjectFreeBusyPublishRequest(
+          commandId: const Uuid().v4obj(),
+          subject: CalendarAvailabilityTarget(
+            namespace: 'test',
+            kind: 'person',
+            externalId: 'alice',
+          ),
+          fromUtc: now,
+          untilUtc: now.add(const Duration(days: 1)),
+          recipient: 'mailto:verified@example.invalid',
+        );
+
+    test('subject wire projects recurring DATE coverage through DST', () async {
+      final host = installExchange();
+      host.contributors = [calendar];
+      await service.createEvent(
+        CalendarEventCreateRequest(
+          calendarId: calendar,
+          content: eventInput(summary: 'Private recurring date').copyWith(
+            recurrence: CalendarEventRecurrence(
+              rule: CalendarEventRule(
+                frequency: CalendarEventFrequency.daily,
+                count: 2,
+                byDay: [],
+                byMonthDay: [],
+                byYearDay: [],
+                byWeekNo: [],
+                byMonth: [],
+                byHour: [],
+                byMinute: [],
+                bySetPosition: [],
+              ),
+              inclusions: [],
+              exclusions: [],
+            ),
+          ),
+        ),
+      );
+      final receipt = await service.publishSubjectFreeBusy(
+        subjectReport().copyWith(
+          fromUtc: DateTime.utc(2026, 3, 29),
+          untilUtc: DateTime.utc(2026, 3, 31),
+        ),
+      );
+      final saved = (await CalendarFreeBusyCommandRecord.db.findById(
+        session,
+        receipt.id,
+      ))!;
+      expect(saved.payload, contains('20260329T000000Z/20260330T220000Z'));
+      expect(saved.payload, isNot(contains('Private recurring date')));
+    });
+
+    test(
+      'subject report pins two empty contributors and retries one packet',
+      () async {
+        final host = installExchange();
+        final second = (await service.create(createInput()))!.calendarId;
+        host.contributors = [second, calendar];
+        final request = subjectReport();
+        final queued = await service.publishSubjectFreeBusy(request);
+        expect(
+          (await service.publishSubjectFreeBusy(request)).toJson(),
+          queued.toJson(),
+        );
+        final command = (await CalendarFreeBusyCommandRecord.db.findById(
+          session,
+          queued.id,
+        ))!;
+        expect(command.calendarId, isNull);
+        expect(command.subjectBindingRef, 'subject:alice');
+        expect(
+          await CalendarFreeBusySourceReferenceRecord.db.count(session),
+          2,
+        );
+        final source = parseIcalendarFreeBusyMessage(
+          utf8.encode(command.payload!),
+        );
+        expect(source.method, IcalendarFreeBusyMethod.publish);
+        expect(source.components.single.attendees, isEmpty);
+        expect(source.components.single.groups, isEmpty);
+        await service.create(createInput());
+        expect(await CalendarModule.runFreeBusyExchangeMaintenance(session), 1);
+        expect(transport.sent.single.payload, command.payload);
+        expect(transport.sent.single.deliveryKey, queued.deliveryIds.single);
+        expect(host.sourceActors, contains(null));
+      },
+    );
+
+    test(
+      'subject report rejects unknown coverage and final disclosure denial',
+      () async {
+        final host = installExchange();
+        final request = subjectReport();
+        await expectLater(
+          service.publishSubjectFreeBusy(request),
+          failure(CalendarFailureCode.unavailable),
+        );
+        host.contributors = [calendar];
+        host.denySubjectDisclosure = true;
+        await expectLater(
+          service.publishSubjectFreeBusy(request),
+          failure(CalendarFailureCode.accessDenied),
+        );
+        expect(await CalendarFreeBusyCommandRecord.db.count(session), 0);
+        expect(await CalendarFreeBusyDeliveryRecord.db.count(session), 0);
+      },
+    );
+
+    test('empty contributor deletion and changed membership fence subject delivery', () async {
+      final host = installExchange();
+      final second = (await service.create(createInput()))!.calendarId;
+      host.contributors = [calendar, second];
+      final deleted = await service.publishSubjectFreeBusy(subjectReport());
+      await service.delete(second, 1);
+      final scrubbed = (await CalendarFreeBusyCommandRecord.db.findById(
+        session,
+        deleted.id,
+      ))!;
+      expect(scrubbed.payload, isNull);
+      expect(scrubbed.subjectBindingRef, isNull);
+      expect(await CalendarFreeBusySourceReferenceRecord.db.count(session), 0);
+      host.contributors = [calendar];
+      final changed = await service.publishSubjectFreeBusy(subjectReport());
+      host.contributors = [(await service.create(createInput()))!.calendarId];
+      expect(await CalendarModule.runFreeBusyExchangeMaintenance(session), 0);
+      final delivery = (await CalendarFreeBusyDeliveryRecord.db.findById(
+        session,
+        changed.deliveryIds.single,
+      ))!;
+      expect(delivery.state, 'withdrawn');
+      expect(transport.sent, isEmpty);
+    });
+
+    test(
+      'uncertain subject handoff needs authoritative exact-key reconciliation',
+      () async {
+        final host = installExchange();
+        host.contributors = [calendar];
+        transport.outcome = CalendarSchedulingTransportOutcome.uncertain;
+        final queued = await service.publishSubjectFreeBusy(subjectReport());
+        await CalendarModule.runFreeBusyExchangeMaintenance(session);
+        await expectLater(
+          service.withdrawFreeBusyCommand(queued.id),
+          failure(CalendarFailureCode.unavailable),
+        );
+        final command = (await CalendarFreeBusyCommandRecord.db.findById(
+          session,
+          queued.id,
+        ))!;
+        await CalendarModule.reconcileSubjectFreeBusyHandoff(
+          session,
+          scopeKey: 'test:alice',
+          deliveryId: queued.deliveryIds.single,
+          verify: (_, scope, owner, key, digest, _) async {
+            expect(scope, 'test:alice');
+            expect(owner, 'private:alice');
+            expect(key, transport.sent.single.deliveryKey);
+            expect(digest, command.payloadDigest);
+            return CalendarSubjectFreeBusyHandoff.notAccepted;
+          },
+        );
+        final delivery = (await CalendarFreeBusyDeliveryRecord.db.findById(
+          session,
+          queued.deliveryIds.single,
+        ))!;
+        expect(delivery.state, 'withdrawn');
+        expect(
+          await CalendarModule.retireSubjectFreeBusyBinding(
+            session,
+            scopeKey: 'test:alice',
+            ownerKey: 'private:alice',
+            bindingRef: 'subject:alice',
+          ),
+          1,
+        );
+        expect(
+          await CalendarFreeBusySourceReferenceRecord.db.count(session),
+          0,
+        );
+      },
+    );
+
+    test('retention scrubs expired subject data and keeps indeterminate handoff evidence', () async {
+      final host = installExchange();
+      host.contributors = [calendar];
+      transport.outcome = CalendarSchedulingTransportOutcome.uncertain;
+      final queued = await service.publishSubjectFreeBusy(subjectReport());
+      await CalendarModule.runFreeBusyExchangeMaintenance(session);
+      final command = (await CalendarFreeBusyCommandRecord.db.findById(
+        session,
+        queued.id,
+      ))!;
+      final delivery = (await CalendarFreeBusyDeliveryRecord.db.findById(
+        session,
+        queued.deliveryIds.single,
+      ))!;
+      final pastRetention = DateTime.utc(2020);
+      command.terminalAt = pastRetention;
+      delivery
+        ..state = 'expired'
+        ..terminalAt = pastRetention;
+      await CalendarFreeBusyCommandRecord.db.updateRow(session, command);
+      await CalendarFreeBusyDeliveryRecord.db.updateRow(session, delivery);
+      await CalendarModule.runFreeBusyExchangeMaintenance(session);
+      final scrubbed = (await CalendarFreeBusyCommandRecord.db.findById(
+        session,
+        queued.id,
+      ))!;
+      expect(scrubbed.payload, isNull);
+      expect(scrubbed.arguments, isNull);
+      expect(scrubbed.payloadDigest, command.payloadDigest);
+      expect(await CalendarFreeBusySourceReferenceRecord.db.count(session), 0);
+      scrubbed.scrubbedAt = pastRetention;
+      await CalendarFreeBusyCommandRecord.db.updateRow(session, scrubbed);
+      await CalendarModule.runFreeBusyExchangeMaintenance(session);
+      expect(await CalendarFreeBusyAttemptRecord.db.count(session), 1);
+      expect(
+        await CalendarFreeBusyCommandRecord.db.findById(session, queued.id),
+        isNotNull,
+      );
+    });
+
     test(
       'intake stores source without booking or changing domain generation',
       () async {
@@ -1169,7 +1392,7 @@ void main() {
   });
 }
 
-final class TestFreeBusyHost implements CalendarFreeBusyExchangeHost {
+final class TestFreeBusyHost implements CalendarSubjectFreeBusyExchangeHost {
   @override
   Future<String> resolveOwner(
     Session session,
@@ -1183,10 +1406,51 @@ final class TestFreeBusyHost implements CalendarFreeBusyExchangeHost {
   bool didDelay = false;
   final denied = <CalendarFreeBusyExchangeOperation>{};
   bool denyFinal = false, sawBackground = false;
+  List<UuidValue> contributors = [];
+  bool denySubjectDisclosure = false;
   CalendarAuthorizationVerdict sourceVerdict =
       CalendarAuthorizationVerdict.allow;
   final sourceRequests = <CalendarAuthorizationRequest>[];
   final sourceActors = <CalendarHostContext?>[];
+  @override
+  Future<CalendarSubjectFreeBusyMailbox> resolveSubjectMailbox(
+    Session session, {
+    required String scopeKey,
+    required String ownerKey,
+    required CalendarAvailabilityTarget subject,
+    required CalendarHostContext? actor,
+    required String? retainedBindingRef,
+    required Transaction transaction,
+    required CalendarAuthorizationPhase phase,
+  }) async => CalendarSubjectFreeBusyMailbox(
+    scopeKey: scopeKey,
+    ownerKey: ownerKey,
+    subject: subject,
+    address: 'mailto:alice-subject@example.invalid',
+    bindingRef: 'subject:alice',
+    bindingRevision: '1',
+    contributors: CalendarSubjectResolution(
+      complete: contributors.isNotEmpty,
+      revision: '1',
+      calendarIds: contributors,
+    ),
+  );
+
+  @override
+  Future<CalendarAuthorizationVerdict> authorizeSubjectDisclosure(
+    Session session,
+    CalendarFreeBusyExchangePolicyContext context,
+    List<CalendarAuthorizationRequest> requests,
+    Transaction transaction,
+    CalendarAuthorizationPhase phase,
+  ) async {
+    if (denySubjectDisclosure &&
+        phase == CalendarAuthorizationPhase.finalWrite) {
+      return CalendarAuthorizationVerdict.deny;
+    }
+    return authorizeSources(session, context, requests, transaction, phase);
+  }
+
   @override
   CalendarAuthorizationGuarantee get guarantee =>
       CalendarAuthorizationGuarantee.freshCheck;

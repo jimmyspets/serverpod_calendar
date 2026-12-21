@@ -1740,12 +1740,64 @@ $verify_detached_checkpoint$;
     print("PASS: additive detached bundle checkpoint migration preserves both populated records.")
 
 
+def verify_subject_freebusy_upgrade(database):
+    previous = SERVER / "migrations/20261220185242068-adr-0210-detached-bundle"
+    migration = SERVER / "migrations/20261221191335819-adr-0208-subject-publish"
+    sql(database, (previous / "definition.sql").read_text(encoding="utf-8"))
+    sql(database, """
+WITH calendar AS (
+  INSERT INTO serverpod_calendar_identity ("scopeKey", revision)
+  VALUES ('subject-publish-upgrade', 1) RETURNING id
+), event AS (
+  INSERT INTO serverpod_calendar_event ("calendarId", revision)
+  SELECT id, 1 FROM calendar RETURNING id, "calendarId"
+), command AS (
+  INSERT INTO serverpod_calendar_fb_command (
+    "scopeKey","ownerKey","commandId","criteriaDigest",method,action,
+    "calendarId",stamp,payload,"payloadDigest","byteCount",generation,receipt,
+    "createdAt","expiresAt")
+  SELECT 'subject-publish-upgrade','owner',gen_random_uuid(),repeat('a',64),
+    'publish','publish',"calendarId",now(),'retained',repeat('b',64),8,1,
+    '{}',now(),now()+interval '10 minutes' FROM event RETURNING *
+)
+INSERT INTO serverpod_calendar_fb_source_ref (
+  "scopeKey","ownerKey","commandId","sourceKey","eventId",revision,"contentDigest")
+SELECT command."scopeKey",command."ownerKey",command.id,'event:'||event.id,
+  event.id,1,repeat('c',64) FROM command CROSS JOIN event;
+CREATE TABLE old_freebusy AS
+  SELECT to_jsonb(c) AS command, to_jsonb(r) AS reference
+  FROM serverpod_calendar_fb_command c
+  JOIN serverpod_calendar_fb_source_ref r ON r."commandId" = c.id;
+""")
+    sql(database, (migration / "migration.sql").read_text(encoding="utf-8"))
+    sql(database, """
+DO $verify$
+BEGIN
+ IF NOT EXISTS (
+   SELECT FROM old_freebusy old
+   JOIN serverpod_calendar_fb_command c ON old.command->>'id'=c.id::text
+   JOIN serverpod_calendar_fb_source_ref r ON old.reference->>'id'=r.id::text
+   WHERE c."subjectBindingRef" IS NULL AND r."calendarId" IS NULL
+     AND to_jsonb(c)-'subjectBindingRef'=old.command
+     AND to_jsonb(r)-'calendarId'=old.reference
+ ) THEN
+   RAISE EXCEPTION 'Nullable subject publication migration changed legacy data';
+ END IF;
+END;
+$verify$;
+""")
+    print("PASS: additive subject publication migration preserves populated legacy command and source rows.")
+
+
 def main():
     # Drop only a database this process successfully creates on the test service.
     database = f"calendar_metadata_upgrade_{os.getpid()}"
     assert re.fullmatch(r"calendar_metadata_upgrade_[0-9]+", database)
     sql("postgres", f"CREATE DATABASE {database};")
     try:
+        if "--subject-freebusy-upgrade-only" in __import__("sys").argv:
+            verify_subject_freebusy_upgrade(database)
+            return
         if "--detached-bundle-upgrade-only" in __import__("sys").argv:
             verify_detached_bundle_upgrade(database)
             return

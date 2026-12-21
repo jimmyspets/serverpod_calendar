@@ -6,7 +6,7 @@ ADRs 0149-0168 further implement trusted instance/range review and explicit sour
 
 ADRs 0173–0177 implement initial complete-bundle adoption, clean complete-set updates, whole lifecycle, master replies and per-original bundle responses. ADR 0178 supplies the pure effective-notice selector. Accepted ADR 0179 adds fresh-history ordinary recurring responses with shared master/instance state and independent source-only restoration proof; its final grouped validation is tracked below. Incoming bundle instance/range lifecycle, suffix participation and real transport remain separate release work.
 
-Accepted ADR 0180 now implements the bounded per-calendar VFREEBUSY publish/request/reply lane, with private informational intake, explicit share/refuse, source-deletion scrubbing and synthetic durable delivery. Subject/common-free publication, real mail and the remaining selected scheduling methods stay separate. Grouped validation and exact-head readiness are recorded below.
+Accepted ADR 0180 now implements the bounded per-calendar VFREEBUSY publish/request/reply lane, with private informational intake, explicit share/refuse, source-deletion scrubbing and synthetic durable delivery. ADR 0208 adds explicit single-subject PUBLISH with synthetic delivery. Registered group publication, subject REQUEST and REPLY, real mail and the remaining selected scheduling methods stay open.
 
 This roadmap tracks the implementation represented by the current branch, including stacked draft PRs; an implemented checkbox does not mean the change is merged into main, released, or that every ADR mechanic is accepted. Check existing GitHub work before filing issues, and link each implementation issue to the relevant requirements and roadmap section.
 
@@ -329,7 +329,7 @@ The optional module now has a scoped event-subscription implementation under [AD
 - [x] Export [authorized per-calendar VFREEBUSY UTC snapshots](freebusy-export.md) under ADR 0077, independently of subscriptions and detail/raw-rule reads, with complete-or-failure coverage, final source checks, private-data exclusion, committed cross-host changes and generated-client/Flutter evidence. Reads are not reservations.
 - [x] Implement authenticated subject/common-free VFREEBUSY snapshot download under ADR 0181; raw rules remain authenticated-only.
 - [x] Document the separate subject and common-free scheduling mail design, including mailbox ownership, complete source disclosure, and fenced delivery. [Proposed ADR 0208](adr/0208-subject-and-common-freebusy-mail.md)
-- [ ] Review and implement the first explicit single-subject VFREEBUSY PUBLISH, with contributor deletion proof and a closed timezone activation gate for unresolved subject deliveries. [Proposed ADR 0208](adr/0208-subject-and-common-freebusy-mail.md)
+- [x] Implement the approved explicit single-subject VFREEBUSY PUBLISH, with contributor deletion proof and a closed timezone activation gate for unresolved subject deliveries. [Implementation](authenticated-freebusy-exchanges.md#single-subject-publication)
 
 ## Scheduling
 
@@ -1152,7 +1152,7 @@ Accepted [ADR 0179](adr/0179-durable-shared-recurring-occurrence-responses.md) i
 
 ## Authenticated free/busy exchanges
 
-Accepted [ADR 0180](adr/0180-authenticated-bounded-freebusy-exchanges.md) adds the scoped authenticated VFREEBUSY PUBLISH/REQUEST/REPLY runtime: private intake/review, explicit per-calendar publish/request/share/refuse, immutable intent, actor-free source authorization and fenced synthetic MIME delivery. Seven private tables and one nullable cursor state preserve bounded proof, receipts and ordered retention. Deleting a calendar or contributing event/rule atomically withdraws pending reports and scrubs queued and retained report payloads; accepted external delivery cannot be recalled. Incoming reports remain informational and never establish native free coverage. See [the implementation guide](authenticated-freebusy-exchanges.md) and the separate validation record. Subject/common-free reports, real mail and remaining scheduling/release requirements stay separate.
+Accepted [ADR 0180](adr/0180-authenticated-bounded-freebusy-exchanges.md) adds the scoped authenticated VFREEBUSY PUBLISH/REQUEST/REPLY runtime: private intake/review, explicit per-calendar publish/request/share/refuse, immutable intent, actor-free source authorization and fenced synthetic MIME delivery. Seven private tables and one nullable cursor state preserve bounded proof, receipts and ordered retention. Deleting a calendar or contributing event/rule atomically withdraws pending reports and scrubs queued and retained report payloads; accepted external delivery cannot be recalled. Incoming reports remain informational and never establish native free coverage. See [the implementation guide](authenticated-freebusy-exchanges.md) and the separate validation record. ADR 0208 adds [single-subject publication](authenticated-freebusy-exchanges.md#single-subject-publication). Registered group reports, real mail and remaining scheduling and release requirements stay open.
 
 - [x] Approve withdrawal and scrubbing for queued and retained private reports on contributing-source deletion.
 - [x] Explicitly approve ADR 0180's grouped model/API/authorization/retention contract before sources and migrations.

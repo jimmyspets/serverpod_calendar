@@ -276,6 +276,8 @@ import 'package:serverpod_calendar_server/src/generated/calendar_subject_change_
     as _ib1wmljm;
 import 'package:serverpod_calendar_server/src/generated/calendar_subject_free_busy_export_request.dart'
     as _iluepsko;
+import 'package:serverpod_calendar_server/src/generated/calendar_subject_free_busy_publish_request.dart'
+    as _i4v47y46;
 import 'package:serverpod_calendar_server/src/generated/calendar_subject_view.dart'
     as _iwx7nyid;
 import 'package:serverpod_calendar_server/src/generated/calendar_supplemental_metadata_update_request.dart'
@@ -3206,6 +3208,35 @@ class _CalendarFreeBusyExchangeEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'calendarFreeBusyExchange',
           methodName: 'requestFreeBusy',
+          parameters: _ist.testObjectToJson({'request': request}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue = await (_localCallContext.method.call(
+          _localUniqueSession,
+          _localCallContext.arguments,
+        ) as _ida.Future<_ike0m53m.CalendarFreeBusyCommandReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ike0m53m.CalendarFreeBusyCommandReceipt> publishSubjectFreeBusy(
+    _ist.TestSessionBuilder sessionBuilder,
+    _i4v47y46.CalendarSubjectFreeBusyPublishRequest request,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calendarFreeBusyExchange',
+            method: 'publishSubjectFreeBusy',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calendarFreeBusyExchange',
+          methodName: 'publishSubjectFreeBusy',
           parameters: _ist.testObjectToJson({'request': request}),
           serializationManager: _serializationManager,
         );

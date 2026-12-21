@@ -161,10 +161,25 @@ extension on CalendarService {
               deliveries.any((d) => d.terminalAt == null)) {
             throw _failure(CalendarFailureCode.unavailable);
           }
+          if (command.action == _subjectPublish) {
+            if (deliveries.length != 1) {
+              throw _failure(CalendarFailureCode.unavailable);
+            }
+            // Scrub private data at the normal retention boundary. Keep only
+            // the receipt and attempt evidence needed to resolve handoff.
+            if (command.scrubbedAt != null &&
+                (await _uncertainSubjectAttempts(
+                  deliveries.single,
+                  tx,
+                )).isNotEmpty) {
+              continue;
+            }
+          }
           if (command.scrubbedAt == null) {
             command
               ..payload = null
               ..arguments = null
+              ..subjectBindingRef = null
               ..byteCount = 0
               ..sourceId = null
               ..timezoneIdentity = null
