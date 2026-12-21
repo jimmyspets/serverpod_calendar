@@ -91,6 +91,9 @@ for pending or applied detached checkpoints until the proof covers them.
   example hosts. It checks private receipt, exact-original Apply,
   whole-CANCEL and reply guards, and reactivation only after complete
   REQUEST Apply. The full local repository check is tracked separately.
+- The connected Flutter journey passed against two independent hosts
+  for both complete updates and the new detached review and Apply.
+  Run `dart run tool/host_smoke.dart --browser-only --flutter --bundles`.
 - The focused timezone activation fixture verifies that pending
   detached evidence keeps the gate closed. Ordinary activation replay,
   reopen and rollback still pass.
