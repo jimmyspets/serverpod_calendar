@@ -15,29 +15,20 @@ Checked items describe only the stated implemented slice or explicitly selected 
 ## Current delivery position
 
 The maintainer prioritized a first working version on 2026-12-01.
-Integrate the approved task cutoff and attendee suffix workflows in
-migration order, then verify the pinned build and synthetic host on
-the combined schema. Keep new feature proposals separate from getting
-that baseline running. The selected first-release acceptance criteria
-remain in [release evidence](#release-evidence).
-[Task cutoff PR](https://github.com/jimmyspets/serverpod_calendar/pull/243)
-· [Attendee suffix PR](https://github.com/jimmyspets/serverpod_calendar/pull/244)
-
-The combined candidate passed both fresh and populated migration
-probes, 13 focused database cases, fatal-info analysis, the Windows
-host build and the Flutter Web release build. Two-host feed smoke
-confirmed withdrawal against the isolated database and used the
-documented Relic 304 exception. Full repository validation and
-first-release acceptance remain open.
-[Feed compatibility record](feed-304-compatibility.md)
+The [task cutoff](https://github.com/jimmyspets/serverpod_calendar/pull/243)
+and [attendee suffix](https://github.com/jimmyspets/serverpod_calendar/pull/244)
+batches are integrated. The current baseline includes the coordinated
+timezone rehearsal, the published Relic 304 fix and Serverpod 4.2.0.
+The selected first-release acceptance criteria remain in
+[release evidence](#release-evidence).
 
 The maintainer paused hosted Repository checks on 2026-11-30 while
 roadmap implementation continues. Local validation remains active.
 Full hosted readiness gates are deferred during the pause.
 [Repository CI status](continuous-integration.md)
 
-**Baseline reviewed 2026-11-28.** Main includes Flutter 3.50.1/Dart 3.14.0 and
-Serverpod 4.1.2. The upgrade PR's hosted inspection and runtime jobs passed
+**Previous baseline on 2026-11-28.** The Flutter 3.50.1/Dart 3.14.0 and
+Serverpod 4.1.2 upgrade PR's hosted inspection and runtime jobs passed
 with the maintainer-approved feed-test exception. The run records PR head
 `a683145`. The eventual merged tree includes later changes. The follow-up
 repository check at merge commit `f6c2994` passed inspection and runtime
@@ -45,7 +36,12 @@ with the approved feed-test exception. See the [upgrade validation
 record](serverpod-4.1-upgrade.md#serverpod-412).
 The normal dependency graph now uses published Relic IO 2.1.1 and passes the strict two-host conditional GET and HEAD checks. See the [feed 304 validation](feed-304-compatibility.md#published-release-validation).
 
-The Serverpod 4.2.0 maintenance branch passed the complete pinned local checks, including the upstream future-call migration, two-host recovery, connected Flutter and strict feeds on both HTTP adapters. See the [4.2.0 upgrade record](serverpod-4.2-upgrade.md).
+The Serverpod 4.2.0 runtime tree passed the complete pinned local checks
+at `b71c4c054dce`, including the upstream future-call migration,
+two-host recovery, connected Flutter and strict feeds on both HTTP
+adapters. The merge at `89b4fad6` differs from the tested tree only in
+the roadmap and upgrade documentation. Hosted validation remains
+deferred. [4.2.0 upgrade record](serverpod-4.2-upgrade.md)
 
 ADR 0187's approved exceptional-anchor durable implementation is merged through
 [PR #205](https://github.com/jimmyspets/serverpod_calendar/pull/205).
@@ -119,7 +115,7 @@ The timing-only single/future batch is implemented under [ADR 0055](adr/0055-nat
 
 The maintainer explicitly permits dependency-driven reordering of this roadmap. Use these lanes as the working priority, preserving the full selected release scope and the explicit ADR/model review gates:
 
-1. Maintain the merged Serverpod 4.2.0 baseline. The strict Relic feed checks and complete pinned local checks passed. Collect hosted release evidence when the maintainer resumes repository checks. [4.2.0 validation](serverpod-4.2-upgrade.md)
+1. Use the merged Serverpod 4.2.0 baseline for local checks. The complete pinned local suite covers the runtime tree and the upstream feed 304 fix. Collect exact-commit hosted evidence for the release candidate when the maintainer resumes repository checks. [4.2.0 validation](serverpod-4.2-upgrade.md)
 2. Finish shared recurring scheduling primitives, then their durable workflows. ADRs 0169–0170 now implement the scoped incoming repeated-cycle prerequisites/workflow, with full exact-head hosted success for PR #172. ADRs 0171–0172 implement the bounded outgoing range cancellation/restoration group. Initial REQUEST-bundle review/adoption under accepted ADR 0173 passed full exact-head hosted checks in PR #178. Accepted ADR 0174 implements the scoped complete-update slice, with actual batch validation recorded separately; ADR 0175 adds scoped whole-series cancellation/reopening; ADRs 0176–0177 add bundle master/original replies, and ADRs 0178–0179 add pure/durable ordinary recurring effective-notice responses. Preserve guards for partial bundle updates, component-wise lifecycle, suffix participation and other unimplemented reconciliation. Group code that shares original identity, version, source retention and retry machinery instead of repeatedly rebuilding the same boundary.
 3. Complete the other selected authenticated VEVENT/VFREEBUSY methods and participant/lifecycle reconciliation, reusing the stable series and outbox machinery. Pure parser support alone does not complete these operation rows. Host/provider trust and real-mail trials require their own concrete configuration and authorization.
 4. Close remaining native task/event metadata, future-content/cancellation, disclosure-safe query and availability gaps in coherent service/client/Flutter batches. Time-indexed candidates, timezone-update invalidation and production authorization coordination must retain existing completeness and concurrency guarantees.
@@ -462,8 +458,10 @@ Local runtime evidence exists for the implemented native slices under [scaffold 
 - [x] Record local SDK pins, executable setup/check instructions and passing scoped unit/database/two-host/Flutter evidence through ADR 0056. This is the current baseline, not complete FR/NFR acceptance.
 - [x] Verify the connected Flutter browser target against independently started hosts and fresh synthetic storage with the corrected timeout. The browser-only check covers the connected invitation and live-reminder journeys.
 - [x] A clean checkout starts the pinned Serverpod/Flutter host with fresh migrations, synthetic host identities/resources and verified setup. Demonstrate calendars, recurring tasks/events, scheduling, rules/search, secret feeds and connected Flutter notifications through generated clients.
+- [x] Run the complete local repository suite on the Serverpod 4.2.0 runtime tree, including strict two-host feed checks on native and I/O HTTP adapters. [Pinned validation](serverpod-4.2-upgrade.md)
 - [ ] Gather evidence for FR-01 through FR-31 and NFR-01 through NFR-15, including authorization, stale revisions, restart/rollback, protocol/negative fixtures, cache isolation and alarm/mail crash recovery. Automated real-host/Flutter journeys and multiple-active-instance failure/recovery checks are required; feed-subset compatibility and connected notification example evidence remain independent release checks.
 - [x] Prepare package-level licenses, descriptions, READMEs and changelogs for the eight reusable packages at 0.1.0. See the [package release record](first-version-packaging.md).
+- [x] Rehearse all eight package archives on the Serverpod 4.2.0 baseline with staged sibling dependencies and verify that the server archives include migration files. [Archive rehearsal](first-version-packaging.md#serverpod-420-archive-rehearsal)
 - [ ] Record versions, directions, fixtures, known gaps, operational limits and best-effort delivery/refresh/downloaded-copy limitations. Finish publication dry runs in dependency order after package availability and version constraints are verified. Publication is a separate decision. Reuse existing local native evidence and supply the missing protocol, worker/recovery, CI and external-client evidence.
 
 ## Later scope
