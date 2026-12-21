@@ -110,7 +110,11 @@ General imports validate the complete batch atomically. Master and legitimate ov
 
 ## Subscription feed subset
 
-The proposed baseline publishes selected VEVENT fields, supported UTC/all-day/zoned recurring semantics and exceptions, necessary time-zone definitions, and approved RFC 7986 calendar descriptions. Approve exact feed properties separately from general interchange. Tasks, internal scheduling/workflow state, availability rules and free/busy search need not be exposed to subscription clients. Richer approved module fields remain in storage/native APIs even when intentionally excluded from feeds. Exclusions must be documented, with no silent change to the meaning of a published event.
+The optional feed module publishes its selected VEVENT fields, supported
+UTC, all-day and zoned recurring events and exceptions, necessary
+timezone definitions, and approved RFC 7986 calendar descriptions.
+General interchange and subscription publication have distinct
+profiles. [Implemented feed profile](http-event-feeds.md#publication-profile)
 
 Publish long random HTTPS URLs returning `text/calendar; charset=utf-8`, with read-only GET/HEAD and no password/cookie/login requirement. Multiple URLs can reference a feed selecting several calendars. Each feed has its own metadata and stable publication identities, including collision handling for independent source UIDs/zones. Authorized managers create/revoke credentials independently.
 
@@ -125,6 +129,9 @@ Refresh timing belongs to clients. Revocation stops future origin access, not do
 | Microsoft Outlook | [Microsoft web subscription guide](https://support.microsoft.com/en-us/outlook/import-or-subscribe-to-a-calendar-in-outlook-com-or-outlook-on-the-web) | Same feed subset in recorded account/client variant |
 
 Test aggregation and URL lifecycle along with published temporal/metadata fixtures. Record version/account/date/setup/fixture/results, refresh delays and deviations. Full module task/search/rule/scheduling interfaces are not acceptance requirements for these clients. Any legacy fallback or deliberate feed transformation needs explicit measured justification. No universal client rendering claim is made.
+
+The [client rehearsal](feed-client-rehearsal.md) provides the common
+fixtures and an evidence sheet. The external client matrix remains open.
 
 ## Scheduling, availability and extension evidence
 

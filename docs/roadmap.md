@@ -312,6 +312,7 @@ The optional module now has a scoped event-subscription implementation under [AD
 - [x] Complete full-batch validation, including concurrent cap/settings/selection-delete checks, populated upgrades, independent worker recovery and the combined browser journey. Keep the implementation PR draft while detailed mechanics remain under review.
 - [ ] Verify production host coordination, request admission/rate limits, proxy/APM/trace redaction, custom encoding middleware and cache configuration. The module's console guard cannot configure external infrastructure; it must not rely on one IP per polling subscriber.
 - [ ] Record subscription setup, updates/deletes, all-day/UTC/zoned recurrence/DST/exceptions, aggregation and URL lifecycle in Apple Calendar/iOS, Google Calendar From URL and the selected Outlook web/account variant. Record exact client/account/version/date/fixtures, metadata rendering, refresh delays and retained downloaded copies. The [subscriber guide](http-event-feeds.md#what-subscribers-should-expect) documents refresh and revocation behavior. Additional client variants require separate evidence.
+- [x] Prepare synthetic calendar inputs and a repeatable subscription rehearsal for the required clients. [Client rehearsal](feed-client-rehearsal.md)
 
 ## Availability
 
