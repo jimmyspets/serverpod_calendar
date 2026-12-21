@@ -74,6 +74,11 @@ The example's transport fault route is registered only in test mode with explici
 
 ## Validation
 
+Use the [subscription client rehearsal](feed-client-rehearsal.md) for
+the Apple Calendar, Google Calendar and Outlook evidence. It supplies
+synthetic calendar inputs, expected dates and times, and a results sheet
+for client refresh and revocation observations.
+
 Use `dart run tool/host_smoke.dart --feeds` for focused two-host HTTP/management checks, or add `--flutter` for the focused browser journey after building the host and configuring WebDriver. The full root check also exercises the feed flow. Focused tests cover publication identity/alarm separation, conditional grammar, logging, management authorization, rollback, scope/revision/cap/dependency boundaries and retention. Current exact results and deferred gates belong in [the validation record](scaffold-validation.md); full local batch validation passed. Live mobile push, iTIP/iMIP and external subscription-client UI behavior are separate requirements.
 
 ## Event descriptive fields
