@@ -333,6 +333,7 @@ The optional module now has a scoped event-subscription implementation under [AD
 - [x] Export [authorized per-calendar VFREEBUSY UTC snapshots](freebusy-export.md) under ADR 0077, independently of subscriptions and detail/raw-rule reads, with complete-or-failure coverage, final source checks, private-data exclusion, committed cross-host changes and generated-client/Flutter evidence. Reads are not reservations.
 - [x] Implement authenticated subject/common-free VFREEBUSY snapshot download under ADR 0181; raw rules remain authenticated-only.
 - [x] Document the separate subject and common-free scheduling mail design, including mailbox ownership, complete source disclosure, and fenced delivery. [Proposed ADR 0208](adr/0208-subject-and-common-freebusy-mail.md)
+- [ ] Review and implement the first explicit single-subject VFREEBUSY PUBLISH, with contributor deletion proof and a closed timezone activation gate for unresolved subject deliveries. [Proposed ADR 0208](adr/0208-subject-and-common-freebusy-mail.md)
 
 ## Scheduling
 

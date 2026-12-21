@@ -63,6 +63,16 @@ stamp, use the subject mailbox as ORGANIZER, and omit ATTENDEE. The transport
 envelope routes this exact component to the approved recipient. No
 recipient or sender is chosen through a file download.
 
+The first protected command identifies one typed native subject, a UTC
+window, a destination for host verification and an idempotency key. The
+host resolves the private owner, stable subject binding, verified sender
+and approved destination route. Resolve contributors in the same scope
+transaction as the command. The subject reference and destination carry
+no route authority. Use dedicated subject mailbox and disclosure
+decisions and reuse the complete coverage calculation and durable
+delivery controls. Actor-free dispatch checks the saved subject binding
+against current host evidence.
+
 For a separate group PUBLISH batch, use the same operation with the
 registered group mailbox and revision-pinned membership. Both kinds
 reuse private informational PUBLISH intake by a verified local mailbox.
@@ -111,6 +121,12 @@ required reference on a subject command fails closed. Request head
 storage is outside the initial PUBLISH batch. Confirm the generated
 schema and indexed deletion path on fresh and populated upgrades.
 
+Each calendar reference pins the contributor identity and settings
+revision, including when its event and rule result sets are empty.
+Calendar deletion looks up those references in the same scope transaction
+as existing calendar-command deletion, then scrubs the report payload and
+source vector under the current policy.
+
 Commit immutable bytes, source references and queued delivery in one
 transaction. Background dispatch has no fabricated actor. Verify the
 current mailbox, membership, complete source vector and source
@@ -130,6 +146,24 @@ retirement batches to scrub its retained payloads. Accepted delivery
 cannot be recalled. Provider configuration,
 sender authentication, required confidentiality and external client
 testing remain separate release decisions.
+
+## Timezone activation for the first batch
+
+The current ADR 0209 snapshot reader requires one captured calendar.
+Subject PUBLISH proofs must cover the entire approved contributor set.
+For the first batch, propose that activation remain closed while any
+subject PUBLISH has unresolved delivery work. Recognize this family by
+its validated command tag and binding reference during inventory and
+final preflight. Existing per-calendar evidence never substitutes for
+subject evidence, even when the subject currently resolves to one
+calendar. A missing or inconsistent command shape fails closed.
+
+The host can resolve prior submissions or explicitly withdraw eligible
+queued work under existing handoff and fencing rules. An indeterminate
+provider handoff requires reconciliation. Terminal history keeps its
+original payload digest and recorded outcome. Carrying subject reports
+forward across two timezone artifacts requires a separately approved
+contributor-set proof. [Current ADR 0209 snapshot input reader](../../packages/serverpod_calendar/serverpod_calendar_server/sql/timezone_freebusy_snapshot_inputs_v1.sql)
 
 ## Alternatives
 
@@ -152,5 +186,6 @@ DATE/DST and recurrence, limits, shared-calendar checks in two subject
 contexts, source deletion for empty and populated contributors, fresh
 and populated migrations, two-host races and actual process loss with
 stable synthetic MIME bytes. Exercise the explicit generated-client
-operation and host UI. Real transport needs separate authorization and
+operation and host UI. Exercise timezone activation refusal with pending
+subject work and unchanged per-calendar behavior. Real transport needs separate authorization and
 verification.
